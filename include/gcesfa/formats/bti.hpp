@@ -30,7 +30,7 @@ public:
     uint32_t dataOffset = 0;
 
     std::vector<uint8_t> imageData;
-    std::vector<uint8_t> paletteData;
+    std::vector<uint16_t> paletteData;
 };
 
 void RegisterBti(esfa::interface::Registry& registry);

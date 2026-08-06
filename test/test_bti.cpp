@@ -33,7 +33,7 @@ constexpr std::uint32_t kPaletteOffset = 0x4D;
 
 constexpr std::size_t kHeaderSize = 0x20;
 constexpr std::size_t kImageDataSize = 32;
-constexpr std::size_t kPaletteDataSize = 6;
+constexpr std::size_t kPaletteDataSize = 3;
 constexpr std::size_t kTotalFileSize = 83;
 
 constexpr std::size_t kImagePaddingOffset = 0x20;
@@ -234,12 +234,9 @@ int main()
         //
         // stored as BE bytes.
 
-        assert(beBti->paletteData[0] == 0x12);
-        assert(beBti->paletteData[1] == 0x34);
-        assert(beBti->paletteData[2] == 0x56);
-        assert(beBti->paletteData[3] == 0x78);
-        assert(beBti->paletteData[4] == 0x9A);
-        assert(beBti->paletteData[5] == 0xBC);
+        assert(beBti->paletteData[0] == 0x1234);
+        assert(beBti->paletteData[1] == 0x5678);
+        assert(beBti->paletteData[2] == 0x9ABC);
 
         auto outFileStream =
             std::make_shared<esfa::stream::FileStream>(
@@ -284,8 +281,14 @@ int main()
         // palette offset: 0x0000004D -> 0x4D000000 on disk
         Assert32Swapped(beBytes, leBytes, 0x0C);
 
-        // image count: 0x00000001 -> 0x01000000 on disk
-        Assert32Swapped(beBytes, leBytes, 0x18);
+        // never swapped, regardless of endianness.
+        assert(leBytes[0x18] == beBytes[0x18]);
+
+        // unknown8 (u8) never swapped.
+        assert(leBytes[0x19] == beBytes[0x19]);
+
+        // unknown9 (u16)
+        Assert16Swapped(beBytes, leBytes, 0x1A);
 
         // image data offset: 0x00000028 -> 0x28000000 on disk
         Assert32Swapped(beBytes, leBytes, 0x1C);
