@@ -1,0 +1,38 @@
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+#include "esfa/interface/asset.hpp"
+#include "esfa/interface/registry.hpp"
+
+namespace gcesfa::formats {
+
+class BtiImage : public esfa::interface::ParsedAsset
+{
+public:
+    uint8_t imageFormat = 0;
+    uint8_t unknown1 = 0; // disputed: alpha-enable vs unknown
+    uint16_t width = 0;
+    uint16_t height = 0;
+    uint8_t wrapS = 0;
+    uint8_t wrapT = 0;
+    uint16_t paletteFormat = 0;
+    uint16_t paletteNumEntries = 0;
+    uint32_t paletteOffset = 0;
+    uint32_t unknown2 = 0;
+    uint8_t magFilter = 0;
+    uint8_t minFilter = 0;
+    uint16_t unknown3 = 0;
+    uint8_t imageCount = 0;
+    uint8_t unknown4 = 0;
+    uint16_t unknown5 = 0;
+    uint32_t dataOffset = 0;
+
+    std::vector<uint8_t> imageData;
+    std::vector<uint8_t> paletteData;
+};
+
+void RegisterBti(esfa::interface::Registry& registry);
+
+}
