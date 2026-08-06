@@ -7,7 +7,7 @@ This combines 2 layers:
 
 1. Siphon - Asset Extraction
 Gets game assets onto your disc in big endian format
-2. EFSA - Endian Swapping
+2. ESFA - Endian Swapping
 Using readers coded here, we automatically swap & replace asset files
 
 ### Overrides
