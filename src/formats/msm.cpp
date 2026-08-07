@@ -533,8 +533,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
 
         MsmGroupDirEntry& entry = msm->groupDirectory[i];
         entry.groupId        = reader.ReadUInt16();
-        entry.bankCount       = reader.ReadUByte();
-        entry.reserved0       = reader.ReadUByte();
+        entry.stackNo         = reader.ReadUByte();
+        entry.subGrpId        = reader.ReadUByte();
         entry.bankOffset      = reader.ReadUInt32();
         entry.bankSize        = reader.ReadUInt32();
         entry.sampDataOffset  = reader.ReadUInt32();
@@ -561,11 +561,20 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
                     static_cast<int32_t>(entry.unknownTail.size()));
     }
 
-    // Chunks 5 + 6: per-group payloads
+    // Chunks 5 + 6: per-group payloads. Every directory entry with real
+    // bank data (bankSize != 0) has a valid group header at bankOffset,
+    // regardless of stackNo (see MsmGroupDirEntry) -- msmSysLoadBaseGroup/
+    // msmSysLoadGroup in src/msm/msmsys.c read dataOfs/dataSize
+    // unconditionally for every group they're asked to load, but the game
+    // only ever asks for real groupIds; a bankSize == 0 entry (seen at
+    // directory index 0 in every sample checked: groupId 0, all offsets
+    // zero) is a dead/padding slot never looked up at runtime, and its
+    // bankOffset (0) aliases the real first group's header, so parsing it
+    // as a group produces nonsense sizes.
     msm->groups.resize(groupCount);
     for (size_t i = 0; i < groupCount; ++i)
     {
-        if (msm->groupDirectory[i].bankCount > 0)
+        if (msm->groupDirectory[i].bankSize > 0)
         {
             msm->groups[i] = ReadGroup(
                 reader, msm->chunkOffsets[5], msm->chunkOffsets[6], msm->groupDirectory[i]);
@@ -683,8 +692,8 @@ void ExportMsm(
             esfa::stream::SeekOffsetType::Start);
 
         writer.Write(entry.groupId);
-        writer.Write(entry.bankCount);
-        writer.Write(entry.reserved0);
+        writer.Write(entry.stackNo);
+        writer.Write(entry.subGrpId);
         writer.Write(entry.bankOffset);
         writer.Write(entry.bankSize);
         writer.Write(entry.sampDataOffset);
@@ -711,7 +720,7 @@ void ExportMsm(
 
     for (size_t i = 0; i < msm->groupDirectory.size(); ++i)
     {
-        if (msm->groupDirectory[i].bankCount > 0)
+        if (msm->groupDirectory[i].bankSize > 0)
         {
             WriteGroup(
                 writer, msm->chunkOffsets[5], msm->chunkOffsets[6],

@@ -27,11 +27,15 @@
 namespace gcesfa::formats {
 
 // Chunk 2: group / sound-bank directory. 0x20 bytes per entry.
+// Mirrors MSM_GRP_INFO in include/game/msm_data.h. Every entry has real
+// dataOfs/dataSize/sampOfs/sampSize regardless of stackNo -- stackNo is a
+// group-stack index (0 is a valid stack, not "no data") and must not be
+// used to decide whether to read/write this entry's chunk-5/6 payload.
 struct MsmGroupDirEntry
 {
     uint16_t groupId        = 0;
-    uint8_t  bankCount      = 0;       // observed values: 0 (no bank data) or 1
-    uint8_t  reserved0      = 0;       // always 0 in every sample checked
+    uint8_t  stackNo        = 0;       // MSM_GRP_INFO::stackNo, group-stack index (A/B)
+    uint8_t  subGrpId       = 0;       // MSM_GRP_INFO::subGrpId
     uint32_t bankOffset     = 0;       // relative to chunk 5 start
     uint32_t bankSize       = 0;       // total size of this group's data in chunk 5
     uint32_t sampDataOffset = 0;       // relative to chunk 6 start

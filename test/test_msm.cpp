@@ -97,8 +97,8 @@ constexpr std::size_t kBaseGrpSize       = 23;
 
 // Chunk 2 (group directory), file-absolute field offsets.
 constexpr std::size_t kGroupIdOffset        = kChunk2Offset + 0x00;
-constexpr std::size_t kBankCountOffset      = kChunk2Offset + 0x02;
-constexpr std::size_t kGroupReserved0Offset = kChunk2Offset + 0x03;
+constexpr std::size_t kStackNoOffset        = kChunk2Offset + 0x02;
+constexpr std::size_t kSubGrpIdOffset       = kChunk2Offset + 0x03;
 constexpr std::size_t kBankOffsetOffset     = kChunk2Offset + 0x04;
 constexpr std::size_t kBankSizeOffset       = kChunk2Offset + 0x08;
 constexpr std::size_t kSampDataOffsetOffset = kChunk2Offset + 0x0C;
@@ -299,8 +299,8 @@ std::vector<std::uint8_t> BuildBeMsmBytes()
     // Chunk 2: group directory (1 entry)
     b.ExpectAt(kGroupIdOffset);
     b.U16(0x1234); // groupId
-    b.U8(1);        // bankCount
-    b.U8(0);        // reserved0
+    b.U8(0);        // stackNo (0 is a valid stack index, not "no data")
+    b.U8(5);        // subGrpId
     b.ExpectAt(kBankOffsetOffset);
     b.U32(0);             // bankOffset, relative to chunk 5
     b.U32(kChunk5Size);   // bankSize
@@ -505,8 +505,8 @@ void AssertMsmEqual(const MsmContainer& a, const MsmContainer& b)
         const auto& ga = a.groupDirectory[i];
         const auto& gb = b.groupDirectory[i];
         assert(ga.groupId == gb.groupId);
-        assert(ga.bankCount == gb.bankCount);
-        assert(ga.reserved0 == gb.reserved0);
+        assert(ga.stackNo == gb.stackNo);
+        assert(ga.subGrpId == gb.subGrpId);
         assert(ga.bankOffset == gb.bankOffset);
         assert(ga.bankSize == gb.bankSize);
         assert(ga.sampDataOffset == gb.sampDataOffset);
@@ -681,8 +681,8 @@ int main()
         {
             const auto& g = beMsm->groupDirectory[0];
             assert(g.groupId == 0x1234);
-            assert(g.bankCount == 1);
-            assert(g.reserved0 == 0);
+            assert(g.stackNo == 0);
+            assert(g.subGrpId == 5);
             assert(g.bankOffset == 0);
             assert(g.bankSize == kChunk5Size);
             assert(g.sampDataOffset == 0);
@@ -817,8 +817,8 @@ int main()
 
         // Chunk 2: group directory
         Assert16Swapped(beBytes, leBytes, kGroupIdOffset);
-        assert(leBytes[kBankCountOffset] == beBytes[kBankCountOffset]);
-        assert(leBytes[kGroupReserved0Offset] == beBytes[kGroupReserved0Offset]);
+        assert(leBytes[kStackNoOffset] == beBytes[kStackNoOffset]);
+        assert(leBytes[kSubGrpIdOffset] == beBytes[kSubGrpIdOffset]);
         Assert32Swapped(beBytes, leBytes, kBankOffsetOffset);
         Assert32Swapped(beBytes, leBytes, kBankSizeOffset);
         Assert32Swapped(beBytes, leBytes, kSampDataOffsetOffset);
