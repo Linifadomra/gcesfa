@@ -46,6 +46,205 @@ void WriteRawBlob(esfa::binary::Writer& writer, uint32_t offset, const std::vect
     }
 }
 
+// In-place, self-inverse byte swaps for the musyx runtime blobs
+// (POOL_DATA/MEM_DATA in poolData, GROUP_DATA in projData). Applied once
+// at parse time (BE -> LE); export writes the already-LE bytes through
+// unchanged, same as every other typed chunk in this file.
+
+void SwapU16At(std::vector<uint8_t>& data, size_t offset)
+{
+    std::swap(data[offset], data[offset + 1]);
+}
+
+void SwapU32At(std::vector<uint8_t>& data, size_t offset)
+{
+    std::swap(data[offset + 0], data[offset + 3]);
+    std::swap(data[offset + 1], data[offset + 2]);
+}
+
+// POOL_DATA: 4x u32 (macroOff, curveOff, keymapOff, layerOff), followed by
+// the MEM_DATA chains those offsets point into.
+constexpr size_t kPoolDataHeaderSize = 0x10;
+
+// MEM_DATA chain node: nextOff(u32) + id(u16) + reserved(u16), followed by
+// a 0x400-byte union payload (layer/keymap/macro table contents) that is
+// not reverse engineered and is left untouched.
+constexpr size_t kMemDataHeaderSize  = 0x8;
+constexpr size_t kMemDataUnionSize   = 0x400;
+constexpr size_t kMemDataNodeSize    = kMemDataHeaderSize + kMemDataUnionSize;
+
+void SwapMemDataChain(std::vector<uint8_t>& poolData, size_t chainStart)
+{
+    // GetPoolAddr (s_data.c) advances via
+    // m = (MEM_DATA*)((u8*)m + m->nextOff) -- i.e. nextOff is relative to
+    // the CURRENT node's own address, not the chain start.
+    size_t node = chainStart;
+    uint32_t guard = 0;
+
+    while (node + kMemDataHeaderSize <= poolData.size() && guard++ < 4096)
+    {
+        auto readBeU32 = [&](size_t offset) {
+            return (static_cast<uint32_t>(poolData[offset + 0]) << 24) |
+                   (static_cast<uint32_t>(poolData[offset + 1]) << 16) |
+                   (static_cast<uint32_t>(poolData[offset + 2]) << 8) |
+                   static_cast<uint32_t>(poolData[offset + 3]);
+        };
+        uint32_t nextOff = readBeU32(node + 0x0);
+
+        SwapU32At(poolData, node + 0x0); // nextOff
+        SwapU16At(poolData, node + 0x4); // id
+        // reserved (node + 0x6) is not swapped: single-purpose padding, order-invariant.
+
+        if (nextOff == 0xFFFFFFFF)
+        {
+            break;
+        }
+        node += nextOff;
+    }
+}
+
+void SwapPoolData(std::vector<uint8_t>& poolData)
+{
+    if (poolData.size() < kPoolDataHeaderSize)
+    {
+        return;
+    }
+
+    // Read the four chain-start offsets (still BE at this point) before
+    // swapping the header in place.
+    auto readBeU32 = [&](size_t offset) {
+        return (static_cast<uint32_t>(poolData[offset + 0]) << 24) |
+               (static_cast<uint32_t>(poolData[offset + 1]) << 16) |
+               (static_cast<uint32_t>(poolData[offset + 2]) << 8) |
+               static_cast<uint32_t>(poolData[offset + 3]);
+    };
+
+    uint32_t macroOff   = readBeU32(0x0);
+    uint32_t curveOff   = readBeU32(0x4);
+    uint32_t keymapOff  = readBeU32(0x8);
+    uint32_t layerOff   = readBeU32(0xC);
+
+    SwapU32At(poolData, 0x0);
+    SwapU32At(poolData, 0x4);
+    SwapU32At(poolData, 0x8);
+    SwapU32At(poolData, 0xC);
+
+    for (uint32_t off : {macroOff, curveOff, keymapOff, layerOff})
+    {
+        if (off != 0 && off < poolData.size())
+        {
+            SwapMemDataChain(poolData, off);
+        }
+    }
+}
+
+// A u16 ID-reference list as walked by ScanIDList (s_data.c): entries run
+// until a 0xFFFF sentinel. An entry with bit 0x8000 set is a range (its own
+// value masked to the start id, the next raw u16 word is the inclusive end)
+// and consumes 2 words; otherwise it's a single plain id and 1 word.
+void SwapIdRefList(std::vector<uint8_t>& data, size_t listStart)
+{
+    size_t pos = listStart;
+    uint32_t guard = 0;
+
+    while (pos + 2 <= data.size() && guard++ < 65536)
+    {
+        uint16_t entry = static_cast<uint16_t>((data[pos] << 8) | data[pos + 1]);
+        if (entry == 0xFFFF)
+        {
+            SwapU16At(data, pos); // sentinel is swap-invariant, but keep the pass uniform
+            break;
+        }
+
+        bool isRange = (entry & 0x8000) != 0;
+        SwapU16At(data, pos);
+        pos += 2;
+
+        if (isRange)
+        {
+            if (pos + 2 > data.size())
+            {
+                break;
+            }
+            SwapU16At(data, pos); // range end word
+            pos += 2;
+        }
+    }
+}
+
+// GROUP_DATA chain node: nextOff(u32) + id(u16) + type(u16) + macroOff(u32)
+// + sampleOff(u32) + curveOff(u32) + keymapOff(u32) + layerOff(u32), then a
+// 0xC-byte union (fx.tableOff, or song.{normpageOff,drumpageOff,midiSetupOff}).
+constexpr size_t kGroupDataNodeSize = 0x28;
+
+void SwapProjData(std::vector<uint8_t>& projData)
+{
+    size_t node = 0;
+    uint32_t guard = 0;
+
+    while (node + kGroupDataNodeSize <= projData.size() && guard++ < 4096)
+    {
+        auto readBeU32 = [&](size_t offset) {
+            return (static_cast<uint32_t>(projData[offset + 0]) << 24) |
+                   (static_cast<uint32_t>(projData[offset + 1]) << 16) |
+                   (static_cast<uint32_t>(projData[offset + 2]) << 8) |
+                   static_cast<uint32_t>(projData[offset + 3]);
+        };
+
+        uint32_t nextOff   = readBeU32(node + 0x0);
+        uint32_t macroOff  = readBeU32(node + 0x8);
+        uint32_t sampleOff = readBeU32(node + 0xC);
+        uint32_t curveOff  = readBeU32(node + 0x10);
+        uint32_t keymapOff = readBeU32(node + 0x14);
+        uint32_t layerOff  = readBeU32(node + 0x18);
+        uint16_t type =
+            static_cast<uint16_t>((projData[node + 0x6] << 8) | projData[node + 0x7]);
+
+        SwapU32At(projData, node + 0x0);  // nextOff
+        SwapU16At(projData, node + 0x4);  // id
+        SwapU16At(projData, node + 0x6);  // type
+        SwapU32At(projData, node + 0x8);  // macroOff
+        SwapU32At(projData, node + 0xC);  // sampleOff
+        SwapU32At(projData, node + 0x10); // curveOff
+        SwapU32At(projData, node + 0x14); // keymapOff
+        SwapU32At(projData, node + 0x18); // layerOff
+
+        if (type == 1)
+        {
+            // song: normpageOff, drumpageOff, midiSetupOff
+            SwapU32At(projData, node + 0x1C);
+            SwapU32At(projData, node + 0x20);
+            SwapU32At(projData, node + 0x24);
+        }
+        else
+        {
+            // fx: tableOff (only the first u32 of the union is meaningful)
+            SwapU32At(projData, node + 0x1C);
+        }
+
+        // Each *Off field (when non-zero) points to a u16 ID-reference list,
+        // relative to this node's own start (see ScanIDList in
+        // external/musyx/src/musyx/runtime/s_data.c): a run of entries
+        // terminated by 0xFFFF, where an entry with bit 0x8000 set encodes
+        // an inclusive [start,end] range as two u16 words (masked start,
+        // then a plain end) and consumes 2 slots, otherwise a single plain
+        // id and 1 slot.
+        for (uint32_t off : {macroOff, sampleOff, curveOff, keymapOff, layerOff})
+        {
+            if (off != 0)
+            {
+                SwapIdRefList(projData, node + off);
+            }
+        }
+
+        if (nextOff == 0xFFFFFFFF)
+        {
+            break;
+        }
+        node = nextOff;
+    }
+}
+
 std::vector<MsmSdirSample> ReadSdirEntries(esfa::binary::Reader& reader, uint32_t sdirAbsOffset)
 {
     std::vector<MsmSdirSample> samples;
@@ -165,6 +364,8 @@ MsmGroup ReadGroup(
 
     group.poolData = ReadRawBlob(reader, bankAbsOffset + group.header.poolOffset, poolSize);
     group.projData = ReadRawBlob(reader, bankAbsOffset + group.header.projOffset, projSize);
+    SwapPoolData(group.poolData);
+    SwapProjData(group.projData);
     group.sngData  = ReadRawBlob(reader, bankAbsOffset + group.header.sngBaseOffset, sngSize);
 
     group.sdirSamples = ReadSdirEntries(reader, bankAbsOffset + group.header.sdirOffset);

@@ -104,6 +104,16 @@ struct MsmGroup
     //   sdirSize = sngBaseOffset - sdirOffset (informational only; actual
     //              .sdir parsing stops at the 0xFFFFFFFF sentinel)
     //   sngSize  = bankSize - sngBaseOffset
+    //
+    // poolData (POOL_DATA + MEM_DATA chain) and projData (GROUP_DATA chain)
+    // are musyx runtime structures (external/musyx/include/musyx/synthdata.h)
+    // that the game walks via raw pointer arithmetic (nextOff-linked lists,
+    // sentinel-terminated u16 ID arrays). Their chain-traversal fields
+    // (POOL_DATA's 4 offsets, GROUP_DATA's nextOff/id/type/*Off fields,
+    // MEM_DATA's nextOff/id) are byte-swapped in place by SwapPoolData /
+    // SwapProjData in msm.cpp so sndPushGroup can walk them; the deeper
+    // per-node payloads (MEM_DATA's layer/keymap/macro table contents,
+    // FX_DATA) are not yet reverse engineered and are left as raw bytes.
     std::vector<uint8_t> poolData;
     std::vector<uint8_t> projData;
     std::vector<uint8_t> sngData;
