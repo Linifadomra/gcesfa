@@ -12,10 +12,8 @@
  *  - msm.py (DDR Mario Mix extractor)
  *  - https://github.com/AxioDL/amuse (AudioGroupSampleDirectory.hpp)
  *
- * Chunk 0 is MSM_INFO and chunk 1 is an MSM_AUXPARAM array (see
- * include/game/msm_data.h); both are field-typed below.
- * Chunks 4, 7, and 8 are not currently reverse-engineered and are
- * therefore preserved as raw, byte-exact blobs.
+ * Chunk 0 is MSM_INFO; chunk 1 is an MSM_AUXPARAM array.
+ * Chunks 4, 7, and 8 are unknown (never reverse engineered) and preserved as raw blobs.
  */
 
 #include <array>
@@ -26,11 +24,8 @@
 
 namespace gcesfa::formats {
 
-// Chunk 2: group / sound-bank directory. 0x20 bytes per entry.
-// Mirrors MSM_GRP_INFO in include/game/msm_data.h. Every entry has real
-// dataOfs/dataSize/sampOfs/sampSize regardless of stackNo -- stackNo is a
-// group-stack index (0 is a valid stack, not "no data") and must not be
-// used to decide whether to read/write this entry's chunk-5/6 payload.
+// Chunk 2: group/sound-bank directory; 0x20 bytes per MSM_GRP_INFO entry.
+// Read/write dataOfs/dataSize/sampOfs/sampSize regardless of stackNo; 0 is valid.
 struct MsmGroupDirEntry
 {
     uint16_t groupId        = 0;
@@ -105,19 +100,12 @@ struct MsmGroup
     // MsmGroupDirEntry::bankSize (the group's total chunk-5 footprint):
     //   poolSize = projOffset - poolOffset
     //   projSize = sdirOffset - projOffset
-    //   sdirSize = sngBaseOffset - sdirOffset (informational only; actual
-    //              .sdir parsing stops at the 0xFFFFFFFF sentinel)
+    //   sdirSize = sngBaseOffset - sdirOffset (informational only)
     //   sngSize  = bankSize - sngBaseOffset
     //
-    // poolData (POOL_DATA + MEM_DATA chain) and projData (GROUP_DATA chain)
-    // are musyx runtime structures (external/musyx/include/musyx/synthdata.h)
-    // that the game walks via raw pointer arithmetic (nextOff-linked lists,
-    // sentinel-terminated u16 ID arrays). Their chain-traversal fields
-    // (POOL_DATA's 4 offsets, GROUP_DATA's nextOff/id/type/*Off fields,
-    // MEM_DATA's nextOff/id) are byte-swapped in place by SwapPoolData /
-    // SwapProjData in msm.cpp so sndPushGroup can walk them; the deeper
-    // per-node payloads (MEM_DATA's layer/keymap/macro table contents,
-    // FX_DATA) are not yet reverse engineered and are left as raw bytes.
+    // poolData/projData are MusyX linked-list structures; their traversal
+    // fields are byte-swapped so runtime pointer/ID chains can be walked.
+    // Deeper MEM_DATA/FX_DATA payloads are preserved as raw bytes.
     std::vector<uint8_t> poolData;
     std::vector<uint8_t> projData;
     std::vector<uint8_t> sngData;
@@ -125,10 +113,7 @@ struct MsmGroup
     std::vector<uint8_t> sampData;
 };
 
-// Chunk 0: MSM_INFO (sndInit params). 0x40 bytes.
-// Mirrors MSM_INFO in include/game/msm_data.h. Field-typed (not a raw blob)
-// because musMax/seMax/minMem/aramSize/grpBufSizeA/grpBufSizeB/dummyMusSize/unk24
-// are multi-byte and must be endian-swapped individually.
+// Chunk 0: MSM_INFO (sndInit params), 0x40 bytes; field-typed for endian swapping.
 struct MsmInfo
 {
     int8_t voices = 0, music = 0, sfx = 0, grpMax = 0;
@@ -142,12 +127,8 @@ struct MsmInfo
     std::array<int8_t, 23> baseGrp{};
 };
 
-// Chunk 1: MSM_AUXPARAM array. 0x28 bytes per entry (type + pad[3] + a
-// 0x24-byte union, sized to the largest variant, Delay).
-// Mirrors MSM_AUXPARAM_REVERBHI/REVERBSTD/CHORUS/DELAY in
-// include/game/msm_data.h. Only the union member matching `type` is
-// parsed as typed fields; the remaining tail bytes of the 0x24-byte
-// union (unused by that variant) are preserved verbatim.
+// Chunk 1: MSM_AUXPARAM array, 0x28 bytes/entry. Parse the union variant
+// selected by type; preserve its unused tail bytes verbatim.
 enum class MsmAuxParamType : int8_t
 {
     ReverbHi = 0,
@@ -192,8 +173,7 @@ struct MsmAuxParam
     MsmAuxParamDelay delay{};
 
     // Bytes of the 0x24-byte union past whichever variant's typed size,
-    // preserved verbatim (unswapped, since their lane width is unknown
-    // for an inactive/unrecognized variant).
+    // (unswapped, since their lane width is unknown for an inactive/unrecognized variant).
     std::vector<uint8_t> unionTail;
 };
 

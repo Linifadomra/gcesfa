@@ -46,11 +46,6 @@ void WriteRawBlob(esfa::binary::Writer& writer, uint32_t offset, const std::vect
     }
 }
 
-// In-place, self-inverse byte swaps for the musyx runtime blobs
-// (POOL_DATA/MEM_DATA in poolData, GROUP_DATA in projData). Applied once
-// at parse time (BE -> LE); export writes the already-LE bytes through
-// unchanged, same as every other typed chunk in this file.
-
 void SwapU16At(std::vector<uint8_t>& data, size_t offset)
 {
     std::swap(data[offset], data[offset + 1]);
@@ -62,13 +57,11 @@ void SwapU32At(std::vector<uint8_t>& data, size_t offset)
     std::swap(data[offset + 1], data[offset + 2]);
 }
 
-// POOL_DATA: 4x u32 (macroOff, curveOff, keymapOff, layerOff), followed by
-// the MEM_DATA chains those offsets point into.
+// POOL_DATA: 4x u32 (macroOff, curveOff, keymapOff, layerOff), followed by the MEM_DATA chains those offsets point into.
 constexpr size_t kPoolDataHeaderSize = 0x10;
 
-// MEM_DATA chain node: nextOff(u32) + id(u16) + reserved(u16), followed by
-// a 0x400-byte union payload (layer/keymap/macro table contents) that is
-// not reverse engineered and is left untouched.
+// MEM_DATA chain node: nextOff(u32) + id(u16) + reserved(u16), followed by a 0x400-byte union payload 
+// (layer/keymap/macro table contents) that is not reverse engineered and is left untouched.
 constexpr size_t kMemDataHeaderSize  = 0x8;
 constexpr size_t kMemDataUnionSize   = 0x400;
 constexpr size_t kMemDataNodeSize    = kMemDataHeaderSize + kMemDataUnionSize;
@@ -76,8 +69,7 @@ constexpr size_t kMemDataNodeSize    = kMemDataHeaderSize + kMemDataUnionSize;
 void SwapMemDataChain(std::vector<uint8_t>& poolData, size_t chainStart)
 {
     // GetPoolAddr (s_data.c) advances via
-    // m = (MEM_DATA*)((u8*)m + m->nextOff) -- i.e. nextOff is relative to
-    // the CURRENT node's own address, not the chain start.
+    // m = (MEM_DATA*)((u8*)m + m->nextOff)
     size_t node = chainStart;
     uint32_t guard = 0;
 
@@ -110,8 +102,7 @@ void SwapPoolData(std::vector<uint8_t>& poolData)
         return;
     }
 
-    // Read the four chain-start offsets (still BE at this point) before
-    // swapping the header in place.
+    // Read the four chain-start offsets (still BE at this point) before swapping the header in place.
     auto readBeU32 = [&](size_t offset) {
         return (static_cast<uint32_t>(poolData[offset + 0]) << 24) |
                (static_cast<uint32_t>(poolData[offset + 1]) << 16) |
@@ -138,10 +129,8 @@ void SwapPoolData(std::vector<uint8_t>& poolData)
     }
 }
 
-// A u16 ID-reference list as walked by ScanIDList (s_data.c): entries run
-// until a 0xFFFF sentinel. An entry with bit 0x8000 set is a range (its own
-// value masked to the start id, the next raw u16 word is the inclusive end)
-// and consumes 2 words; otherwise it's a single plain id and 1 word.
+// Entries end at 0xFFFF. 0x8000 marks an inclusive range: masked value = start,
+// next u16 = end. Otherwise, the entry is a single ID.
 void SwapIdRefList(std::vector<uint8_t>& data, size_t listStart)
 {
     size_t pos = listStart;
@@ -222,13 +211,10 @@ void SwapProjData(std::vector<uint8_t>& projData)
             SwapU32At(projData, node + 0x1C);
         }
 
-        // Each *Off field (when non-zero) points to a u16 ID-reference list,
-        // relative to this node's own start (see ScanIDList in
-        // external/musyx/src/musyx/runtime/s_data.c): a run of entries
-        // terminated by 0xFFFF, where an entry with bit 0x8000 set encodes
-        // an inclusive [start,end] range as two u16 words (masked start,
-        // then a plain end) and consumes 2 slots, otherwise a single plain
-        // id and 1 slot.
+        // Each non-zero *Off points to a u16 ID list relative to this node.
+        // The list ends with 0xFFFF. Entries are either:
+        //    - plain ID: 1 u16
+        //    - 0x8000 | start, followed by end: inclusive [start, end], 2 u16s
         for (uint32_t off : {macroOff, sampleOff, curveOff, keymapOff, layerOff})
         {
             if (off != 0)
@@ -561,16 +547,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
                     static_cast<int32_t>(entry.unknownTail.size()));
     }
 
-    // Chunks 5 + 6: per-group payloads. Every directory entry with real
-    // bank data (bankSize != 0) has a valid group header at bankOffset,
-    // regardless of stackNo (see MsmGroupDirEntry) -- msmSysLoadBaseGroup/
-    // msmSysLoadGroup in src/msm/msmsys.c read dataOfs/dataSize
-    // unconditionally for every group they're asked to load, but the game
-    // only ever asks for real groupIds; a bankSize == 0 entry (seen at
-    // directory index 0 in every sample checked: groupId 0, all offsets
-    // zero) is a dead/padding slot never looked up at runtime, and its
-    // bankOffset (0) aliases the real first group's header, so parsing it
-    // as a group produces nonsense sizes.
+    // Each real group (bankSize != 0) has a valid group header at bankOffset.
+    // bankSize == 0 entries are unused/padding slots and should be ignored.
     msm->groups.resize(groupCount);
     for (size_t i = 0; i < groupCount; ++i)
     {
