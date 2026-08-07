@@ -4,12 +4,10 @@
  * @file pdt.hpp
  *
  * Data model for the .pdt (MSM streamed-audio side file) format.
- * Referenced by MSM_STREAM_HEADER / MSM_STREAM_PACK in
- * include/game/msm_data.h. Only the 0x20-byte header is currently
- * reverse-engineered; the streamPackList/adpcmParam/streamPack regions
- * that follow are variable-layout and pointer-chased at runtime
- * (see msmStreamInit in src/msm/msmstream.c), so they are preserved
- * as raw, byte-exact blobs for now.
+ * Used in Mario Party 4, 5, 6, and 7.
+ *
+ * References
+ *  - Mario Party 4
  */
 
 #include <cstdint>
