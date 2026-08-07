@@ -17,3 +17,11 @@ add_test(
     COMMAND test_msm
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+
+add_executable(test_pdt test_pdt.cpp)
+target_link_libraries(test_pdt PRIVATE gcesfa esfa)
+add_test(
+    NAME    test_pdt
+    COMMAND test_pdt
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)

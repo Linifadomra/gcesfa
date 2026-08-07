@@ -1,6 +1,7 @@
 #include "gcesfa/gcesfa.hpp"
 #include "gcesfa/formats/bti.hpp"
 #include "gcesfa/formats/msm.hpp"
+#include "gcesfa/formats/pdt.hpp"
 #include "gcesfa/search/search.hpp"
 
 #include "esfa/processing/stream/file_stream.hpp"
@@ -77,6 +78,7 @@ void RegisterDefaultFormats(esfa::interface::Registry& registry)
 {
     formats::RegisterBti(registry);
     formats::RegisterMsm(registry);
+    formats::RegisterPdt(registry);
 }
 
 }

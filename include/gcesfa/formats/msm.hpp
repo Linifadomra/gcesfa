@@ -12,8 +12,8 @@
  *  - msm.py (DDR Mario Mix extractor)
  *  - https://github.com/AxioDL/amuse (AudioGroupSampleDirectory.hpp)
  *
- * Chunks 0 (beyond its first 3 bytes), 1, 4, 7, and 8 are not currently
- * reverse-engineered and are therefore preserved as raw, byte-exact blobs.
+ * Chunk 0 is MSM_INFO; chunk 1 is an MSM_AUXPARAM array.
+ * Chunks 4, 7, and 8 are unknown (never reverse engineered) and preserved as raw blobs.
  */
 
 #include <array>
@@ -24,12 +24,13 @@
 
 namespace gcesfa::formats {
 
-// Chunk 2: group / sound-bank directory. 0x20 bytes per entry.
+// Chunk 2: group/sound-bank directory; 0x20 bytes per MSM_GRP_INFO entry.
+// Read/write dataOfs/dataSize/sampOfs/sampSize regardless of stackNo; 0 is valid.
 struct MsmGroupDirEntry
 {
     uint16_t groupId        = 0;
-    uint8_t  bankCount      = 0;       // observed values: 0 (no bank data) or 1
-    uint8_t  reserved0      = 0;       // always 0 in every sample checked
+    uint8_t  stackNo        = 0;       // MSM_GRP_INFO::stackNo, group-stack index (A/B)
+    uint8_t  subGrpId       = 0;       // MSM_GRP_INFO::subGrpId
     uint32_t bankOffset     = 0;       // relative to chunk 5 start
     uint32_t bankSize       = 0;       // total size of this group's data in chunk 5
     uint32_t sampDataOffset = 0;       // relative to chunk 6 start
@@ -99,14 +100,81 @@ struct MsmGroup
     // MsmGroupDirEntry::bankSize (the group's total chunk-5 footprint):
     //   poolSize = projOffset - poolOffset
     //   projSize = sdirOffset - projOffset
-    //   sdirSize = sngBaseOffset - sdirOffset (informational only; actual
-    //              .sdir parsing stops at the 0xFFFFFFFF sentinel)
+    //   sdirSize = sngBaseOffset - sdirOffset (informational only)
     //   sngSize  = bankSize - sngBaseOffset
+    //
+    // poolData/projData are MusyX linked-list structures; their traversal
+    // fields are byte-swapped so runtime pointer/ID chains can be walked.
+    // Deeper MEM_DATA/FX_DATA payloads are preserved as raw bytes.
     std::vector<uint8_t> poolData;
     std::vector<uint8_t> projData;
     std::vector<uint8_t> sngData;
 
     std::vector<uint8_t> sampData;
+};
+
+// Chunk 0: MSM_INFO (sndInit params), 0x40 bytes; field-typed for endian swapping.
+struct MsmInfo
+{
+    int8_t voices = 0, music = 0, sfx = 0, grpMax = 0;
+    uint16_t musMax = 0, seMax = 0;
+    int8_t musChanMax = 0, stackDepthA = 0, stackDepthB = 0, surroundF = 0;
+    std::array<uint8_t, 2> unkC{};
+    int8_t auxParamA = 0, auxParamB = 0;
+    int32_t minMem = 0, aramSize = 0, grpBufSizeA = 0, grpBufSizeB = 0;
+    int32_t dummyMusSize = 0, unk24 = 0;
+    int8_t baseGrpNum = 0;
+    std::array<int8_t, 23> baseGrp{};
+};
+
+// Chunk 1: MSM_AUXPARAM array, 0x28 bytes/entry. Parse the union variant
+// selected by type; preserve its unused tail bytes verbatim.
+enum class MsmAuxParamType : int8_t
+{
+    ReverbHi = 0,
+    ReverbStd = 1,
+    Chorus = 2,
+    Delay = 3,
+};
+
+struct MsmAuxParamReverbHi
+{
+    uint32_t tempDisableFX = 0;
+    float coloration = 0, mix = 0, time = 0, damping = 0, preDelay = 0, crosstalk = 0;
+};
+
+struct MsmAuxParamReverbStd
+{
+    uint32_t tempDisableFX = 0;
+    float coloration = 0, mix = 0, time = 0, damping = 0, preDelay = 0;
+};
+
+struct MsmAuxParamChorus
+{
+    uint32_t baseDelay = 0, variation = 0, period = 0;
+};
+
+struct MsmAuxParamDelay
+{
+    std::array<uint32_t, 3> delay{}, feedback{}, output{};
+};
+
+struct MsmAuxParam
+{
+    static constexpr size_t kUnionSize = 0x24;
+
+    int8_t type = 0;
+    std::array<uint8_t, 3> pad{};
+
+    // Only the member matching `type` is meaningful.
+    MsmAuxParamReverbHi revHi{};
+    MsmAuxParamReverbStd revStd{};
+    MsmAuxParamChorus chorus{};
+    MsmAuxParamDelay delay{};
+
+    // Bytes of the 0x24-byte union past whichever variant's typed size,
+    // (unswapped, since their lane width is unknown for an inactive/unrecognized variant).
+    std::vector<uint8_t> unionTail;
 };
 
 struct MsmContainer : public esfa::interface::ParsedAsset
@@ -122,12 +190,11 @@ struct MsmContainer : public esfa::interface::ParsedAsset
 
     std::array<uint8_t, 8> headerPadding{}; // preserved verbatim
 
-    // Chunk 0: sndInit params + never reverse engineered
-    // Only the first 3 bytes (voices/music/sfx counts) are documented anywhere
-    std::vector<uint8_t> chunk0Raw;
+    // Chunk 0: MSM_INFO (sndInit params)
+    MsmInfo info;
 
-    // Chunk 1: never reverse engineered. no public tool references it
-    std::vector<uint8_t> chunk1Raw;
+    // Chunk 1: MSM_AUXPARAM array
+    std::vector<MsmAuxParam> auxParams;
 
     // Chunk 2: group directory (typed)
     std::vector<MsmGroupDirEntry> groupDirectory;

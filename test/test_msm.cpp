@@ -11,6 +11,7 @@
 #include <array>
 #include <cassert>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
@@ -43,22 +44,61 @@ constexpr std::size_t kHeaderPaddingSize   = 8;
 constexpr std::size_t kHeaderSize          = 0x60;
 
 // Chunk file-absolute layout.
-constexpr std::uint32_t kChunk0Offset = 0x60, kChunk0Size = 4;
-constexpr std::uint32_t kChunk1Offset = 0x64, kChunk1Size = 4;
-constexpr std::uint32_t kChunk2Offset = 0x68, kChunk2Size = 0x20; // 1 group dir entry
-constexpr std::uint32_t kChunk3Offset = 0x88, kChunk3Size = 0x10; // 1 sequence dir entry
-constexpr std::uint32_t kChunk4Offset = 0x98, kChunk4Size = 4;
-constexpr std::uint32_t kChunk5Offset = 0x9C, kChunk5Size = 0x64; // 1 group's bank data
-constexpr std::uint32_t kChunk6Offset = 0x100, kChunk6Size = 6;   // that group's sample data
-constexpr std::uint32_t kChunk7Offset = 0x106, kChunk7Size = 4;
-constexpr std::uint32_t kChunk8Offset = 0x10A, kChunk8Size = 4;
+constexpr std::uint32_t kChunk0Offset = 0x60, kChunk0Size = 0x40; // MSM_INFO
+constexpr std::uint32_t kChunk1Offset = 0xA0, kChunk1Size = 0x28; // 1 MSM_AUXPARAM entry
+constexpr std::uint32_t kChunk2Offset = 0xC8, kChunk2Size = 0x20; // 1 group dir entry
+constexpr std::uint32_t kChunk3Offset = 0xE8, kChunk3Size = 0x10; // 1 sequence dir entry
+constexpr std::uint32_t kChunk4Offset = 0xF8, kChunk4Size = 4;
+constexpr std::uint32_t kChunk5Offset = 0xFC, kChunk5Size = 0x64; // 1 group's bank data
+constexpr std::uint32_t kChunk6Offset = 0x160, kChunk6Size = 6;   // that group's sample data
+constexpr std::uint32_t kChunk7Offset = 0x166, kChunk7Size = 4;
+constexpr std::uint32_t kChunk8Offset = 0x16A, kChunk8Size = 4;
 
-constexpr std::size_t kTotalFileSize = kChunk8Offset + kChunk8Size; // 0x10E
+constexpr std::size_t kTotalFileSize = kChunk8Offset + kChunk8Size; // 0x16E
+
+// Chunk 1 (MSM_AUXPARAM, 1 entry, type=ReverbHi), file-absolute field offsets.
+constexpr std::size_t kAuxTypeOffset           = kChunk1Offset + 0x00;
+constexpr std::size_t kAuxPadOffset            = kChunk1Offset + 0x01;
+constexpr std::size_t kAuxPadSize              = 3;
+constexpr std::size_t kAuxTempDisableFXOffset  = kChunk1Offset + 0x04;
+constexpr std::size_t kAuxColorationOffset     = kChunk1Offset + 0x08;
+constexpr std::size_t kAuxMixOffset            = kChunk1Offset + 0x0C;
+constexpr std::size_t kAuxTimeOffset           = kChunk1Offset + 0x10;
+constexpr std::size_t kAuxDampingOffset        = kChunk1Offset + 0x14;
+constexpr std::size_t kAuxPreDelayOffset       = kChunk1Offset + 0x18;
+constexpr std::size_t kAuxCrosstalkOffset      = kChunk1Offset + 0x1C;
+constexpr std::size_t kAuxUnionTailOffset      = kChunk1Offset + 0x20; // ReverbHi uses 0x1C of the 0x24 union
+constexpr std::size_t kAuxUnionTailSize        = 8;
+
+// Chunk 0 (MSM_INFO), file-absolute field offsets.
+constexpr std::size_t kVoicesOffset      = kChunk0Offset + 0x00;
+constexpr std::size_t kMusicOffset       = kChunk0Offset + 0x01;
+constexpr std::size_t kSfxOffset         = kChunk0Offset + 0x02;
+constexpr std::size_t kGrpMaxOffset      = kChunk0Offset + 0x03;
+constexpr std::size_t kMusMaxOffset      = kChunk0Offset + 0x04;
+constexpr std::size_t kSeMaxOffset       = kChunk0Offset + 0x06;
+constexpr std::size_t kMusChanMaxOffset  = kChunk0Offset + 0x08;
+constexpr std::size_t kStackDepthAOffset = kChunk0Offset + 0x09;
+constexpr std::size_t kStackDepthBOffset = kChunk0Offset + 0x0A;
+constexpr std::size_t kSurroundFOffset   = kChunk0Offset + 0x0B;
+constexpr std::size_t kInfoUnkCOffset    = kChunk0Offset + 0x0C;
+constexpr std::size_t kInfoUnkCSize      = 2;
+constexpr std::size_t kAuxParamAOffset   = kChunk0Offset + 0x0E;
+constexpr std::size_t kAuxParamBOffset   = kChunk0Offset + 0x0F;
+constexpr std::size_t kMinMemOffset       = kChunk0Offset + 0x10;
+constexpr std::size_t kAramSizeOffset     = kChunk0Offset + 0x14;
+constexpr std::size_t kGrpBufSizeAOffset  = kChunk0Offset + 0x18;
+constexpr std::size_t kGrpBufSizeBOffset  = kChunk0Offset + 0x1C;
+constexpr std::size_t kDummyMusSizeOffset = kChunk0Offset + 0x20;
+constexpr std::size_t kInfoUnk24Offset    = kChunk0Offset + 0x24;
+constexpr std::size_t kBaseGrpNumOffset  = kChunk0Offset + 0x28;
+constexpr std::size_t kBaseGrpOffset     = kChunk0Offset + 0x29;
+constexpr std::size_t kBaseGrpSize       = 23;
 
 // Chunk 2 (group directory), file-absolute field offsets.
 constexpr std::size_t kGroupIdOffset        = kChunk2Offset + 0x00;
-constexpr std::size_t kBankCountOffset      = kChunk2Offset + 0x02;
-constexpr std::size_t kGroupReserved0Offset = kChunk2Offset + 0x03;
+constexpr std::size_t kStackNoOffset        = kChunk2Offset + 0x02;
+constexpr std::size_t kSubGrpIdOffset       = kChunk2Offset + 0x03;
 constexpr std::size_t kBankOffsetOffset     = kChunk2Offset + 0x04;
 constexpr std::size_t kBankSizeOffset       = kChunk2Offset + 0x08;
 constexpr std::size_t kSampDataOffsetOffset = kChunk2Offset + 0x0C;
@@ -130,6 +170,13 @@ public:
 
     void I16(std::int16_t v) { U16(static_cast<std::uint16_t>(v)); }
 
+    void F32(float v)
+    {
+        std::uint32_t bits;
+        std::memcpy(&bits, &v, sizeof(bits));
+        U32(bits);
+    }
+
     void U32(std::uint32_t v)
     {
         bytes_.push_back(static_cast<std::uint8_t>((v >> 24) & 0xFF));
@@ -199,19 +246,61 @@ std::vector<std::uint8_t> BuildBeMsmBytes()
     b.ExpectAt(kHeaderSize);
     static_assert(kHeaderSize == kChunk0Offset, "header size / chunk0 offset mismatch");
 
-    // Chunk 0: sndInit params, mostly uncharted, raw
-    b.Bytes({0x01, 0x02, 0x03, 0x00}); // voices/music/sfx counts per wiki, rest unknown
+    // Chunk 0: MSM_INFO
+    b.ExpectAt(kVoicesOffset);
+    b.U8(0x01); // voices
+    b.U8(0x02); // music
+    b.U8(0x03); // sfx
+    b.U8(0x04); // grpMax
+    b.ExpectAt(kMusMaxOffset);
+    b.U16(0x0203); // musMax
+    b.U16(0x0405); // seMax
+    b.ExpectAt(kMusChanMaxOffset);
+    b.U8(0x08); // musChanMax
+    b.U8(0x01); // stackDepthA
+    b.U8(0x02); // stackDepthB
+    b.U8(0x01); // surroundF
+    b.ExpectAt(kInfoUnkCOffset);
+    b.Bytes({0xC0, 0xC1}); // unkC, preserved verbatim
+    b.ExpectAt(kAuxParamAOffset);
+    b.U8(0x00); // auxParamA
+    b.U8(0xFF); // auxParamB
+    b.ExpectAt(kMinMemOffset);
+    b.U32(0x00012345); // minMem
+    b.U32(0x00180000);  // aramSize
+    b.U32(0x00002000);  // grpBufSizeA
+    b.U32(0x00001000);  // grpBufSizeB
+    b.U32(0x00000800);  // dummyMusSize
+    b.U32(0xDEADBEEF);  // unk24
+    b.ExpectAt(kBaseGrpNumOffset);
+    b.U8(0x03); // baseGrpNum
+    b.ExpectAt(kBaseGrpOffset);
+    b.Fill(kBaseGrpSize, 0x70); // baseGrp[23], preserved verbatim
     b.ExpectAt(kChunk1Offset);
 
-    // Chunk 1: uncharted, raw
-    b.Bytes({0xAA, 0xBB, 0xCC, 0xDD});
+    // Chunk 1: MSM_AUXPARAM (1 entry, type=ReverbHi)
+    b.ExpectAt(kAuxTypeOffset);
+    b.U8(0x00); // type: ReverbHi
+    b.ExpectAt(kAuxPadOffset);
+    b.Bytes({0xD0, 0xD1, 0xD2}); // pad, preserved verbatim
+    b.ExpectAt(kAuxTempDisableFXOffset);
+    b.U32(1); // tempDisableFX
+    b.ExpectAt(kAuxColorationOffset);
+    b.F32(0.5f);  // coloration
+    b.F32(0.75f); // mix
+    b.F32(1.0f);  // time
+    b.F32(0.25f); // damping
+    b.F32(0.1f);  // preDelay
+    b.F32(2.0f);  // crosstalk
+    b.ExpectAt(kAuxUnionTailOffset);
+    b.Fill(kAuxUnionTailSize, 0x90); // unused union tail, preserved verbatim
     b.ExpectAt(kChunk2Offset);
 
     // Chunk 2: group directory (1 entry)
     b.ExpectAt(kGroupIdOffset);
     b.U16(0x1234); // groupId
-    b.U8(1);        // bankCount
-    b.U8(0);        // reserved0
+    b.U8(0);        // stackNo (0 is a valid stack index, not "no data")
+    b.U8(5);        // subGrpId
     b.ExpectAt(kBankOffsetOffset);
     b.U32(0);             // bankOffset, relative to chunk 5
     b.U32(kChunk5Size);   // bankSize
@@ -368,8 +457,44 @@ void AssertMsmEqual(const MsmContainer& a, const MsmContainer& b)
     assert(a.chunkSizes == b.chunkSizes);
     assert(a.headerPadding == b.headerPadding);
 
-    assert(a.chunk0Raw == b.chunk0Raw);
-    assert(a.chunk1Raw == b.chunk1Raw);
+    assert(a.info.voices == b.info.voices);
+    assert(a.info.music == b.info.music);
+    assert(a.info.sfx == b.info.sfx);
+    assert(a.info.grpMax == b.info.grpMax);
+    assert(a.info.musMax == b.info.musMax);
+    assert(a.info.seMax == b.info.seMax);
+    assert(a.info.musChanMax == b.info.musChanMax);
+    assert(a.info.stackDepthA == b.info.stackDepthA);
+    assert(a.info.stackDepthB == b.info.stackDepthB);
+    assert(a.info.surroundF == b.info.surroundF);
+    assert(a.info.unkC == b.info.unkC);
+    assert(a.info.auxParamA == b.info.auxParamA);
+    assert(a.info.auxParamB == b.info.auxParamB);
+    assert(a.info.minMem == b.info.minMem);
+    assert(a.info.aramSize == b.info.aramSize);
+    assert(a.info.grpBufSizeA == b.info.grpBufSizeA);
+    assert(a.info.grpBufSizeB == b.info.grpBufSizeB);
+    assert(a.info.dummyMusSize == b.info.dummyMusSize);
+    assert(a.info.unk24 == b.info.unk24);
+    assert(a.info.baseGrpNum == b.info.baseGrpNum);
+    assert(a.info.baseGrp == b.info.baseGrp);
+
+    assert(a.auxParams.size() == b.auxParams.size());
+    for (std::size_t i = 0; i < a.auxParams.size(); ++i)
+    {
+        const auto& xa = a.auxParams[i];
+        const auto& xb = b.auxParams[i];
+        assert(xa.type == xb.type);
+        assert(xa.pad == xb.pad);
+        assert(xa.revHi.tempDisableFX == xb.revHi.tempDisableFX);
+        assert(xa.revHi.coloration == xb.revHi.coloration);
+        assert(xa.revHi.mix == xb.revHi.mix);
+        assert(xa.revHi.time == xb.revHi.time);
+        assert(xa.revHi.damping == xb.revHi.damping);
+        assert(xa.revHi.preDelay == xb.revHi.preDelay);
+        assert(xa.revHi.crosstalk == xb.revHi.crosstalk);
+        assert(xa.unionTail == xb.unionTail);
+    }
     assert(a.chunk4Raw == b.chunk4Raw);
     assert(a.chunk7Raw == b.chunk7Raw);
     assert(a.chunk8Raw == b.chunk8Raw);
@@ -380,8 +505,8 @@ void AssertMsmEqual(const MsmContainer& a, const MsmContainer& b)
         const auto& ga = a.groupDirectory[i];
         const auto& gb = b.groupDirectory[i];
         assert(ga.groupId == gb.groupId);
-        assert(ga.bankCount == gb.bankCount);
-        assert(ga.reserved0 == gb.reserved0);
+        assert(ga.stackNo == gb.stackNo);
+        assert(ga.subGrpId == gb.subGrpId);
         assert(ga.bankOffset == gb.bankOffset);
         assert(ga.bankSize == gb.bankSize);
         assert(ga.sampDataOffset == gb.sampDataOffset);
@@ -498,8 +623,56 @@ int main()
             assert(beMsm->chunkSizes[i] == expectedSizes[i]);
         }
 
-        assert((beMsm->chunk0Raw == std::vector<std::uint8_t>{0x01, 0x02, 0x03, 0x00}));
-        assert((beMsm->chunk1Raw == std::vector<std::uint8_t>{0xAA, 0xBB, 0xCC, 0xDD}));
+        assert(beMsm->info.voices == 0x01);
+        assert(beMsm->info.music == 0x02);
+        assert(beMsm->info.sfx == 0x03);
+        assert(beMsm->info.grpMax == 0x04);
+        assert(beMsm->info.musMax == 0x0203);
+        assert(beMsm->info.seMax == 0x0405);
+        assert(beMsm->info.musChanMax == 0x08);
+        assert(beMsm->info.stackDepthA == 0x01);
+        assert(beMsm->info.stackDepthB == 0x02);
+        assert(beMsm->info.surroundF == 0x01);
+        assert((beMsm->info.unkC == std::array<std::uint8_t, 2>{0xC0, 0xC1}));
+        assert(beMsm->info.auxParamA == 0x00);
+        assert(static_cast<std::uint8_t>(beMsm->info.auxParamB) == 0xFF);
+        assert(beMsm->info.minMem == 0x00012345);
+        assert(beMsm->info.aramSize == 0x00180000);
+        assert(beMsm->info.grpBufSizeA == 0x00002000);
+        assert(beMsm->info.grpBufSizeB == 0x00001000);
+        assert(beMsm->info.dummyMusSize == 0x00000800);
+        assert(static_cast<std::uint32_t>(beMsm->info.unk24) == 0xDEADBEEF);
+        assert(beMsm->info.baseGrpNum == 0x03);
+        {
+            std::array<std::int8_t, 23> expectedBaseGrp{};
+            for (std::size_t i = 0; i < expectedBaseGrp.size(); ++i)
+            {
+                expectedBaseGrp[i] = static_cast<std::int8_t>(0x70 + i);
+            }
+            assert(beMsm->info.baseGrp == expectedBaseGrp);
+        }
+
+        assert(beMsm->auxParams.size() == 1);
+        {
+            const auto& aux = beMsm->auxParams[0];
+            assert(static_cast<int>(aux.type) == 0);
+            assert((aux.pad == std::array<std::uint8_t, 3>{0xD0, 0xD1, 0xD2}));
+            assert(aux.revHi.tempDisableFX == 1);
+            assert(aux.revHi.coloration == 0.5f);
+            assert(aux.revHi.mix == 0.75f);
+            assert(aux.revHi.time == 1.0f);
+            assert(aux.revHi.damping == 0.25f);
+            assert(aux.revHi.preDelay == 0.1f);
+            assert(aux.revHi.crosstalk == 2.0f);
+            {
+                std::vector<std::uint8_t> expectedTail(kAuxUnionTailSize);
+                for (std::size_t i = 0; i < expectedTail.size(); ++i)
+                {
+                    expectedTail[i] = static_cast<std::uint8_t>(0x90 + i);
+                }
+                assert(aux.unionTail == expectedTail);
+            }
+        }
         assert((beMsm->chunk4Raw == std::vector<std::uint8_t>{0x11, 0x22, 0x33, 0x44}));
         assert((beMsm->chunk7Raw == std::vector<std::uint8_t>{0x55, 0x66, 0x77, 0x88}));
         assert((beMsm->chunk8Raw == std::vector<std::uint8_t>{0x99, 0xA0, 0xB0, 0xC0}));
@@ -508,8 +681,8 @@ int main()
         {
             const auto& g = beMsm->groupDirectory[0];
             assert(g.groupId == 0x1234);
-            assert(g.bankCount == 1);
-            assert(g.reserved0 == 0);
+            assert(g.stackNo == 0);
+            assert(g.subGrpId == 5);
             assert(g.bankOffset == 0);
             assert(g.bankSize == kChunk5Size);
             assert(g.sampDataOffset == 0);
@@ -600,17 +773,52 @@ int main()
 
         AssertBytesUnchanged(beBytes, leBytes, kHeaderPaddingOffset, kHeaderPaddingSize);
 
-        // Chunks 0/1/4/7/8: opaque, never swapped
-        AssertBytesUnchanged(beBytes, leBytes, kChunk0Offset, kChunk0Size);
-        AssertBytesUnchanged(beBytes, leBytes, kChunk1Offset, kChunk1Size);
+        // Chunk 0: MSM_INFO. Multi-byte fields swap; s8 fields and opaque
+        // arrays (unkC, baseGrp) don't.
+        assert(leBytes[kVoicesOffset] == beBytes[kVoicesOffset]);
+        assert(leBytes[kMusicOffset] == beBytes[kMusicOffset]);
+        assert(leBytes[kSfxOffset] == beBytes[kSfxOffset]);
+        assert(leBytes[kGrpMaxOffset] == beBytes[kGrpMaxOffset]);
+        Assert16Swapped(beBytes, leBytes, kMusMaxOffset);
+        Assert16Swapped(beBytes, leBytes, kSeMaxOffset);
+        assert(leBytes[kMusChanMaxOffset] == beBytes[kMusChanMaxOffset]);
+        assert(leBytes[kStackDepthAOffset] == beBytes[kStackDepthAOffset]);
+        assert(leBytes[kStackDepthBOffset] == beBytes[kStackDepthBOffset]);
+        assert(leBytes[kSurroundFOffset] == beBytes[kSurroundFOffset]);
+        AssertBytesUnchanged(beBytes, leBytes, kInfoUnkCOffset, kInfoUnkCSize);
+        assert(leBytes[kAuxParamAOffset] == beBytes[kAuxParamAOffset]);
+        assert(leBytes[kAuxParamBOffset] == beBytes[kAuxParamBOffset]);
+        Assert32Swapped(beBytes, leBytes, kMinMemOffset);
+        Assert32Swapped(beBytes, leBytes, kAramSizeOffset);
+        Assert32Swapped(beBytes, leBytes, kGrpBufSizeAOffset);
+        Assert32Swapped(beBytes, leBytes, kGrpBufSizeBOffset);
+        Assert32Swapped(beBytes, leBytes, kDummyMusSizeOffset);
+        Assert32Swapped(beBytes, leBytes, kInfoUnk24Offset);
+        assert(leBytes[kBaseGrpNumOffset] == beBytes[kBaseGrpNumOffset]);
+        AssertBytesUnchanged(beBytes, leBytes, kBaseGrpOffset, kBaseGrpSize);
+
+        // Chunk 1: MSM_AUXPARAM. type is single-byte, pad opaque, ReverbHi
+        // fields (u32/f32) all swap.
+        assert(leBytes[kAuxTypeOffset] == beBytes[kAuxTypeOffset]);
+        AssertBytesUnchanged(beBytes, leBytes, kAuxPadOffset, kAuxPadSize);
+        Assert32Swapped(beBytes, leBytes, kAuxTempDisableFXOffset);
+        Assert32Swapped(beBytes, leBytes, kAuxColorationOffset);
+        Assert32Swapped(beBytes, leBytes, kAuxMixOffset);
+        Assert32Swapped(beBytes, leBytes, kAuxTimeOffset);
+        Assert32Swapped(beBytes, leBytes, kAuxDampingOffset);
+        Assert32Swapped(beBytes, leBytes, kAuxPreDelayOffset);
+        Assert32Swapped(beBytes, leBytes, kAuxCrosstalkOffset);
+        AssertBytesUnchanged(beBytes, leBytes, kAuxUnionTailOffset, kAuxUnionTailSize);
+
+        // Chunk 4/7/8: opaque, never swapped
         AssertBytesUnchanged(beBytes, leBytes, kChunk4Offset, kChunk4Size);
         AssertBytesUnchanged(beBytes, leBytes, kChunk7Offset, kChunk7Size);
         AssertBytesUnchanged(beBytes, leBytes, kChunk8Offset, kChunk8Size);
 
         // Chunk 2: group directory
         Assert16Swapped(beBytes, leBytes, kGroupIdOffset);
-        assert(leBytes[kBankCountOffset] == beBytes[kBankCountOffset]);
-        assert(leBytes[kGroupReserved0Offset] == beBytes[kGroupReserved0Offset]);
+        assert(leBytes[kStackNoOffset] == beBytes[kStackNoOffset]);
+        assert(leBytes[kSubGrpIdOffset] == beBytes[kSubGrpIdOffset]);
         Assert32Swapped(beBytes, leBytes, kBankOffsetOffset);
         Assert32Swapped(beBytes, leBytes, kBankSizeOffset);
         Assert32Swapped(beBytes, leBytes, kSampDataOffsetOffset);
