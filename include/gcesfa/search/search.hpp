@@ -11,8 +11,9 @@
 #include "esfa/interface/registry.hpp"
 
 namespace gcesfa::search {
+    using matchResult = std::pair<bool, std::string>;
     using matchFn = std::function<
-        std::pair<bool, std::string>(std::filesystem::path& file)>;
+        matchResult(const std::filesystem::path& file)>;
 
     struct SearchConfig {
         matchFn match;
