@@ -6,11 +6,14 @@
 
 #include "esfa/interface/asset.hpp"
 #include "esfa/interface/registry.hpp"
+#include "gcesfa/search/search.hpp"
 
 namespace gcesfa {
 
 std::vector<esfa::interface::AssetMeta> BuildAssetCatalog(
-    const std::filesystem::path& dir);
+    esfa::interface::Registry& registry,
+    const std::filesystem::path& dir,
+    const gcesfa::search::SearchConfig config);
 
 void RegisterDefaultFormats(esfa::interface::Registry& registry);
 
