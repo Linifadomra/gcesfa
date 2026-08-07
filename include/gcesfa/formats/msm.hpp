@@ -12,8 +12,10 @@
  *  - msm.py (DDR Mario Mix extractor)
  *  - https://github.com/AxioDL/amuse (AudioGroupSampleDirectory.hpp)
  *
- * Chunks 0 (beyond its first 3 bytes), 1, 4, 7, and 8 are not currently
- * reverse-engineered and are therefore preserved as raw, byte-exact blobs.
+ * Chunk 0 is MSM_INFO and chunk 1 is an MSM_AUXPARAM array (see
+ * include/game/msm_data.h); both are field-typed below.
+ * Chunks 4, 7, and 8 are not currently reverse-engineered and are
+ * therefore preserved as raw, byte-exact blobs.
  */
 
 #include <array>
@@ -109,6 +111,78 @@ struct MsmGroup
     std::vector<uint8_t> sampData;
 };
 
+// Chunk 0: MSM_INFO (sndInit params). 0x40 bytes.
+// Mirrors MSM_INFO in include/game/msm_data.h. Field-typed (not a raw blob)
+// because musMax/seMax/minMem/aramSize/grpBufSizeA/grpBufSizeB/dummyMusSize/unk24
+// are multi-byte and must be endian-swapped individually.
+struct MsmInfo
+{
+    int8_t voices = 0, music = 0, sfx = 0, grpMax = 0;
+    uint16_t musMax = 0, seMax = 0;
+    int8_t musChanMax = 0, stackDepthA = 0, stackDepthB = 0, surroundF = 0;
+    std::array<uint8_t, 2> unkC{};
+    int8_t auxParamA = 0, auxParamB = 0;
+    int32_t minMem = 0, aramSize = 0, grpBufSizeA = 0, grpBufSizeB = 0;
+    int32_t dummyMusSize = 0, unk24 = 0;
+    int8_t baseGrpNum = 0;
+    std::array<int8_t, 23> baseGrp{};
+};
+
+// Chunk 1: MSM_AUXPARAM array. 0x28 bytes per entry (type + pad[3] + a
+// 0x24-byte union, sized to the largest variant, Delay).
+// Mirrors MSM_AUXPARAM_REVERBHI/REVERBSTD/CHORUS/DELAY in
+// include/game/msm_data.h. Only the union member matching `type` is
+// parsed as typed fields; the remaining tail bytes of the 0x24-byte
+// union (unused by that variant) are preserved verbatim.
+enum class MsmAuxParamType : int8_t
+{
+    ReverbHi = 0,
+    ReverbStd = 1,
+    Chorus = 2,
+    Delay = 3,
+};
+
+struct MsmAuxParamReverbHi
+{
+    uint32_t tempDisableFX = 0;
+    float coloration = 0, mix = 0, time = 0, damping = 0, preDelay = 0, crosstalk = 0;
+};
+
+struct MsmAuxParamReverbStd
+{
+    uint32_t tempDisableFX = 0;
+    float coloration = 0, mix = 0, time = 0, damping = 0, preDelay = 0;
+};
+
+struct MsmAuxParamChorus
+{
+    uint32_t baseDelay = 0, variation = 0, period = 0;
+};
+
+struct MsmAuxParamDelay
+{
+    std::array<uint32_t, 3> delay{}, feedback{}, output{};
+};
+
+struct MsmAuxParam
+{
+    static constexpr size_t kUnionSize = 0x24;
+
+    int8_t type = 0;
+    std::array<uint8_t, 3> pad{};
+
+    // Only the member matching `type` is meaningful.
+    MsmAuxParamReverbHi revHi{};
+    MsmAuxParamReverbStd revStd{};
+    MsmAuxParamChorus chorus{};
+    MsmAuxParamDelay delay{};
+
+    // Bytes of the 0x24-byte union past whichever variant's typed size,
+    // preserved verbatim (unswapped, since their lane width is unknown
+    // for an inactive/unrecognized variant).
+    std::vector<uint8_t> unionTail;
+};
+
 struct MsmContainer : public esfa::interface::ParsedAsset
 {
     static constexpr size_t kChunkCount = 9;
@@ -122,12 +196,11 @@ struct MsmContainer : public esfa::interface::ParsedAsset
 
     std::array<uint8_t, 8> headerPadding{}; // preserved verbatim
 
-    // Chunk 0: sndInit params + never reverse engineered
-    // Only the first 3 bytes (voices/music/sfx counts) are documented anywhere
-    std::vector<uint8_t> chunk0Raw;
+    // Chunk 0: MSM_INFO (sndInit params)
+    MsmInfo info;
 
-    // Chunk 1: never reverse engineered. no public tool references it
-    std::vector<uint8_t> chunk1Raw;
+    // Chunk 1: MSM_AUXPARAM array
+    std::vector<MsmAuxParam> auxParams;
 
     // Chunk 2: group directory (typed)
     std::vector<MsmGroupDirEntry> groupDirectory;

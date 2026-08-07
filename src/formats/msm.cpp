@@ -24,6 +24,7 @@ constexpr size_t kSequenceDirEntrySize = 0x10;
 constexpr size_t kGroupHeaderSize      = 0x10; // 4x u32
 constexpr size_t kSdirEntrySize        = 0x20;
 constexpr size_t kAdpcmCoefsSize       = 0x28; // 2+1+1+2+2+32
+constexpr size_t kAuxParamEntrySize    = 0x28; // type(1)+pad(3)+union(0x24)
 
 std::vector<uint8_t> ReadRawBlob(esfa::binary::Reader& reader, uint32_t offset, uint32_t size)
 {
@@ -230,9 +231,92 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
     reader.Read(reinterpret_cast<char*>(msm->headerPadding.data()),
                 static_cast<int32_t>(msm->headerPadding.size()));
 
+    // Chunk 0: MSM_INFO (typed, field-swapped)
+    reader.Seek(msm->chunkOffsets[0], esfa::stream::SeekOffsetType::Start);
+    msm->info.voices      = reader.ReadByte();
+    msm->info.music       = reader.ReadByte();
+    msm->info.sfx         = reader.ReadByte();
+    msm->info.grpMax      = reader.ReadByte();
+    msm->info.musMax      = reader.ReadUInt16();
+    msm->info.seMax       = reader.ReadUInt16();
+    msm->info.musChanMax  = reader.ReadByte();
+    msm->info.stackDepthA = reader.ReadByte();
+    msm->info.stackDepthB = reader.ReadByte();
+    msm->info.surroundF   = reader.ReadByte();
+    reader.Read(reinterpret_cast<char*>(msm->info.unkC.data()),
+                static_cast<int32_t>(msm->info.unkC.size()));
+    msm->info.auxParamA  = reader.ReadByte();
+    msm->info.auxParamB  = reader.ReadByte();
+    msm->info.minMem       = reader.ReadInt32();
+    msm->info.aramSize     = reader.ReadInt32();
+    msm->info.grpBufSizeA  = reader.ReadInt32();
+    msm->info.grpBufSizeB  = reader.ReadInt32();
+    msm->info.dummyMusSize = reader.ReadInt32();
+    msm->info.unk24        = reader.ReadInt32();
+    msm->info.baseGrpNum  = reader.ReadByte();
+    reader.Read(reinterpret_cast<char*>(msm->info.baseGrp.data()),
+                static_cast<int32_t>(msm->info.baseGrp.size()));
+
+    // Chunk 1: MSM_AUXPARAM array (typed, field-swapped by type)
+    size_t auxParamCount = msm->chunkSizes[1] / kAuxParamEntrySize;
+    msm->auxParams.resize(auxParamCount);
+    for (size_t i = 0; i < auxParamCount; ++i)
+    {
+        reader.Seek(
+            msm->chunkOffsets[1] + static_cast<uint32_t>(i * kAuxParamEntrySize),
+            esfa::stream::SeekOffsetType::Start);
+
+        MsmAuxParam& aux = msm->auxParams[i];
+        aux.type = reader.ReadByte();
+        reader.Read(reinterpret_cast<char*>(aux.pad.data()), static_cast<int32_t>(aux.pad.size()));
+
+        size_t consumed = 0;
+        switch (static_cast<MsmAuxParamType>(aux.type))
+        {
+            case MsmAuxParamType::ReverbHi:
+                aux.revHi.tempDisableFX = reader.ReadUInt32();
+                aux.revHi.coloration    = reader.ReadSingle();
+                aux.revHi.mix           = reader.ReadSingle();
+                aux.revHi.time          = reader.ReadSingle();
+                aux.revHi.damping       = reader.ReadSingle();
+                aux.revHi.preDelay      = reader.ReadSingle();
+                aux.revHi.crosstalk     = reader.ReadSingle();
+                consumed = 4 * 7;
+                break;
+            case MsmAuxParamType::ReverbStd:
+                aux.revStd.tempDisableFX = reader.ReadUInt32();
+                aux.revStd.coloration    = reader.ReadSingle();
+                aux.revStd.mix           = reader.ReadSingle();
+                aux.revStd.time          = reader.ReadSingle();
+                aux.revStd.damping       = reader.ReadSingle();
+                aux.revStd.preDelay      = reader.ReadSingle();
+                consumed = 4 * 6;
+                break;
+            case MsmAuxParamType::Chorus:
+                aux.chorus.baseDelay = reader.ReadUInt32();
+                aux.chorus.variation = reader.ReadUInt32();
+                aux.chorus.period    = reader.ReadUInt32();
+                consumed = 4 * 3;
+                break;
+            case MsmAuxParamType::Delay:
+                for (auto& v : aux.delay.delay) v = reader.ReadUInt32();
+                for (auto& v : aux.delay.feedback) v = reader.ReadUInt32();
+                for (auto& v : aux.delay.output) v = reader.ReadUInt32();
+                consumed = 4 * 9;
+                break;
+            default:
+                break;
+        }
+
+        aux.unionTail.resize(MsmAuxParam::kUnionSize - consumed);
+        if (!aux.unionTail.empty())
+        {
+            reader.Read(reinterpret_cast<char*>(aux.unionTail.data()),
+                        static_cast<int32_t>(aux.unionTail.size()));
+        }
+    }
+
     // Uncharted chunks
-    msm->chunk0Raw = ReadRawBlob(reader, msm->chunkOffsets[0], msm->chunkSizes[0]);
-    msm->chunk1Raw = ReadRawBlob(reader, msm->chunkOffsets[1], msm->chunkSizes[1]);
     msm->chunk4Raw = ReadRawBlob(reader, msm->chunkOffsets[4], msm->chunkSizes[4]);
     msm->chunk7Raw = ReadRawBlob(reader, msm->chunkOffsets[7], msm->chunkSizes[7]);
     msm->chunk8Raw = ReadRawBlob(reader, msm->chunkOffsets[8], msm->chunkSizes[8]);
@@ -310,8 +394,81 @@ void ExportMsm(
 
     writer.Write(reinterpret_cast<char*>(msm->headerPadding.data()), msm->headerPadding.size());
 
-    WriteRawBlob(writer, msm->chunkOffsets[0], msm->chunk0Raw);
-    WriteRawBlob(writer, msm->chunkOffsets[1], msm->chunk1Raw);
+    writer.Seek(static_cast<int64_t>(msm->chunkOffsets[0]), esfa::stream::SeekOffsetType::Start);
+    writer.Write(msm->info.voices);
+    writer.Write(msm->info.music);
+    writer.Write(msm->info.sfx);
+    writer.Write(msm->info.grpMax);
+    writer.Write(msm->info.musMax);
+    writer.Write(msm->info.seMax);
+    writer.Write(msm->info.musChanMax);
+    writer.Write(msm->info.stackDepthA);
+    writer.Write(msm->info.stackDepthB);
+    writer.Write(msm->info.surroundF);
+    writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(msm->info.unkC.data())),
+                  msm->info.unkC.size());
+    writer.Write(msm->info.auxParamA);
+    writer.Write(msm->info.auxParamB);
+    writer.Write(msm->info.minMem);
+    writer.Write(msm->info.aramSize);
+    writer.Write(msm->info.grpBufSizeA);
+    writer.Write(msm->info.grpBufSizeB);
+    writer.Write(msm->info.dummyMusSize);
+    writer.Write(msm->info.unk24);
+    writer.Write(msm->info.baseGrpNum);
+    writer.Write(reinterpret_cast<char*>(const_cast<int8_t*>(msm->info.baseGrp.data())),
+                  msm->info.baseGrp.size());
+
+    for (size_t i = 0; i < msm->auxParams.size(); ++i)
+    {
+        writer.Seek(
+            static_cast<int64_t>(msm->chunkOffsets[1] + i * kAuxParamEntrySize),
+            esfa::stream::SeekOffsetType::Start);
+
+        const MsmAuxParam& aux = msm->auxParams[i];
+        writer.Write(aux.type);
+        writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(aux.pad.data())), aux.pad.size());
+
+        switch (static_cast<MsmAuxParamType>(aux.type))
+        {
+            case MsmAuxParamType::ReverbHi:
+                writer.Write(aux.revHi.tempDisableFX);
+                writer.Write(aux.revHi.coloration);
+                writer.Write(aux.revHi.mix);
+                writer.Write(aux.revHi.time);
+                writer.Write(aux.revHi.damping);
+                writer.Write(aux.revHi.preDelay);
+                writer.Write(aux.revHi.crosstalk);
+                break;
+            case MsmAuxParamType::ReverbStd:
+                writer.Write(aux.revStd.tempDisableFX);
+                writer.Write(aux.revStd.coloration);
+                writer.Write(aux.revStd.mix);
+                writer.Write(aux.revStd.time);
+                writer.Write(aux.revStd.damping);
+                writer.Write(aux.revStd.preDelay);
+                break;
+            case MsmAuxParamType::Chorus:
+                writer.Write(aux.chorus.baseDelay);
+                writer.Write(aux.chorus.variation);
+                writer.Write(aux.chorus.period);
+                break;
+            case MsmAuxParamType::Delay:
+                for (uint32_t v : aux.delay.delay) writer.Write(v);
+                for (uint32_t v : aux.delay.feedback) writer.Write(v);
+                for (uint32_t v : aux.delay.output) writer.Write(v);
+                break;
+            default:
+                break;
+        }
+
+        if (!aux.unionTail.empty())
+        {
+            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(aux.unionTail.data())),
+                          aux.unionTail.size());
+        }
+    }
+
     WriteRawBlob(writer, msm->chunkOffsets[4], msm->chunk4Raw);
     WriteRawBlob(writer, msm->chunkOffsets[7], msm->chunk7Raw);
     WriteRawBlob(writer, msm->chunkOffsets[8], msm->chunk8Raw);
