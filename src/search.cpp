@@ -24,7 +24,7 @@ void search(
                 .string()
                 .substr(1);
             
-            if (!registry.getReaders().contains(id)) return;
+            if (!registry.ContainsReader(id)) return;
             if (!config.match) return;
 
             auto res = config.match(path);
