@@ -18,7 +18,7 @@ std::vector<esfa::interface::AssetMeta> BuildAssetCatalog(
 void RegisterDefaultFormats(esfa::interface::Registry& registry);
 
 void SwapAssets(
-    esfa::interface::Registry& registry,
+    const esfa::interface::Registry& registry,
     const std::vector<esfa::interface::AssetMeta>& catalog);
 
 }
