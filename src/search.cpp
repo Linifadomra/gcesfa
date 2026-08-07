@@ -33,25 +33,14 @@ void search(
             continue;
         }
 
-        printf("\n[search] Found file: %s\n", path.string().c_str());
-
         std::string id;
         bool matched = false;
 
         if (config.match) {
-            printf("[search] Trying match()...\n");
-
             matchResult res = config.match(path);
-
-            printf("[search] match() returned: %s", res.first ? "MATCH" : "NO MATCH");
-
             if (res.first) {
                 id = res.second;
                 matched = true;
-
-                printf(" -> id = \"%s\"\n", id.c_str());
-            } else {
-                printf("\n");
             }
         }
 
@@ -65,25 +54,15 @@ void search(
             if (!id.empty() && id[0] == '.') {
                 id.erase(0, 1);
             }
-
-            printf("[search] Using extension fallback: \"%s\"\n", id.c_str());
         }
 
         if (id.empty()) {
-            printf("[search] No asset ID found, skipping: %s\n",
-                   path.string().c_str());
             continue;
         }
-
-        printf("[search] Checking registry for reader: \"%s\"\n", id.c_str());
 
         if (!registry.ContainsReader(id)) {
-            printf("[search] No reader found for \"%s\", skipping file.\n",
-                   id.c_str());
             continue;
         }
-
-        printf("[search] Reader found for \"%s\"\n", id.c_str());
 
         esfa::interface::AssetMeta meta;
         meta.sourceFile = path;
@@ -92,14 +71,9 @@ void search(
         meta.size = fs::file_size(path);
 
         out.push_back(meta);
-
-        printf("[search] Added asset: name=\"%s\", size=%llu, file=\"%s\"\n",
-               meta.name.c_str(),
-               static_cast<unsigned long long>(meta.size),
-               meta.sourceFile.string().c_str());
     }
 
-    printf("\n[search] Finished. Found %zu assets.\n", out.size());
+    printf("[GCESFA] Finished search. Found %zu asset(s) to swap.\n", out.size());
 }
 
 }
