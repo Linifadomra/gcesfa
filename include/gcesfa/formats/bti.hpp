@@ -1,5 +1,15 @@
 #pragma once
 
+/**
+ * @file bti.hpp
+ *
+ * Data model for the .bti file format
+ *
+ * References:
+ *  - http://amnoid.de/gc/bti.txt
+ *  - https://www.lumasworkshop.com/wiki/BTI_(File_Format)
+ */
+
 #include <cstdint>
 #include <vector>
 

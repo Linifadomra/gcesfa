@@ -1,3 +1,9 @@
+/**
+ * @file bti.cpp
+ *
+ * Reader/writer for the .bti image format.
+ */
+
 #include <algorithm>
 #include <memory>
 #include <stdexcept>

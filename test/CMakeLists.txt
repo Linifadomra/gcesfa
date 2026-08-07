@@ -9,3 +9,11 @@ add_test(
     COMMAND test_bti
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+
+add_executable(test_msm test_msm.cpp)
+target_link_libraries(test_msm PRIVATE gcesfa esfa)
+add_test(
+    NAME    test_msm
+    COMMAND test_msm
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)

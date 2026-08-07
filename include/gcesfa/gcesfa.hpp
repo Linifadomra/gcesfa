@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <vector>
 
 #include "esfa/interface/asset.hpp"
@@ -9,8 +10,12 @@
 namespace gcesfa {
 
 std::vector<esfa::interface::AssetMeta> BuildAssetCatalog(
-    const std::filesystem::path& siphonOutputDir);
+    const std::filesystem::path& dir);
 
 void RegisterDefaultFormats(esfa::interface::Registry& registry);
+
+void SwapAssets(
+    esfa::interface::Registry& registry,
+    const std::vector<esfa::interface::AssetMeta>& catalog);
 
 }

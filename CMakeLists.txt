@@ -19,7 +19,6 @@ endif()
 
 # == Dependencies ==
 
-add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/external/siphon)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/external/esfa)
 
 # == Includes / Building ==
@@ -29,6 +28,7 @@ set(GCESFA_SRC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 set(GCESFA_SOURCES
     ${GCESFA_SRC}/gcesfa.cpp
+    ${GCESFA_SRC}/search.cpp
 )
 
 # gcesfa formats
@@ -52,7 +52,7 @@ add_library(gcesfa ${GCESFA_LIB_TYPE}
     $<TARGET_OBJECTS:gcesfa_formats>
 )
 target_include_directories(gcesfa PUBLIC ${GCESFA_PUBLIC_INCLUDES})
-target_link_libraries(gcesfa PUBLIC siphon esfa)
+target_link_libraries(gcesfa PUBLIC esfa)
 set_target_properties(gcesfa PROPERTIES
     VERSION   ${PROJECT_VERSION}
     SOVERSION ${PROJECT_VERSION_MAJOR}

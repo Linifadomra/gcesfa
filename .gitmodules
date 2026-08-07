@@ -1,6 +1,3 @@
 [submodule "external/esfa"]
 	path = external/esfa
 	url = https://github.com/linifadomra/esfa.git
-[submodule "external/siphon"]
-	path = external/siphon
-	url = https://github.com/linifadomra/siphon

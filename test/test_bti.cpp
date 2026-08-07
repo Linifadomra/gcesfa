@@ -165,11 +165,11 @@ int main()
 {
     const std::filesystem::path testFile =
         std::filesystem::temp_directory_path() /
-        "esfa_bti_gap_test.bin";
+        "esfa_bti_gap_test.bti";
 
     const std::filesystem::path roundtripFile =
         std::filesystem::temp_directory_path() /
-        "esfa_bti_gap_roundtrip.bin";
+        "esfa_bti_gap_roundtrip.bti";
 
     try
     {
@@ -372,7 +372,7 @@ int main()
         std::filesystem::remove(testFile);
         std::filesystem::remove(roundtripFile);
 
-        std::cout << "bti_gap_test: all assertions passed\n";
+        std::cout << "test_bti: all assertions passed\n";
         return 0;
     }
     catch (...)

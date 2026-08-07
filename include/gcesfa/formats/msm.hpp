@@ -1,0 +1,163 @@
+#pragma once
+
+/**
+ * @file msm.hpp
+ *
+ * Data model for the .msm (Mario Party 4-7 / DDR Mario Mix / GSND) audio
+ * container format.
+ *
+ * References:
+ *  - https://github.com/Yoshimaster96/mpgc-sound-tools/wiki/MSM-File-Format
+ *  - https://github.com/Yoshimaster96/mpgc-sound-tools (dump_msm.c, dump_msm_sng.c, bank2sf2.cpp)
+ *  - msm.py (DDR Mario Mix extractor)
+ *  - https://github.com/AxioDL/amuse (AudioGroupSampleDirectory.hpp)
+ *
+ * Chunks 0 (beyond its first 3 bytes), 1, 4, 7, and 8 are not currently
+ * reverse-engineered and are therefore preserved as raw, byte-exact blobs.
+ */
+
+#include <array>
+#include <cstdint>
+#include <vector>
+
+#include "esfa/interface/registry.hpp"
+
+namespace gcesfa::formats {
+
+// Chunk 2: group / sound-bank directory. 0x20 bytes per entry.
+struct MsmGroupDirEntry
+{
+    uint16_t groupId        = 0;
+    uint8_t  bankCount      = 0;       // observed values: 0 (no bank data) or 1
+    uint8_t  reserved0      = 0;       // always 0 in every sample checked
+    uint32_t bankOffset     = 0;       // relative to chunk 5 start
+    uint32_t bankSize       = 0;       // total size of this group's data in chunk 5
+    uint32_t sampDataOffset = 0;       // relative to chunk 6 start
+    uint32_t sampDataSize   = 0;
+    std::array<uint8_t, 12> padding{}; // preserved verbatim, not swapped (not reverse engineered)
+};
+
+// Chunk 3: sequence (SNG) group directory. 0x10 bytes per entry.
+// The trailing 4 bytes are not reverse engineered (wiki: "??? / padding?")
+struct MsmSequenceDirEntry
+{
+    uint16_t sequenceGroupId = 0;
+    uint16_t reserved0       = 0;
+    uint32_t sngOffset       = 0;         // relative to the owning group's .SNG base offset
+    uint32_t sngSize         = 0;
+    std::array<uint8_t, 4> unknownTail{}; // preserved verbatim, not swapped (not reverse engineered)
+};
+
+// Per-group sub-header living at the start of a group's data in chunk 5.
+// All four offsets are relative to this header's own start.
+struct MsmGroupHeader
+{
+    uint32_t poolOffset    = 0;
+    uint32_t projOffset    = 0;
+    uint32_t sdirOffset    = 0;
+    uint32_t sngBaseOffset = 0;
+};
+
+// .sdir sample entry. 0x20 bytes.
+struct MsmSdirEntry
+{
+    uint16_t sampleId          = 0;
+    uint16_t reserved0         = 0;
+    uint32_t sampleOffset      = 0; // relative to this group's sample data (chunk 6)
+    uint32_t unknown0          = 0; // always 0 in every sample checked
+    uint8_t  pitch             = 0; // MIDI root key; 0 => treat as 60 (middle C) at runtime
+    uint8_t  reserved1         = 0;
+    uint16_t sampleRate        = 0;
+    uint32_t numSamplesAndFmt  = 0; // low 24 bits = sample count, top 8 bits = sample format
+    uint32_t loopStartSample   = 0;
+    uint32_t loopLengthSamples = 0;
+    uint32_t adpcmParmOffset   = 0; // relative to the .sdir region's own start
+};
+
+struct MsmAdpcmCoefs
+{
+    uint16_t bytesPerFrame = 8;    // observed as always 8 (one ADPCM frame)
+    uint8_t  ps            = 0;
+    uint8_t  loopPs        = 0;
+    int16_t  hist2         = 0;
+    int16_t  hist1         = 0;
+    std::array<int16_t, 16> coefs{}; // 8 (coef, coef) pairs
+};
+
+struct MsmSdirSample
+{
+    MsmSdirEntry  entry;
+    MsmAdpcmCoefs coefs;
+};
+
+struct MsmGroup
+{
+    MsmGroupHeader header;
+
+    std::vector<MsmSdirSample> sdirSamples;
+
+    // MsmGroupDirEntry::bankSize (the group's total chunk-5 footprint):
+    //   poolSize = projOffset - poolOffset
+    //   projSize = sdirOffset - projOffset
+    //   sdirSize = sngBaseOffset - sdirOffset (informational only; actual
+    //              .sdir parsing stops at the 0xFFFFFFFF sentinel)
+    //   sngSize  = bankSize - sngBaseOffset
+    std::vector<uint8_t> poolData;
+    std::vector<uint8_t> projData;
+    std::vector<uint8_t> sngData;
+
+    std::vector<uint8_t> sampData;
+};
+
+struct MsmContainer : public esfa::interface::ParsedAsset
+{
+    static constexpr size_t kChunkCount = 9;
+
+    // Header (0x60 bytes total)
+    uint32_t version   = 0; // observed as 2 in every file checked
+    uint32_t reserved0 = 0; // always 0
+
+    std::array<uint32_t, kChunkCount> chunkOffsets{};
+    std::array<uint32_t, kChunkCount> chunkSizes{};
+
+    std::array<uint8_t, 8> headerPadding{}; // preserved verbatim
+
+    // Chunk 0: sndInit params + never reverse engineered
+    // Only the first 3 bytes (voices/music/sfx counts) are documented anywhere
+    std::vector<uint8_t> chunk0Raw;
+
+    // Chunk 1: never reverse engineered. no public tool references it
+    std::vector<uint8_t> chunk1Raw;
+
+    // Chunk 2: group directory (typed)
+    std::vector<MsmGroupDirEntry> groupDirectory;
+
+    // Chunk 3: sequence group directory (typed)
+    std::vector<MsmSequenceDirEntry> sequenceDirectory;
+
+    // Chunk 4: never reverse engineered. no public tool references it
+    std::vector<uint8_t> chunk4Raw;
+
+    // Chunks 5 + 6 combined
+    std::vector<MsmGroup> groups;
+
+    // Chunk 7: never reverse engineered. no public tool references it
+    std::vector<uint8_t> chunk7Raw;
+
+    // Chunk 8: Wiki describes a self-describing count+stride table, but no working parser has ever verified it
+    std::vector<uint8_t> chunk8Raw;
+};
+
+std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
+    esfa::binary::Reader& reader,
+    const esfa::interface::AssetMeta& meta,
+    std::any& ctx);
+
+void ExportMsm(
+    esfa::binary::Writer& writer,
+    std::shared_ptr<esfa::interface::ParsedAsset> asset,
+    std::any& ctx);
+
+void RegisterMsm(esfa::interface::Registry& registry);
+
+} // namespace gcesfa::formats
