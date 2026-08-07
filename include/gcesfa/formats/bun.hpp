@@ -1,5 +1,14 @@
 #pragma once
 
+/**
+ * @file bun.hpp
+ *
+ * Data model for the .bun bundle archive file format
+ *
+ * References:
+ *  - https://pikmintkb.com/wiki/BUN_file
+ */
+
 #include <cstdint>
 #include <string>
 #include <vector>
