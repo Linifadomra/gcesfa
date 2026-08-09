@@ -25,3 +25,11 @@ add_test(
     COMMAND test_pdt
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+
+add_executable(test_bun test_bun.cpp)
+target_link_libraries(test_bun PRIVATE gcesfa esfa)
+add_test(
+    NAME    test_bun
+    COMMAND test_bun
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
