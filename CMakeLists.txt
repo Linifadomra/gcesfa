@@ -29,6 +29,7 @@ set(GCESFA_SRC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 set(GCESFA_SOURCES
     ${GCESFA_SRC}/gcesfa.cpp
     ${GCESFA_SRC}/search.cpp
+    ${GCESFA_SRC}/logger.cpp
 )
 
 # gcesfa formats
