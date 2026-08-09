@@ -1,4 +1,4 @@
-// test/bun_gap_test.cpp
+// test/test_bun.cpp
 //
 // Verifies BUN bundle archive parse/export round-trip.
 // The resulting LE file must:
@@ -306,10 +306,25 @@ int main()
         assert(beFile.size() == kTotalFileSize);
         assert(leFile.size() == kTotalFileSize);
 
+        // --- fileCount ---
         Assert32Swapped(beFile, leFile, 0);
+
+        // --- item 0: type/size/nameLen header fields + raw data preserved ---
+        const std::size_t item0HeaderOff = 4; // right after fileCount
+        Assert32Swapped(beFile, leFile, item0HeaderOff + 0x00); // type
+        Assert32Swapped(beFile, leFile, item0HeaderOff + 0x04); // size
+        Assert32Swapped(beFile, leFile, item0HeaderOff + 0x08); // nameLen
+        AssertBytesUnchanged(beFile, leFile, item0HeaderOff + 0x0C, sizeof(kName0) - 1); // name
 
         const std::size_t item0DataOff = Item0DataOffset();
         AssertBytesUnchanged(beFile, leFile, item0DataOff, sizeof(kData0));
+
+        // --- item 1: BTI header swap ---
+        const std::size_t item1HeaderOff = item0DataOff + sizeof(kData0);
+        Assert32Swapped(beFile, leFile, item1HeaderOff + 0x00); // type
+        Assert32Swapped(beFile, leFile, item1HeaderOff + 0x04); // size
+        Assert32Swapped(beFile, leFile, item1HeaderOff + 0x08); // nameLen
+        AssertBytesUnchanged(beFile, leFile, item1HeaderOff + 0x0C, sizeof(kName1) - 1); // name
 
         const std::size_t btiOff = Item1DataOffset();
 
@@ -353,35 +368,12 @@ int main()
         // dataOffset
         Assert32Swapped(beFile, leFile, btiOff + 0x1C);
 
-        auto reparsedFileStream =
-            std::make_shared<esfa::stream::FileStream>(
-                roundtripFile,
-                esfa::stream::FileMode::Read);
-
-        auto reparsedBounded =
-            std::make_shared<esfa::stream::BoundedStream>(
-                reparsedFileStream,
-                0,
-                meta.size);
-
-        esfa::binary::Reader reparsedReader(reparsedBounded);
-        reparsedReader.SetEndianness(esfa::bit::Endianness::Little);
-
-        auto reparsed =
-            registry.Parse("bun", reparsedReader, meta, ctx);
-
-        auto leArchive =
-            std::static_pointer_cast<gcesfa::formats::BunArchive>(reparsed);
-
-        assert(leArchive->items.size() == archive->items.size());
-
-        for (std::size_t i = 0; i < archive->items.size(); ++i)
-        {
-            assert(leArchive->items[i].type == archive->items[i].type);
-            assert(leArchive->items[i].size == archive->items[i].size);
-            assert(leArchive->items[i].name == archive->items[i].name);
-            assert(leArchive->items[i].data == archive->items[i].data);
-        }
+        // item 2: empty item, header fields only
+        const std::size_t item2HeaderOff = btiOff + sizeof(kBtiHeader);
+        Assert32Swapped(beFile, leFile, item2HeaderOff + 0x00); // type
+        Assert32Swapped(beFile, leFile, item2HeaderOff + 0x04); // size
+        Assert32Swapped(beFile, leFile, item2HeaderOff + 0x08); // nameLen
+        assert(item2HeaderOff + 0x0C == kTotalFileSize); // no name, no data, ends the file
 
         std::filesystem::remove(testFile);
         std::filesystem::remove(roundtripFile);

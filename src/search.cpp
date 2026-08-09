@@ -3,6 +3,7 @@
 #include <filesystem>
 
 #include "gcesfa/search/search.hpp"
+#include "gcesfa/logger.hpp"
 
 namespace fs = std::filesystem;
 
@@ -14,15 +15,15 @@ void search(
     const std::string& dir,
     std::vector<esfa::interface::AssetMeta>& out)
 {
-    printf("[search] Starting search in: %s\n", dir.c_str());
+    gcesfa::log(gcesfa::LogLevel::Info, "[search] Starting search in: %s\n", dir.c_str());
 
     if (!fs::exists(dir)) {
-        printf("[search] Directory does not exist: %s\n", dir.c_str());
+        gcesfa::log(gcesfa::LogLevel::Error, "[search] Directory does not exist: %s\n", dir.c_str());
         return;
     }
 
     if (!fs::is_directory(dir)) {
-        printf("[search] Not a directory: %s\n", dir.c_str());
+        gcesfa::log(gcesfa::LogLevel::Error, "[search] Not a directory: %s\n", dir.c_str());
         return;
     }
 
@@ -69,11 +70,12 @@ void search(
         meta.name = id;
         meta.offset = 0;
         meta.size = fs::file_size(path);
+        gcesfa::log(gcesfa::LogLevel::Info, "[GCESFA] Matched file %s with type %s\n", path.string().c_str(), id.c_str());
 
         out.push_back(meta);
     }
 
-    printf("[GCESFA] Finished search. Found %zu asset(s) to swap.\n", out.size());
+    gcesfa::log(gcesfa::LogLevel::Info, "[GCESFA] Finished search. Found %zu asset(s) to swap.\n", out.size());
 }
 
 }

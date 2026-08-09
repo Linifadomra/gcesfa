@@ -7,9 +7,11 @@
  * Used in Mario Party 4, 5, 6, and 7.
  *
  * References
- *  - Mario Party 4
+ *  - Mario Party 4 (msm_data.h)
+ *  - https://github.com/AxioDL/musyx
  */
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -31,14 +33,54 @@ struct PdtHeader
     uint32_t sampleOfs = 0;
 };
 
+// MSM_STREAM (8 bytes)
+struct PdtStream
+{
+    int32_t sampleOffset  = 0; // sampleOfs: byte offset into this group's stream sample data
+    int16_t adpcmParamIdx = 0; // index into PdtContainer::adpcmParamsRaw entries
+    uint16_t pad          = 0; // unused, preserved verbatim
+};
+
+// MSM_STREAM_PACK. 0x20 bytes (6 + 2 + 4 + 4 + 2*8 = 32
+struct PdtStreamPack
+{
+    int8_t flag = 0; // bit0 = loop, bit1 = stereo (MSM_STREAM_FLAG_STEREO/LOOP)
+    int8_t vol  = 0;
+    int8_t pan  = 0;
+    int8_t span = 0;
+    int8_t auxA = 0;
+    int8_t auxB = 0;
+    uint16_t frq = 0;
+    uint32_t loopOfsEnd   = 0;
+    uint32_t loopOfsStart = 0;
+    std::array<PdtStream, 2> stream{};
+};
+
+// SND_ADPCMSTREAM_INFO (musyx.h). 0x20 bytes
+struct PdtAdpcmInfo
+{
+    std::array<int16_t, 16> coefTab{};
+};
+
 struct PdtContainer : public esfa::interface::ParsedAsset
 {
+    static constexpr size_t kHeaderSize          = 0x20;
+    static constexpr size_t kStreamPackEntrySize = 0x20;
+    static constexpr size_t kAdpcmInfoEntrySize  = 0x20;
+
     PdtHeader header;
 
-    // Everything from the end of the header to EOF: streamPackList,
-    // adpcmParam, streamPack, and sample data regions. Not reverse
-    // engineered as typed fields yet; preserved verbatim.
-    std::vector<uint8_t> bodyRaw;
+    std::vector<uint32_t> streamPackList;
+
+    // [adpcmParamOfs, streamPackOfs): array of PdtAdpcmInfo (SND_ADPCMSTREAM_INFO).
+    // Indexed by PdtStream::adpcmParamIdx.
+    std::vector<PdtAdpcmInfo> adpcmParams;
+
+    // [streamPackOfs, sampleOfs): array of PdtStreamPack.
+    std::vector<PdtStreamPack> streamPacks;
+
+    // [sampleOfs, EOF): raw ADPCM sample audio. Never byte-swapped.
+    std::vector<uint8_t> sampleData;
 };
 
 std::shared_ptr<esfa::interface::ParsedAsset> ParsePdt(

@@ -1,4 +1,4 @@
-// test/bti_gap_test.cpp
+// test/test_bti.cpp
 //
 // Verifies BTI endian conversion
 // The resulting LE file must:

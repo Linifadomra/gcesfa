@@ -1,4 +1,4 @@
-// test/msm_gap_test.cpp
+// test/test_msm.cpp
 //
 // Verifies MSM (GSND) endian conversion
 // The resulting LE file must:
