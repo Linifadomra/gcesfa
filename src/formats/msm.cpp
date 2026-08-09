@@ -161,10 +161,33 @@ void SwapIdRefList(std::vector<uint8_t>& data, size_t listStart)
     }
 }
 
-// GROUP_DATA chain node: nextOff(u32) + id(u16) + type(u16) + macroOff(u32)
-// + sampleOff(u32) + curveOff(u32) + keymapOff(u32) + layerOff(u32), then a
-// 0xC-byte union (fx.tableOff, or song.{normpageOff,drumpageOff,midiSetupOff}).
+// FX_DATA: num(u16) + reserved(u16), followed by `num` FX_TAB entries.
+// FX_TAB: id(u16) + macro(u16) + maxVoices/priority/volume/panning/key/vGroup
 constexpr size_t kGroupDataNodeSize = 0x28;
+constexpr size_t kFxDataHeaderSize = 0x4;
+constexpr size_t kFxTabEntrySize   = 0xA;
+
+void SwapFxData(std::vector<uint8_t>& projData, size_t fxDataOffset)
+{
+    if (fxDataOffset + kFxDataHeaderSize > projData.size())
+    {
+        return;
+    }
+
+    uint16_t num = static_cast<uint16_t>(
+        (projData[fxDataOffset] << 8) | projData[fxDataOffset + 1]);
+
+    SwapU16At(projData, fxDataOffset + 0x0); // num
+    // reserved (fxDataOffset + 0x2) is padding, order-invariant.
+
+    size_t tab = fxDataOffset + kFxDataHeaderSize;
+    for (uint16_t i = 0; i < num && tab + kFxTabEntrySize <= projData.size(); ++i)
+    {
+        SwapU16At(projData, tab + 0x0); // id
+        SwapU16At(projData, tab + 0x2); // macro
+        tab += kFxTabEntrySize;
+    }
+}
 
 void SwapProjData(std::vector<uint8_t>& projData)
 {
@@ -180,12 +203,13 @@ void SwapProjData(std::vector<uint8_t>& projData)
                    static_cast<uint32_t>(projData[offset + 3]);
         };
 
-        uint32_t nextOff   = readBeU32(node + 0x0);
-        uint32_t macroOff  = readBeU32(node + 0x8);
-        uint32_t sampleOff = readBeU32(node + 0xC);
-        uint32_t curveOff  = readBeU32(node + 0x10);
-        uint32_t keymapOff = readBeU32(node + 0x14);
-        uint32_t layerOff  = readBeU32(node + 0x18);
+        uint32_t nextOff    = readBeU32(node + 0x0);
+        uint32_t macroOff   = readBeU32(node + 0x8);
+        uint32_t sampleOff  = readBeU32(node + 0xC);
+        uint32_t curveOff   = readBeU32(node + 0x10);
+        uint32_t keymapOff  = readBeU32(node + 0x14);
+        uint32_t layerOff   = readBeU32(node + 0x18);
+        uint32_t unionFirst = readBeU32(node + 0x1C); // fx.tableOff, or song.normpageOff
         uint16_t type =
             static_cast<uint16_t>((projData[node + 0x6] << 8) | projData[node + 0x7]);
 
@@ -211,16 +235,20 @@ void SwapProjData(std::vector<uint8_t>& projData)
             SwapU32At(projData, node + 0x1C);
         }
 
-        // Each non-zero *Off points to a u16 ID list relative to this node.
-        // The list ends with 0xFFFF. Entries are either:
-        //    - plain ID: 1 u16
-        //    - 0x8000 | start, followed by end: inclusive [start, end], 2 u16s
+        // Each non-zero *Off points to a u16 ID list, relative to the START of
+        // projData (matches sndPushGroup's `prj_data + offset` addressing)
         for (uint32_t off : {macroOff, sampleOff, curveOff, keymapOff, layerOff})
         {
             if (off != 0)
             {
-                SwapIdRefList(projData, node + off);
+                SwapIdRefList(projData, off);
             }
+        }
+
+        // FX_DATA table (fx.tableOff for type 0, song.normpageOff for type 1)
+        if (unionFirst != 0)
+        {
+            SwapFxData(projData, unionFirst);
         }
 
         if (nextOff == 0xFFFFFFFF)

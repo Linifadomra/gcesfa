@@ -1,6 +1,8 @@
 // test/test_pdt.cpp
 //
-// Verifies PDT (MSM_STREAM_HEADER) endian conversion.
+// Verifies PDT (MSM_STREAM_HEADER) endian conversion, for both the
+// streamMax == 0 (no stream data) short-circuit and the fully populated
+// streamPackList / adpcmParams / streamPacks path.
 
 #include <cassert>
 #include <cstdint>
@@ -26,17 +28,19 @@ namespace {
 using gcesfa::formats::PdtContainer;
 
 constexpr std::size_t kHeaderSize = 0x20;
-constexpr std::size_t kBodySize = 8;
-constexpr std::size_t kTotalFileSize = kHeaderSize + kBodySize;
 
 class BeBuilder
 {
 public:
+    void I16(std::int16_t v) { U16(static_cast<std::uint16_t>(v)); }
+
     void U16(std::uint16_t v)
     {
         bytes_.push_back(static_cast<std::uint8_t>((v >> 8) & 0xFF));
         bytes_.push_back(static_cast<std::uint8_t>(v & 0xFF));
     }
+
+    void I32(std::int32_t v) { U32(static_cast<std::uint32_t>(v)); }
 
     void U32(std::uint32_t v)
     {
@@ -46,6 +50,8 @@ public:
         bytes_.push_back(static_cast<std::uint8_t>(v & 0xFF));
     }
 
+    void U8(std::uint8_t v) { bytes_.push_back(v); }
+
     void Fill(std::size_t count, std::uint8_t base)
     {
         for (std::size_t i = 0; i < count; ++i)
@@ -54,27 +60,12 @@ public:
         }
     }
 
+    std::size_t size() const { return bytes_.size(); }
     const std::vector<std::uint8_t>& data() const { return bytes_; }
 
 private:
     std::vector<std::uint8_t> bytes_;
 };
-
-std::vector<std::uint8_t> BuildBePdtBytes()
-{
-    BeBuilder b;
-    b.U16(1);          // version (MSM_PDT_FILE_VERSION)
-    b.U16(4);          // streamMax
-    b.U32(2);          // chanMax
-    b.U32(32000);      // sampleFrq
-    b.U32(8);          // maxBufs
-    b.U32(0x20);       // streamPackListOfs
-    b.U32(0x24);       // adpcmParamOfs
-    b.U32(0x26);       // streamPackOfs
-    b.U32(0x28);       // sampleOfs
-    b.Fill(kBodySize, 0x50); // body, preserved verbatim
-    return b.data();
-}
 
 void WriteTestFile(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes)
 {
@@ -110,66 +101,87 @@ void Assert32Swapped(const std::vector<std::uint8_t>& be, const std::vector<std:
     assert(le[o + 3] == be[o + 0]);
 }
 
-} // namespace
-
-int main()
+void AssertByteUnchanged(const std::vector<std::uint8_t>& be, const std::vector<std::uint8_t>& le, std::size_t o)
 {
-    const std::filesystem::path testFile =
-        std::filesystem::temp_directory_path() / "esfa_pdt_gap_test.pdt";
-    const std::filesystem::path roundtripFile =
-        std::filesystem::temp_directory_path() / "esfa_pdt_gap_roundtrip.pdt";
+    assert(le[o] == be[o]);
+}
+
+std::shared_ptr<PdtContainer> RoundTrip(
+    esfa::interface::Registry& registry,
+    const std::filesystem::path& srcPath,
+    const std::filesystem::path& dstPath,
+    std::size_t fileSize)
+{
+    esfa::interface::AssetMeta meta;
+    meta.name = "pdt";
+    meta.offset = 0;
+    meta.size = fileSize;
+    meta.sourceFile = srcPath;
+
+    auto fileStream = std::make_shared<esfa::stream::FileStream>(
+        srcPath, esfa::stream::FileMode::Read);
+    auto bounded = std::make_shared<esfa::stream::BoundedStream>(
+        fileStream, meta.offset, meta.size);
+
+    esfa::binary::Reader reader(bounded);
+    reader.SetEndianness(esfa::bit::Endianness::Big);
+
+    std::any ctx;
+    auto parsed = registry.Parse("pdt", reader, meta, ctx);
+    auto pdt = std::static_pointer_cast<PdtContainer>(parsed);
+
+    auto outFileStream = std::make_shared<esfa::stream::FileStream>(
+        dstPath, esfa::stream::FileMode::Write);
+    auto outBounded = std::make_shared<esfa::stream::BoundedStream>(
+        outFileStream, 0, meta.size);
+
+    esfa::binary::Writer writer(outBounded);
+    writer.SetEndianness(esfa::bit::Endianness::Little);
+
+    registry.Export("pdt", writer, pdt, ctx);
+    writer.Close();
+
+    return pdt;
+}
+
+// Case 1: streamMax == 0. ParsePdt/ExportPdt short-circuit straight to raw sampleData starting at kHeaderSize
+std::vector<std::uint8_t> BuildEmptyStreamsBytes()
+{
+    BeBuilder b;
+    b.I16(1);  // version
+    b.I16(0);  // streamMax == 0 -> no stream data at all
+    b.I32(0);  // chanMax
+    b.I32(0);  // sampleFrq
+    b.I32(0);  // maxBufs
+    b.U32(0);  // streamPackListOfs (unused when streamMax == 0)
+    b.U32(0);  // adpcmParamOfs
+    b.U32(0);  // streamPackOfs
+    b.U32(0);  // sampleOfs
+    b.Fill(12, 0x50); // raw sample bytes immediately after the header
+    return b.data();
+}
+
+void TestEmptyStreams(esfa::interface::Registry& registry)
+{
+    const auto testFile = std::filesystem::temp_directory_path() / "esfa_pdt_empty_test.pdt";
+    const auto roundtripFile = std::filesystem::temp_directory_path() / "esfa_pdt_empty_roundtrip.pdt";
 
     try
     {
-        WriteTestFile(testFile, BuildBePdtBytes());
+        const auto beBytes = BuildEmptyStreamsBytes();
+        WriteTestFile(testFile, beBytes);
 
-        esfa::interface::Registry registry;
-        gcesfa::RegisterDefaultFormats(registry);
+        auto pdt = RoundTrip(registry, testFile, roundtripFile, beBytes.size());
 
-        esfa::interface::AssetMeta meta;
-        meta.name = "pdt";
-        meta.offset = 0;
-        meta.size = kTotalFileSize;
-        meta.sourceFile = testFile;
+        assert(pdt->header.version == 1);
+        assert(pdt->header.streamMax == 0);
+        assert(pdt->streamPackList.empty());
+        assert(pdt->adpcmParams.empty());
+        assert(pdt->streamPacks.empty());
+        assert(pdt->sampleData.size() == beBytes.size() - kHeaderSize);
 
-        auto fileStream = std::make_shared<esfa::stream::FileStream>(
-            testFile, esfa::stream::FileMode::Read);
-        auto bounded = std::make_shared<esfa::stream::BoundedStream>(
-            fileStream, meta.offset, meta.size);
-
-        esfa::binary::Reader reader(bounded);
-        reader.SetEndianness(esfa::bit::Endianness::Big);
-
-        std::any ctx;
-        auto parsed = registry.Parse("pdt", reader, meta, ctx);
-        auto bePdt = std::static_pointer_cast<PdtContainer>(parsed);
-
-        assert(bePdt->header.version == 1);
-        assert(bePdt->header.streamMax == 4);
-        assert(bePdt->header.chanMax == 2);
-        assert(bePdt->header.sampleFrq == 32000);
-        assert(bePdt->header.maxBufs == 8);
-        assert(bePdt->header.streamPackListOfs == 0x20);
-        assert(bePdt->header.adpcmParamOfs == 0x24);
-        assert(bePdt->header.streamPackOfs == 0x26);
-        assert(bePdt->header.sampleOfs == 0x28);
-        assert(bePdt->bodyRaw.size() == kBodySize);
-
-        auto outFileStream = std::make_shared<esfa::stream::FileStream>(
-            roundtripFile, esfa::stream::FileMode::Write);
-        auto outBounded = std::make_shared<esfa::stream::BoundedStream>(
-            outFileStream, 0, meta.size);
-
-        esfa::binary::Writer writer(outBounded);
-        writer.SetEndianness(esfa::bit::Endianness::Little);
-
-        registry.Export("pdt", writer, bePdt, ctx);
-        writer.Close();
-
-        assert(std::filesystem::file_size(roundtripFile) == kTotalFileSize);
-
-        const auto beBytes = ReadFile(testFile);
         const auto leBytes = ReadFile(roundtripFile);
+        assert(leBytes.size() == beBytes.size());
 
         Assert16Swapped(beBytes, leBytes, 0x00); // version
         Assert16Swapped(beBytes, leBytes, 0x02); // streamMax
@@ -181,16 +193,14 @@ int main()
         Assert32Swapped(beBytes, leBytes, 0x18); // streamPackOfs
         Assert32Swapped(beBytes, leBytes, 0x1C); // sampleOfs
 
-        for (std::size_t i = 0; i < kBodySize; ++i)
+        for (std::size_t i = kHeaderSize; i < beBytes.size(); ++i)
         {
-            assert(leBytes[kHeaderSize + i] == beBytes[kHeaderSize + i]);
+            AssertByteUnchanged(beBytes, leBytes, i); // sample data: raw, never swapped
         }
 
         std::filesystem::remove(testFile);
         std::filesystem::remove(roundtripFile);
-
-        std::cout << "pdt_gap_test: all assertions passed\n";
-        return 0;
+        std::cout << "TestEmptyStreams: passed\n";
     }
     catch (...)
     {
@@ -198,4 +208,201 @@ int main()
         std::filesystem::remove(roundtripFile);
         throw;
     }
+}
+
+// Case 2: streamMax > 0:
+//   streamPackList (u32[streamMax]) -> adpcmParams (SND_ADPCMSTREAM_INFO[])
+//   -> streamPacks (MSM_STREAM_PACK[]) -> raw sampleData.
+//
+// Layout (BE on disk):
+//   0x00              header (0x20)
+//   0x20              streamPackList: 2x u32                       (0x08)
+//   0x28              adpcmParams: 1x SND_ADPCMSTREAM_INFO (0x20)   (0x20)
+//   0x48              streamPacks: 1x MSM_STREAM_PACK (0x20)        (0x20)
+//   0x68              sampleData: 8 raw bytes                      (0x08)
+//   0x70              EOF
+
+constexpr std::size_t kPopHeaderOfs        = 0x00;
+constexpr std::size_t kPopStreamListOfs    = 0x20;
+constexpr std::size_t kPopAdpcmOfs         = 0x28;
+constexpr std::size_t kPopStreamPackOfs    = 0x48;
+constexpr std::size_t kPopSampleOfs        = 0x68;
+constexpr std::size_t kPopSampleDataSize   = 0x08;
+constexpr std::size_t kPopTotalSize        = kPopSampleOfs + kPopSampleDataSize;
+
+std::vector<std::uint8_t> BuildPopulatedStreamsBytes()
+{
+    BeBuilder b;
+
+    // Header
+    b.I16(1);                              // version
+    b.I16(2);                              // streamMax (drives streamPackList count)
+    b.I32(2);                              // chanMax
+    b.I32(32000);                          // sampleFrq
+    b.I32(4);                              // maxBufs
+    b.U32(static_cast<uint32_t>(kPopStreamListOfs));
+    b.U32(static_cast<uint32_t>(kPopAdpcmOfs));
+    b.U32(static_cast<uint32_t>(kPopStreamPackOfs));
+    b.U32(static_cast<uint32_t>(kPopSampleOfs));
+    assert(b.size() == kHeaderSize);
+
+    // streamPackList: 2x u32
+    b.U32(0x1000);
+    b.U32(0x2000);
+    assert(b.size() == kPopAdpcmOfs);
+
+    // adpcmParams: 1x SND_ADPCMSTREAM_INFO (16x int16 coef table)
+    for (int i = 0; i < 16; ++i)
+    {
+        b.I16(static_cast<int16_t>(0x0100 + i));
+    }
+    assert(b.size() == kPopStreamPackOfs);
+
+    // streamPacks: 1x MSM_STREAM_PACK
+    b.U8(0x03); // flag (loop | stereo)
+    b.U8(0x40); // vol
+    b.U8(0x00); // pan
+    b.U8(0x00); // span
+    b.U8(0x01); // auxA
+    b.U8(0x00); // auxB
+    b.U16(22050);        // frq
+    b.U32(0x00004000);   // loopOfsEnd
+    b.U32(0x00000010);   // loopOfsStart
+    // stream[0]
+    b.I32(0x00000100);   // sampleOffset
+    b.I16(0);             // adpcmParamIdx -> refers to adpcmParams[0]
+    b.U16(0);             // pad
+    // stream[1]
+    b.I32(0x00000200);   // sampleOffset
+    b.I16(-1);            // adpcmParamIdx (unused channel sentinel)
+    b.U16(0);             // pad
+    assert(b.size() == kPopSampleOfs);
+
+    // sampleData: raw ADPCM audio, never swapped
+    b.Fill(kPopSampleDataSize, 0x77);
+    assert(b.size() == kPopTotalSize);
+
+    return b.data();
+}
+
+void TestPopulatedStreams(esfa::interface::Registry& registry)
+{
+    const auto testFile = std::filesystem::temp_directory_path() / "esfa_pdt_populated_test.pdt";
+    const auto roundtripFile = std::filesystem::temp_directory_path() / "esfa_pdt_populated_roundtrip.pdt";
+
+    try
+    {
+        const auto beBytes = BuildPopulatedStreamsBytes();
+        WriteTestFile(testFile, beBytes);
+
+        auto pdt = RoundTrip(registry, testFile, roundtripFile, beBytes.size());
+
+        // Parsed structure sanity
+        assert(pdt->header.streamMax == 2);
+        assert(pdt->streamPackList.size() == 2);
+        assert(pdt->streamPackList[0] == 0x1000);
+        assert(pdt->streamPackList[1] == 0x2000);
+
+        assert(pdt->adpcmParams.size() == 1);
+        for (int i = 0; i < 16; ++i)
+        {
+            assert(pdt->adpcmParams[0].coefTab[i] == static_cast<int16_t>(0x0100 + i));
+        }
+
+        assert(pdt->streamPacks.size() == 1);
+        const auto& pack = pdt->streamPacks[0];
+        assert(pack.flag == 0x03);
+        assert(pack.vol == 0x40);
+        assert(pack.pan == 0x00);
+        assert(pack.span == 0x00);
+        assert(pack.auxA == 0x01);
+        assert(pack.auxB == 0x00);
+        assert(pack.frq == 22050);
+        assert(pack.loopOfsEnd == 0x00004000u);
+        assert(pack.loopOfsStart == 0x00000010u);
+        assert(pack.stream[0].sampleOffset == 0x00000100);
+        assert(pack.stream[0].adpcmParamIdx == 0);
+        assert(pack.stream[1].sampleOffset == 0x00000200);
+        assert(pack.stream[1].adpcmParamIdx == -1);
+
+        assert(pdt->sampleData.size() == kPopSampleDataSize);
+        for (std::size_t i = 0; i < kPopSampleDataSize; ++i)
+        {
+            assert(pdt->sampleData[i] == static_cast<std::uint8_t>(0x77 + i));
+        }
+
+        // Byte-level round-trip: BE in, LE out
+        const auto leBytes = ReadFile(roundtripFile);
+        assert(leBytes.size() == beBytes.size());
+
+        // Header
+        Assert16Swapped(beBytes, leBytes, kPopHeaderOfs + 0x00); // version
+        Assert16Swapped(beBytes, leBytes, kPopHeaderOfs + 0x02); // streamMax
+        Assert32Swapped(beBytes, leBytes, kPopHeaderOfs + 0x04); // chanMax
+        Assert32Swapped(beBytes, leBytes, kPopHeaderOfs + 0x08); // sampleFrq
+        Assert32Swapped(beBytes, leBytes, kPopHeaderOfs + 0x0C); // maxBufs
+        Assert32Swapped(beBytes, leBytes, kPopHeaderOfs + 0x10); // streamPackListOfs
+        Assert32Swapped(beBytes, leBytes, kPopHeaderOfs + 0x14); // adpcmParamOfs
+        Assert32Swapped(beBytes, leBytes, kPopHeaderOfs + 0x18); // streamPackOfs
+        Assert32Swapped(beBytes, leBytes, kPopHeaderOfs + 0x1C); // sampleOfs
+
+        // streamPackList: 2x u32
+        Assert32Swapped(beBytes, leBytes, kPopStreamListOfs + 0x00);
+        Assert32Swapped(beBytes, leBytes, kPopStreamListOfs + 0x04);
+
+        // adpcmParams: 16x int16 coef table
+        for (int i = 0; i < 16; ++i)
+        {
+            Assert16Swapped(beBytes, leBytes, kPopAdpcmOfs + static_cast<std::size_t>(i) * 2);
+        }
+
+        // streamPacks[0]: single-byte fields preserved verbatim, multi-byte fields swapped
+        AssertByteUnchanged(beBytes, leBytes, kPopStreamPackOfs + 0x00); // flag
+        AssertByteUnchanged(beBytes, leBytes, kPopStreamPackOfs + 0x01); // vol
+        AssertByteUnchanged(beBytes, leBytes, kPopStreamPackOfs + 0x02); // pan
+        AssertByteUnchanged(beBytes, leBytes, kPopStreamPackOfs + 0x03); // span
+        AssertByteUnchanged(beBytes, leBytes, kPopStreamPackOfs + 0x04); // auxA
+        AssertByteUnchanged(beBytes, leBytes, kPopStreamPackOfs + 0x05); // auxB
+        Assert16Swapped(beBytes, leBytes, kPopStreamPackOfs + 0x06);     // frq
+        Assert32Swapped(beBytes, leBytes, kPopStreamPackOfs + 0x08);     // loopOfsEnd
+        Assert32Swapped(beBytes, leBytes, kPopStreamPackOfs + 0x0C);     // loopOfsStart
+        // stream[0]
+        Assert32Swapped(beBytes, leBytes, kPopStreamPackOfs + 0x10);     // sampleOffset
+        Assert16Swapped(beBytes, leBytes, kPopStreamPackOfs + 0x14);     // adpcmParamIdx
+        Assert16Swapped(beBytes, leBytes, kPopStreamPackOfs + 0x16);     // pad
+        // stream[1]
+        Assert32Swapped(beBytes, leBytes, kPopStreamPackOfs + 0x18);     // sampleOffset
+        Assert16Swapped(beBytes, leBytes, kPopStreamPackOfs + 0x1C);     // adpcmParamIdx
+        Assert16Swapped(beBytes, leBytes, kPopStreamPackOfs + 0x1E);     // pad
+
+        // sampleData: raw, never swapped
+        for (std::size_t i = 0; i < kPopSampleDataSize; ++i)
+        {
+            AssertByteUnchanged(beBytes, leBytes, kPopSampleOfs + i);
+        }
+
+        std::filesystem::remove(testFile);
+        std::filesystem::remove(roundtripFile);
+        std::cout << "TestPopulatedStreams: passed\n";
+    }
+    catch (...)
+    {
+        std::filesystem::remove(testFile);
+        std::filesystem::remove(roundtripFile);
+        throw;
+    }
+}
+
+} // namespace
+
+int main()
+{
+    esfa::interface::Registry registry;
+    gcesfa::RegisterDefaultFormats(registry);
+
+    TestEmptyStreams(registry);
+    TestPopulatedStreams(registry);
+
+    std::cout << "pdt_gap_test: all assertions passed\n";
+    return 0;
 }
