@@ -19,6 +19,8 @@ endif()
 
 # == Dependencies ==
 
+find_package(Threads REQUIRED)
+
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/external/esfa)
 
 # == Includes / Building ==
@@ -54,7 +56,7 @@ add_library(gcesfa ${GCESFA_LIB_TYPE}
     $<TARGET_OBJECTS:gcesfa_formats>
 )
 target_include_directories(gcesfa PUBLIC ${GCESFA_PUBLIC_INCLUDES})
-target_link_libraries(gcesfa PUBLIC esfa)
+target_link_libraries(gcesfa PUBLIC esfa Threads::Threads)
 set_target_properties(gcesfa PROPERTIES
     VERSION   ${PROJECT_VERSION}
     SOVERSION ${PROJECT_VERSION_MAJOR}

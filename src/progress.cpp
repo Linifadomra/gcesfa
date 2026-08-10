@@ -1,10 +1,12 @@
 #include "gcesfa/progress.hpp"
 #include "_progress_writer.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <stdexcept>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 namespace gcesfa {
 
@@ -15,6 +17,7 @@ constexpr std::string_view kCompleteLine     = "complete";
 constexpr std::string_view kIncompleteLine   = "incomplete";
 constexpr std::string_view kFailedOnKey      = "failed_on:";
 constexpr std::string_view kLastSuccessKey   = "last_success:";
+constexpr std::string_view kDoneKey          = "done:";
 
 } // namespace
 
@@ -54,6 +57,10 @@ ProgressInformation IsSwapped(const std::filesystem::path& dir)
         {
             info.lastSuccess = line.substr(kLastSuccessKey.size());
         }
+        else if (line.rfind(kDoneKey, 0) == 0)
+        {
+            info.done.insert(line.substr(kDoneKey.size()));
+        }
     }
 
     return info;
@@ -83,6 +90,13 @@ void WriteProgress(const std::filesystem::path& dir, const ProgressInformation& 
         if (!info.lastSuccess.empty())
         {
             out << kLastSuccessKey << info.lastSuccess.generic_string() << '\n';
+        }
+
+        std::vector<std::string> doneSorted(info.done.begin(), info.done.end());
+        std::sort(doneSorted.begin(), doneSorted.end());
+        for (const auto& path : doneSorted)
+        {
+            out << kDoneKey << path << '\n';
         }
     }
 
