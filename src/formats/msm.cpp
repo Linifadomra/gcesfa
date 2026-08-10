@@ -276,6 +276,27 @@ void SwapFxData(std::vector<uint8_t>& projData, size_t fxDataOffset)
 
 void SwapMidiSetup(std::vector<uint8_t>& projData, size_t start);
 
+// PAGE: u16 macro + prio/maxVoices/index/reserved. Terminated by index==0xFF.
+void SwapPageTable(std::vector<uint8_t>& projData, size_t pageOff)
+{
+    if (pageOff == 0 || pageOff >= projData.size())
+    {
+        return;
+    }
+
+    size_t pos = pageOff;
+    uint32_t guard = 0;
+    while (pos + 6 <= projData.size() && guard++ < 256)
+    {
+        if (projData[pos + 4] == 0xFF)
+        {
+            break;
+        }
+        SwapU16At(projData, pos); // macro id (layer/keymap/macro)
+        pos += 6;
+    }
+}
+
 void SwapProjData(std::vector<uint8_t>& projData)
 {
     size_t node = 0;
@@ -312,6 +333,7 @@ void SwapProjData(std::vector<uint8_t>& projData)
         // FX_DATA table (fx.tableOff for type 1, song.normpageOff for type 0)
         if (type == 0)
         {
+            uint32_t normpageOff  = unionFirst;
             uint32_t drumpageOff  = readBeU32(node + 0x20);
             uint32_t midiSetupOff = readBeU32(node + 0x24);
             SwapU32At(projData, node + 0x1C);
@@ -321,7 +343,14 @@ void SwapProjData(std::vector<uint8_t>& projData)
             {
                 SwapMidiSetup(projData, midiSetupOff);
             }
-            (void)drumpageOff; // drum page reuses the same PAGE macro/prio layout as norm; PAGE itself needs no swap (u16 macro + bytes)
+            if (normpageOff != 0 && normpageOff < projData.size())
+            {
+                SwapPageTable(projData, normpageOff);
+            }
+            if (drumpageOff != 0 && drumpageOff < projData.size())
+            {
+                SwapPageTable(projData, drumpageOff);
+            }
         }
         else
         {

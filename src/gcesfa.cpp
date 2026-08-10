@@ -171,7 +171,8 @@ void SwapAssets(
     cursor.status = SwapStatus::Incomplete;
     detail::WriteProgress(output_dir, cursor);
 
-    esfa::Processor processor(registry);
+    esfa::Processor processor;
+    processor.GetRegistry() = registry;
 
     for (std::size_t i = startIndex; i < catalog.size(); ++i)
     {
