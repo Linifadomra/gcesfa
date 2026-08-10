@@ -6,6 +6,7 @@
 
 #include <cstring>
 #include <stdexcept>
+#include <unordered_set>
 
 #include "gcesfa/formats/msm.hpp"
 
@@ -359,14 +360,18 @@ constexpr size_t kMidiChannelSetupSize = 0x5;
 constexpr size_t kMidiChannelCount    = 16;
 constexpr size_t kMidiSetupEntrySize  = kMidiSetupHeaderSize + kMidiChannelCount * kMidiChannelSetupSize; // 0x54
 
-void SwapTEntryChain(std::vector<uint8_t>& arrData, size_t start)
+void SwapTEntryChain(std::vector<uint8_t>& arrData, size_t start, std::unordered_set<size_t>& visited)
 {
     size_t pos = start;
     while (pos + kTEntrySize <= arrData.size())
     {
+        if (!visited.insert(pos).second)
+        {
+            break;
+        }
         uint32_t time = ReadBeU32(arrData, pos + 0x0);
-        SwapU32At(arrData, pos + 0x0); // time
-        SwapU16At(arrData, pos + 0x8); // pattern
+        SwapU32At(arrData, pos + 0x0);
+        SwapU16At(arrData, pos + 0x8);
         if (time == 0xFFFFFFFFu)
         {
             break;
@@ -428,40 +433,56 @@ void SwapArrData(std::vector<uint8_t>& arrData)
             SwapU32At(arrData, entryPos);
             trackOffs.push_back(off);
         }
+        std::unordered_set<size_t> visitedEntries;
         for (uint32_t off : trackOffs)
         {
             if (off != 0)
             {
-                SwapTEntryChain(arrData, off);
+                SwapTEntryChain(arrData, off, visitedEntries);
             }
         }
     }
 
-    // pTab: array of u32 pattern offsets
+    // pTab: array of u32 pattern offsets. Stop before the table runs into
+    // pattern bytes (which starts at the lowest pattern offset).
     if (pTab != 0)
     {
+        std::vector<uint32_t> patternOffs;
+        uint32_t tableLimit = static_cast<uint32_t>(arrData.size());
         for (size_t i = 0; i < kTrackTabEntryCount; ++i)
         {
             size_t entryPos = pTab + i * 4;
-            if (entryPos + 4 > arrData.size())
+            if (entryPos + 4 > tableLimit)
             {
                 break;
             }
-            uint32_t off = ReadBeU32(arrData, entryPos); // peek, don't swap yet
-            if (off != 0 && off + 0x10 > arrData.size())
+            uint32_t off = ReadBeU32(arrData, entryPos);
+            if (off == 0)
             {
-                // Implausible: past this point we're reading beyond the real
-                // table into unrelated data. Stop without touching these bytes.
+                SwapU32At(arrData, entryPos);
+                continue;
+            }
+            if (off < entryPos + 4 || off + 12 > arrData.size())
+            {
+                break;
+            }
+            if (off < tableLimit)
+            {
+                tableLimit = off;
+            }
+            if (entryPos + 4 > tableLimit)
+            {
                 break;
             }
             SwapU32At(arrData, entryPos);
-            if (off != 0)
-            {
-                SwapU32At(arrData, off + 0x0);
-                SwapU32At(arrData, off + 0x4);
-                SwapU32At(arrData, off + 0x8);
-                SwapU32At(arrData, off + 0xC);
-            }
+            patternOffs.push_back(off);
+        }
+        for (uint32_t off : patternOffs)
+        {
+            // Note data begins at +0xC; only swap the 3 header words.
+            SwapU32At(arrData, off + 0x0);
+            SwapU32At(arrData, off + 0x4);
+            SwapU32At(arrData, off + 0x8);
         }
     }
 
