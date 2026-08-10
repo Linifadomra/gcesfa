@@ -1,5 +1,6 @@
 #include <algorithm>
 
+#include "esfa/esfa.hpp"
 #include "esfa/processing/stream/file_stream.hpp"
 #include "esfa/processing/stream/bounded_stream.hpp"
 
@@ -37,15 +38,19 @@ std::vector<esfa::interface::AssetMeta> BuildAssetCatalog(
 
 void SwapAssets(
     const esfa::interface::Registry& registry,
-    const std::filesystem::path& dir,
-    const std::vector<esfa::interface::AssetMeta>& catalog)
+    const std::filesystem::path& in_dir,
+    const std::vector<esfa::interface::AssetMeta>& catalog,
+    const std::filesystem::path& out_dir)
 {
-    // TODO: split responsibilities
-    ProgressInformation progress = IsSwapped(dir);
+    // TODO: split responsibilities, copy unswapped files when out_dir != in_dir
+    const auto output_dir =
+        out_dir.empty() ? in_dir : out_dir;
+
+    ProgressInformation progress = IsSwapped(output_dir);
 
     if (progress.status == SwapStatus::Complete)
     {
-        return; // nothing to do
+        return;
     }
 
     std::size_t startIndex = 0;
@@ -59,7 +64,10 @@ void SwapAssets(
             {
                 std::error_code ec;
                 const auto rel =
-                    std::filesystem::relative(meta.sourceFile, dir, ec);
+                    std::filesystem::relative(
+                        meta.sourceFile,
+                        in_dir,
+                        ec);
 
                 return !ec && rel == progress.failedOn;
             });
@@ -81,7 +89,10 @@ void SwapAssets(
                     {
                         std::error_code ec;
                         const auto rel =
-                            std::filesystem::relative(meta.sourceFile, dir, ec);
+                            std::filesystem::relative(
+                                meta.sourceFile,
+                                in_dir,
+                                ec);
 
                         return !ec && rel == progress.lastSuccess;
                     });
@@ -101,7 +112,6 @@ void SwapAssets(
                 }
                 else
                 {
-                    // TODO: Starting from index 0 will reprocess assets that were already swapped
                     gcesfa::log(
                         gcesfa::LogLevel::Warning,
                         "[GCESFA] failed asset '%s' and last successful\n"
@@ -113,7 +123,6 @@ void SwapAssets(
             }
             else
             {
-                // TODO: Starting from index 0 will reprocess assets that were already swapped
                 gcesfa::log(
                     gcesfa::LogLevel::Warning,
                     "[GCESFA] failed asset '%s' is no longer present\n"
@@ -122,7 +131,7 @@ void SwapAssets(
             }
 
             progress.failedOn.clear();
-            detail::WriteProgress(dir, progress);
+            detail::WriteProgress(output_dir, progress);
         }
     }
     else if (!progress.lastSuccess.empty())
@@ -134,7 +143,10 @@ void SwapAssets(
             {
                 std::error_code ec;
                 const auto rel =
-                    std::filesystem::relative(meta.sourceFile, dir, ec);
+                    std::filesystem::relative(
+                        meta.sourceFile,
+                        in_dir,
+                        ec);
 
                 return !ec && rel == progress.lastSuccess;
             });
@@ -157,81 +169,67 @@ void SwapAssets(
 
     ProgressInformation cursor = progress;
     cursor.status = SwapStatus::Incomplete;
-    detail::WriteProgress(dir, cursor);
+    detail::WriteProgress(output_dir, cursor);
+
+    esfa::Processor processor(registry);
 
     for (std::size_t i = startIndex; i < catalog.size(); ++i)
     {
         const auto& meta = catalog[i];
         const auto& format = meta.name;
+
         const auto relSource =
-            std::filesystem::relative(meta.sourceFile, dir);
+            std::filesystem::relative(
+                meta.sourceFile,
+                in_dir);
+
+        const auto destFile =
+            output_dir / relSource;
 
         try
         {
             gcesfa::log(
                 gcesfa::LogLevel::Debug,
-                "[GCESFA] swapping '%s'",
-                meta.sourceFile.string().c_str());
-
-            auto fileStream =
-                std::make_shared<esfa::stream::FileStream>(
-                    meta.sourceFile,
-                    esfa::stream::FileMode::Read);
-
-            auto bounded =
-                std::make_shared<esfa::stream::BoundedStream>(
-                    fileStream,
-                    meta.offset,
-                    meta.size);
-
-            esfa::binary::Reader reader(bounded);
-            reader.SetEndianness(esfa::bit::Endianness::Big);
+                "[GCESFA] swapping '%s' -> '%s'",
+                meta.sourceFile.string().c_str(),
+                destFile.string().c_str());
 
             std::any ctx;
-            auto asset = registry.Parse(format, reader, meta, ctx);
 
-            const auto tempFile =
-                meta.sourceFile.string() + ".swap.tmp";
+            auto asset = processor.ParseAsset(
+                format,
+                meta,
+                ctx,
+                esfa::bit::Endianness::Big);
 
-            auto outFileStream =
-                std::make_shared<esfa::stream::FileStream>(
-                    tempFile,
-                    esfa::stream::FileMode::Write);
-
-            auto outBounded =
-                std::make_shared<esfa::stream::BoundedStream>(
-                    outFileStream,
-                    0,
-                    meta.size);
-
-            esfa::binary::Writer writer(outBounded);
-            writer.SetEndianness(esfa::bit::Endianness::Little);
-
-            registry.Export(format, writer, asset, ctx);
-            writer.Close();
-
-            std::filesystem::rename(tempFile, meta.sourceFile);
+            processor.ExportAsset(
+                format,
+                std::move(asset),
+                destFile,
+                ctx,
+                esfa::bit::Endianness::Native,
+                meta.size);
         }
         catch (...)
         {
             cursor.status = SwapStatus::Incomplete;
             cursor.failedOn = relSource;
 
-            detail::WriteProgress(dir, cursor);
+            detail::WriteProgress(output_dir, cursor);
 
-            throw; // propagate
+            throw;
         }
 
         cursor.lastSuccess = relSource;
         cursor.failedOn.clear();
 
-        detail::WriteProgress(dir, cursor);
+        detail::WriteProgress(output_dir, cursor);
     }
 
     cursor.status = SwapStatus::Complete;
     cursor.failedOn.clear();
 
-    detail::WriteProgress(dir, cursor);
+    detail::WriteProgress(output_dir, cursor);
 }
 
 void RegisterDefaultFormats(esfa::interface::Registry& registry)
