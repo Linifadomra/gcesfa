@@ -273,6 +273,8 @@ void SwapFxData(std::vector<uint8_t>& projData, size_t fxDataOffset)
     }
 }
 
+void SwapMidiSetup(std::vector<uint8_t>& projData, size_t start);
+
 void SwapProjData(std::vector<uint8_t>& projData)
 {
     size_t node = 0;
@@ -306,21 +308,33 @@ void SwapProjData(std::vector<uint8_t>& projData)
         SwapU32At(projData, node + 0x14); // keymapOff
         SwapU32At(projData, node + 0x18); // layerOff
 
-        if (type == 1)
+        // FX_DATA table (fx.tableOff for type 1, song.normpageOff for type 0)
+        if (type == 0)
         {
-            // song: normpageOff, drumpageOff, midiSetupOff
+            uint32_t drumpageOff  = readBeU32(node + 0x20);
+            uint32_t midiSetupOff = readBeU32(node + 0x24);
             SwapU32At(projData, node + 0x1C);
             SwapU32At(projData, node + 0x20);
             SwapU32At(projData, node + 0x24);
+            if (midiSetupOff != 0 && midiSetupOff < projData.size())
+            {
+                SwapMidiSetup(projData, midiSetupOff);
+            }
+            (void)drumpageOff; // drum page reuses the same PAGE macro/prio layout as norm; PAGE itself needs no swap (u16 macro + bytes)
         }
         else
         {
             // fx: tableOff (only the first u32 of the union is meaningful)
             SwapU32At(projData, node + 0x1C);
+
+            // tableOff is relative to this node's own address
+            if (unionFirst != 0)
+            {
+                SwapFxData(projData, node + unionFirst);
+            }
         }
 
-        // Each non-zero *Off points to a u16 ID list, relative to the START of
-        // projData (matches sndPushGroup's `prj_data + offset` addressing)
+        // Each non-zero *Off points to a u16 ID list, relative to the START of projData
         for (uint32_t off : {macroOff, sampleOff, curveOff, keymapOff, layerOff})
         {
             if (off != 0)
@@ -329,17 +343,137 @@ void SwapProjData(std::vector<uint8_t>& projData)
             }
         }
 
-        // FX_DATA table (fx.tableOff for type 0, song.normpageOff for type 1)
-        if (unionFirst != 0)
-        {
-            SwapFxData(projData, unionFirst);
-        }
-
         if (nextOff == 0xFFFFFFFF)
         {
             break;
         }
         node = nextOff;
+    }
+}
+
+constexpr size_t kArrHeaderSize      = 0x14; // tTab, pTab, tmTab, mTrack, info
+constexpr size_t kTrackTabEntryCount = 64;
+constexpr size_t kTEntrySize         = 0xC;
+constexpr size_t kMidiSetupHeaderSize = 0x4;
+constexpr size_t kMidiChannelSetupSize = 0x5;
+constexpr size_t kMidiChannelCount    = 16;
+constexpr size_t kMidiSetupEntrySize  = kMidiSetupHeaderSize + kMidiChannelCount * kMidiChannelSetupSize; // 0x54
+
+void SwapTEntryChain(std::vector<uint8_t>& arrData, size_t start)
+{
+    size_t pos = start;
+    while (pos + kTEntrySize <= arrData.size())
+    {
+        uint32_t time = ReadBeU32(arrData, pos + 0x0);
+        SwapU32At(arrData, pos + 0x0); // time
+        SwapU16At(arrData, pos + 0x8); // pattern
+        if (time == 0xFFFFFFFFu)
+        {
+            break;
+        }
+        pos += kTEntrySize;
+    }
+}
+
+void SwapMidiSetup(std::vector<uint8_t>& arrData, size_t start)
+{
+    size_t pos = start;
+    while (pos + kMidiSetupHeaderSize <= arrData.size())
+    {
+        uint16_t songId = static_cast<uint16_t>((arrData[pos] << 8) | arrData[pos + 1]);
+        SwapU16At(arrData, pos + 0x0); // songId
+        if (songId == 0xFFFF)
+        {
+            break;
+        }
+        pos += kMidiSetupEntrySize;
+    }
+}
+
+void SwapArrData(std::vector<uint8_t>& arrData)
+{
+    if (arrData.size() < kArrHeaderSize)
+    {
+        return;
+    }
+
+    uint32_t tTab   = ReadBeU32(arrData, 0x0);
+    uint32_t pTab   = ReadBeU32(arrData, 0x4);
+    uint32_t tmTab  = ReadBeU32(arrData, 0x8);
+    uint32_t mTrack = ReadBeU32(arrData, 0xC);
+
+    SwapU32At(arrData, 0x0);  // tTab
+    SwapU32At(arrData, 0x4);  // pTab
+    SwapU32At(arrData, 0x8);  // tmTab
+    SwapU32At(arrData, 0xC);  // mTrack
+    SwapU32At(arrData, 0x10); // info
+
+    // tTab: array of u32 track offsets (0 == no track), relative to arr base.
+    if (tTab != 0)
+    {
+        std::vector<uint32_t> trackOffs;
+        for (size_t i = 0; i < kTrackTabEntryCount; ++i)
+        {
+            size_t entryPos = tTab + i * 4;
+            if (entryPos + 4 > arrData.size())
+            {
+                break;
+            }
+            uint32_t off = ReadBeU32(arrData, entryPos); // peek, don't swap yet
+            if (off != 0 && off >= arrData.size())
+            {
+                // Implausible: past this point we're reading beyond the real table into unrelated data
+                break;
+            }
+            SwapU32At(arrData, entryPos);
+            trackOffs.push_back(off);
+        }
+        for (uint32_t off : trackOffs)
+        {
+            if (off != 0)
+            {
+                SwapTEntryChain(arrData, off);
+            }
+        }
+    }
+
+    // pTab: array of u32 pattern offsets
+    if (pTab != 0)
+    {
+        for (size_t i = 0; i < kTrackTabEntryCount; ++i)
+        {
+            size_t entryPos = pTab + i * 4;
+            if (entryPos + 4 > arrData.size())
+            {
+                break;
+            }
+            uint32_t off = ReadBeU32(arrData, entryPos); // peek, don't swap yet
+            if (off != 0 && off + 0x10 > arrData.size())
+            {
+                // Implausible: past this point we're reading beyond the real
+                // table into unrelated data. Stop without touching these bytes.
+                break;
+            }
+            SwapU32At(arrData, entryPos);
+            if (off != 0)
+            {
+                SwapU32At(arrData, off + 0x0);
+                SwapU32At(arrData, off + 0x4);
+                SwapU32At(arrData, off + 0x8);
+                SwapU32At(arrData, off + 0xC);
+            }
+        }
+    }
+
+    (void)tmTab; // no known consumer
+
+    if (mTrack != 0 && mTrack < arrData.size())
+    {
+        if (mTrack + 8 <= arrData.size())
+        {
+            SwapU32At(arrData, mTrack + 0x0);
+            SwapU32At(arrData, mTrack + 0x4);
+        }
     }
 }
 
@@ -469,6 +603,7 @@ MsmGroup ReadGroup(
     SwapPoolData(group.poolData);
     SwapProjData(group.projData);
     group.sngData  = ReadRawBlob(reader, bankAbsOffset + group.header.sngBaseOffset, sngSize);
+    SwapArrData(group.sngData);
 
     group.sdirSamples = ReadSdirEntries(reader, bankAbsOffset + group.header.sdirOffset);
 
