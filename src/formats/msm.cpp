@@ -57,40 +57,123 @@ void SwapU32At(std::vector<uint8_t>& data, size_t offset)
     std::swap(data[offset + 1], data[offset + 2]);
 }
 
-// POOL_DATA: 4x u32 (macroOff, curveOff, keymapOff, layerOff), followed by the MEM_DATA chains those offsets point into.
+// POOL_DATA: 4x u32 (macroOff, curveOff, keymapOff, layerOff), followed by MEM_DATA chains.
 constexpr size_t kPoolDataHeaderSize = 0x10;
-
-// MEM_DATA chain node: nextOff(u32) + id(u16) + reserved(u16), followed by a 0x400-byte union payload 
-// (layer/keymap/macro table contents) that is not reverse engineered and is left untouched.
 constexpr size_t kMemDataHeaderSize  = 0x8;
-constexpr size_t kMemDataUnionSize   = 0x400;
-constexpr size_t kMemDataNodeSize    = kMemDataHeaderSize + kMemDataUnionSize;
+constexpr size_t kMstepSize          = 0x8;
+constexpr size_t kKeymapEntrySize    = 0x8;
+constexpr size_t kLayerEntrySize     = 0xC;
 
-void SwapMemDataChain(std::vector<uint8_t>& poolData, size_t chainStart)
+enum class PoolChainKind
 {
-    // GetPoolAddr (s_data.c) advances via
-    // m = (MEM_DATA*)((u8*)m + m->nextOff)
+    Macro,
+    Curve,
+    Keymap,
+    Layer,
+};
+
+uint32_t ReadBeU32(const std::vector<uint8_t>& data, size_t offset)
+{
+    return (static_cast<uint32_t>(data[offset + 0]) << 24) |
+           (static_cast<uint32_t>(data[offset + 1]) << 16) |
+           (static_cast<uint32_t>(data[offset + 2]) << 8) |
+           static_cast<uint32_t>(data[offset + 3]);
+}
+
+void SwapMacroPayload(std::vector<uint8_t>& poolData, size_t payloadStart, size_t payloadEnd)
+{
+    // MSTEP is two u32s. Opcode is para[0] & 0x7f
+    size_t pos = payloadStart;
+    while (pos + kMstepSize <= payloadEnd && pos + kMstepSize <= poolData.size())
+    {
+        uint32_t para0 = ReadBeU32(poolData, pos);
+        SwapU32At(poolData, pos);
+        SwapU32At(poolData, pos + 4);
+        if ((para0 & 0x7fu) == 0)
+        {
+            break;
+        }
+        pos += kMstepSize;
+    }
+}
+
+void SwapKeymapPayload(std::vector<uint8_t>& poolData, size_t payloadStart, size_t payloadEnd)
+{
+    size_t pos = payloadStart;
+    while (pos + kKeymapEntrySize <= payloadEnd && pos + kKeymapEntrySize <= poolData.size())
+    {
+        SwapU16At(poolData, pos + 0x0); // id
+        SwapU16At(poolData, pos + 0x4); // prioOffset
+        pos += kKeymapEntrySize;
+    }
+}
+
+void SwapLayerPayload(std::vector<uint8_t>& poolData, size_t payloadStart, size_t payloadEnd)
+{
+    if (payloadStart + 4 > poolData.size() || payloadStart + 4 > payloadEnd)
+    {
+        return;
+    }
+
+    uint32_t num = ReadBeU32(poolData, payloadStart);
+    SwapU32At(poolData, payloadStart);
+
+    size_t pos = payloadStart + 4;
+    for (uint32_t i = 0; i < num && pos + kLayerEntrySize <= payloadEnd &&
+                         pos + kLayerEntrySize <= poolData.size();
+         ++i)
+    {
+        SwapU16At(poolData, pos + 0x0); // id
+        SwapU16At(poolData, pos + 0x6); // prioOffset
+        pos += kLayerEntrySize;
+    }
+}
+
+void SwapMemDataChain(std::vector<uint8_t>& poolData, size_t chainStart, PoolChainKind kind)
+{
+    // GetPoolAddr advances with m = (MEM_DATA*)((u8*)m + m->nextOff)
     size_t node = chainStart;
     uint32_t guard = 0;
 
-    while (node + kMemDataHeaderSize <= poolData.size() && guard++ < 4096)
+    while (node + 4 <= poolData.size() && guard++ < 4096)
     {
-        auto readBeU32 = [&](size_t offset) {
-            return (static_cast<uint32_t>(poolData[offset + 0]) << 24) |
-                   (static_cast<uint32_t>(poolData[offset + 1]) << 16) |
-                   (static_cast<uint32_t>(poolData[offset + 2]) << 8) |
-                   static_cast<uint32_t>(poolData[offset + 3]);
-        };
-        uint32_t nextOff = readBeU32(node + 0x0);
-
-        SwapU32At(poolData, node + 0x0); // nextOff
-        SwapU16At(poolData, node + 0x4); // id
-        // reserved (node + 0x6) is not swapped: single-purpose padding, order-invariant.
+        uint32_t nextOff = ReadBeU32(poolData, node + 0x0);
+        SwapU32At(poolData, node + 0x0);
 
         if (nextOff == 0xFFFFFFFF)
         {
             break;
         }
+
+        if (node + kMemDataHeaderSize > poolData.size())
+        {
+            break;
+        }
+
+        SwapU16At(poolData, node + 0x4); // id
+
+        size_t payloadStart = node + kMemDataHeaderSize;
+        size_t payloadEnd   = node + nextOff;
+        if (payloadEnd > poolData.size())
+        {
+            payloadEnd = poolData.size();
+        }
+
+        switch (kind)
+        {
+        case PoolChainKind::Macro:
+            SwapMacroPayload(poolData, payloadStart, payloadEnd);
+            break;
+        case PoolChainKind::Keymap:
+            SwapKeymapPayload(poolData, payloadStart, payloadEnd);
+            break;
+        case PoolChainKind::Layer:
+            SwapLayerPayload(poolData, payloadStart, payloadEnd);
+            break;
+        case PoolChainKind::Curve:
+            break;
+        }
+
         node += nextOff;
     }
 }
@@ -102,30 +185,31 @@ void SwapPoolData(std::vector<uint8_t>& poolData)
         return;
     }
 
-    // Read the four chain-start offsets (still BE at this point) before swapping the header in place.
-    auto readBeU32 = [&](size_t offset) {
-        return (static_cast<uint32_t>(poolData[offset + 0]) << 24) |
-               (static_cast<uint32_t>(poolData[offset + 1]) << 16) |
-               (static_cast<uint32_t>(poolData[offset + 2]) << 8) |
-               static_cast<uint32_t>(poolData[offset + 3]);
-    };
-
-    uint32_t macroOff   = readBeU32(0x0);
-    uint32_t curveOff   = readBeU32(0x4);
-    uint32_t keymapOff  = readBeU32(0x8);
-    uint32_t layerOff   = readBeU32(0xC);
+    uint32_t macroOff  = ReadBeU32(poolData, 0x0);
+    uint32_t curveOff  = ReadBeU32(poolData, 0x4);
+    uint32_t keymapOff = ReadBeU32(poolData, 0x8);
+    uint32_t layerOff  = ReadBeU32(poolData, 0xC);
 
     SwapU32At(poolData, 0x0);
     SwapU32At(poolData, 0x4);
     SwapU32At(poolData, 0x8);
     SwapU32At(poolData, 0xC);
 
-    for (uint32_t off : {macroOff, curveOff, keymapOff, layerOff})
+    if (macroOff != 0 && macroOff < poolData.size())
     {
-        if (off != 0 && off < poolData.size())
-        {
-            SwapMemDataChain(poolData, off);
-        }
+        SwapMemDataChain(poolData, macroOff, PoolChainKind::Macro);
+    }
+    if (curveOff != 0 && curveOff < poolData.size())
+    {
+        SwapMemDataChain(poolData, curveOff, PoolChainKind::Curve);
+    }
+    if (keymapOff != 0 && keymapOff < poolData.size())
+    {
+        SwapMemDataChain(poolData, keymapOff, PoolChainKind::Keymap);
+    }
+    if (layerOff != 0 && layerOff < poolData.size())
+    {
+        SwapMemDataChain(poolData, layerOff, PoolChainKind::Layer);
     }
 }
 
@@ -278,9 +362,7 @@ std::vector<MsmSdirSample> ReadSdirEntries(esfa::binary::Reader& reader, uint32_
 
         entry.sampleOffset      = reader.ReadUInt32();
         entry.unknown0          = reader.ReadUInt32();
-        entry.pitch             = reader.ReadUByte();
-        entry.reserved1         = reader.ReadUByte();
-        entry.sampleRate        = reader.ReadUInt16();
+        entry.info              = reader.ReadUInt32();
         entry.numSamplesAndFmt  = reader.ReadUInt32();
         entry.loopStartSample   = reader.ReadUInt32();
         entry.loopLengthSamples = reader.ReadUInt32();
@@ -289,16 +371,19 @@ std::vector<MsmSdirSample> ReadSdirEntries(esfa::binary::Reader& reader, uint32_
         uint64_t nextEntryPos = sdirAbsOffset; // recomputed below via seek math
         (void)nextEntryPos;
 
-        MsmAdpcmCoefs coefs;
-        reader.Seek(sdirAbsOffset + entry.adpcmParmOffset, esfa::stream::SeekOffsetType::Start);
-        coefs.bytesPerFrame = reader.ReadUInt16();
-        coefs.ps            = reader.ReadUByte();
-        coefs.loopPs        = reader.ReadUByte();
-        coefs.hist2         = reader.ReadInt16();
-        coefs.hist1         = reader.ReadInt16();
-        for (auto& coef : coefs.coefs)
+        MsmAdpcmCoefs coefs{};
+        if (entry.adpcmParmOffset != 0)
         {
-            coef = reader.ReadInt16();
+            reader.Seek(sdirAbsOffset + entry.adpcmParmOffset, esfa::stream::SeekOffsetType::Start);
+            coefs.bytesPerFrame = reader.ReadUInt16();
+            coefs.ps            = reader.ReadUByte();
+            coefs.loopPs        = reader.ReadUByte();
+            coefs.hist2         = reader.ReadInt16();
+            coefs.hist1         = reader.ReadInt16();
+            for (auto& coef : coefs.coefs)
+            {
+                coef = reader.ReadInt16();
+            }
         }
 
         samples.push_back(MsmSdirSample{entry, coefs});
@@ -325,24 +410,27 @@ void WriteSdirEntries(
         writer.Write(sample.entry.reserved0);
         writer.Write(sample.entry.sampleOffset);
         writer.Write(sample.entry.unknown0);
-        writer.Write(sample.entry.pitch);
-        writer.Write(sample.entry.reserved1);
-        writer.Write(sample.entry.sampleRate);
+        writer.Write(sample.entry.info);
         writer.Write(sample.entry.numSamplesAndFmt);
         writer.Write(sample.entry.loopStartSample);
         writer.Write(sample.entry.loopLengthSamples);
         writer.Write(sample.entry.adpcmParmOffset);
 
-        uint32_t coefAbsOffset = sdirAbsOffset + sample.entry.adpcmParmOffset;
-        writer.Seek(static_cast<int64_t>(coefAbsOffset), esfa::stream::SeekOffsetType::Start);
-        writer.Write(sample.coefs.bytesPerFrame);
-        writer.Write(sample.coefs.ps);
-        writer.Write(sample.coefs.loopPs);
-        writer.Write(sample.coefs.hist2);
-        writer.Write(sample.coefs.hist1);
-        for (int16_t coef : sample.coefs.coefs)
+        // adpcmParmOffset==0 means no coef table (PCM / unused). Writing at
+        // offset 0 would clobber the SDIR entry list itself.
+        if (sample.entry.adpcmParmOffset != 0)
         {
-            writer.Write(coef);
+            uint32_t coefAbsOffset = sdirAbsOffset + sample.entry.adpcmParmOffset;
+            writer.Seek(static_cast<int64_t>(coefAbsOffset), esfa::stream::SeekOffsetType::Start);
+            writer.Write(sample.coefs.bytesPerFrame);
+            writer.Write(sample.coefs.ps);
+            writer.Write(sample.coefs.loopPs);
+            writer.Write(sample.coefs.hist2);
+            writer.Write(sample.coefs.hist1);
+            for (int16_t coef : sample.coefs.coefs)
+            {
+                writer.Write(coef);
+            }
         }
 
         entryCursor += static_cast<uint32_t>(kSdirEntrySize);
@@ -531,8 +619,17 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
         }
     }
 
-    // Uncharted chunks
+    // Chunk 4: MSM_SE[]
     msm->chunk4Raw = ReadRawBlob(reader, msm->chunkOffsets[4], msm->chunkSizes[4]);
+    {
+        constexpr size_t kSeEntrySize = 16;
+        for (size_t i = 0; i + kSeEntrySize <= msm->chunk4Raw.size(); i += kSeEntrySize)
+        {
+            SwapU16At(msm->chunk4Raw, i + 0); // gid
+            SwapU16At(msm->chunk4Raw, i + 2); // fxId
+            SwapU16At(msm->chunk4Raw, i + 6); // pitchBend
+        }
+    }
     msm->chunk7Raw = ReadRawBlob(reader, msm->chunkOffsets[7], msm->chunkSizes[7]);
     msm->chunk8Raw = ReadRawBlob(reader, msm->chunkOffsets[8], msm->chunkSizes[8]);
 
