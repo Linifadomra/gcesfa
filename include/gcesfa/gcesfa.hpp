@@ -13,12 +13,15 @@ namespace gcesfa {
 std::vector<esfa::interface::AssetMeta> BuildAssetCatalog(
     esfa::interface::Registry& registry,
     const std::filesystem::path& dir,
-    const gcesfa::search::SearchConfig config);
+    const gcesfa::search::SearchConfig config
+);
 
 void RegisterDefaultFormats(esfa::interface::Registry& registry);
 
 void SwapAssets(
     const esfa::interface::Registry& registry,
-    const std::vector<esfa::interface::AssetMeta>& catalog);
+    const std::filesystem::path& dir,
+    const std::vector<esfa::interface::AssetMeta>& catalog
+);
 
 }
