@@ -30,6 +30,7 @@ set(GCESFA_SOURCES
     ${GCESFA_SRC}/gcesfa.cpp
     ${GCESFA_SRC}/search.cpp
     ${GCESFA_SRC}/logger.cpp
+    ${GCESFA_SRC}/progress.cpp
 )
 
 # gcesfa formats

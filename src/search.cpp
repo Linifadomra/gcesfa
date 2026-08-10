@@ -70,7 +70,7 @@ void search(
         meta.name = id;
         meta.offset = 0;
         meta.size = fs::file_size(path);
-        gcesfa::log(gcesfa::LogLevel::Info, "[GCESFA] Matched file %s with type %s\n", path.string().c_str(), id.c_str());
+        gcesfa::log(gcesfa::LogLevel::Debug, "[GCESFA] Matched file %s with type %s\n", path.string().c_str(), id.c_str());
 
         out.push_back(meta);
     }
