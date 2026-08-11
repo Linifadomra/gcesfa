@@ -208,7 +208,7 @@ void SwapAssets(
                 destFile,
                 ctx,
                 esfa::bit::Endianness::Native,
-                meta.size);
+                meta.maxOutputSize.value_or(meta.size));
         }
         catch (...)
         {
