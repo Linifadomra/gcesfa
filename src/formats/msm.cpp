@@ -5,7 +5,6 @@
  */
 
 #include <cstring>
-#include <stdexcept>
 #include <unordered_set>
 
 #include "gcesfa/formats/msm.hpp"
@@ -707,7 +706,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
     }
 
     msm->version   = reader.ReadUInt32();
-    /* file size */ reader.ReadUInt32(); // recomputed to be whatever the final export ends up being
+    uint32_t fileSize = reader.ReadUInt32();
     msm->reserved0 = reader.ReadUInt32();
 
     for (size_t i = 0; i < MsmContainer::kChunkCount; ++i)
@@ -805,17 +804,37 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
     }
 
     // Chunk 4: MSM_SE[]
+    // Each entry: gid(u16), fxId(u16), priority(u16), pitchBend(u16),
+    //             vol(u8), pan(u8), unk0A(u16), unk0C(u16), unk0E(u16)
     msm->chunk4Raw = ReadRawBlob(reader, msm->chunkOffsets[4], msm->chunkSizes[4]);
     {
         constexpr size_t kSeEntrySize = 16;
         for (size_t i = 0; i + kSeEntrySize <= msm->chunk4Raw.size(); i += kSeEntrySize)
         {
-            SwapU16At(msm->chunk4Raw, i + 0); // gid
-            SwapU16At(msm->chunk4Raw, i + 2); // fxId
-            SwapU16At(msm->chunk4Raw, i + 6); // pitchBend
+            SwapU16At(msm->chunk4Raw, i + 0x0); // gid
+            SwapU16At(msm->chunk4Raw, i + 0x2); // fxId
+            SwapU16At(msm->chunk4Raw, i + 0x4); // priority
+            SwapU16At(msm->chunk4Raw, i + 0x6); // pitchBend
+            // vol/pan at 0x8/0x9 are u8, no swap
+            SwapU16At(msm->chunk4Raw, i + 0xA); // unknown
+            SwapU16At(msm->chunk4Raw, i + 0xC); // unknown
+            SwapU16At(msm->chunk4Raw, i + 0xE); // unknown
         }
     }
+    // Chunk 7: unknown structure, appears to be two 80-entry tables (2 x u16 per entry)
+    // First table has sparse small offsets, second table has mixed data
     msm->chunk7Raw = ReadRawBlob(reader, msm->chunkOffsets[7], msm->chunkSizes[7]);
+    {
+        // Swap all u16 values (each entry is 2 u16s = 4 bytes total)
+        for (size_t i = 0; i + 4 <= msm->chunk7Raw.size(); i += 4)
+        {
+            SwapU16At(msm->chunk7Raw, i + 0);
+            SwapU16At(msm->chunk7Raw, i + 2);
+        }
+    }
+
+    // Chunk 8: unknown structure, appears to be variable-length entries
+    // Byte values suggest no multi-byte fields, or all bytes are already correct endian
     msm->chunk8Raw = ReadRawBlob(reader, msm->chunkOffsets[8], msm->chunkSizes[8]);
 
     // Chunk 2: group directory (typed)
