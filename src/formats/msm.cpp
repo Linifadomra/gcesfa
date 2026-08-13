@@ -397,10 +397,16 @@ void SwapTEntryChain(std::vector<uint8_t>& arrData, size_t start, std::unordered
         {
             break;
         }
-        uint32_t time = ReadBeU32(arrData, pos + 0x0);
-        SwapU32At(arrData, pos + 0x0);
-        SwapU16At(arrData, pos + 0x8);
-        if (time == 0xFFFFFFFFu)
+
+        // Read regionIndex to decide sentinel status correctly.
+        int16_t regionIndexBE = static_cast<int16_t>(
+            (static_cast<uint16_t>(arrData[pos + 0x8]) << 8) | arrData[pos + 0x9]);
+
+        SwapU32At(arrData, pos + 0x0); // m_startTick
+        SwapU16At(arrData, pos + 0x8); // m_regionIndex
+        SwapU16At(arrData, pos + 0xA); // m_loopToRegion
+
+        if (regionIndexBE < 0)
         {
             break;
         }
