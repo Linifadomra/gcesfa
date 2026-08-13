@@ -380,7 +380,7 @@ void SwapProjData(std::vector<uint8_t>& projData)
     }
 }
 
-constexpr size_t kArrHeaderSize      = 0x14; // tTab, pTab, tmTab, mTrack, info
+constexpr size_t kArrHeaderSize      = 0x58; // tTab, pTab, tmTab, mTrack, info
 constexpr size_t kTrackTabEntryCount = 64;
 constexpr size_t kTEntrySize         = 0xC;
 constexpr size_t kMidiSetupHeaderSize = 0x4;
@@ -447,6 +447,13 @@ void SwapArrData(std::vector<uint8_t>& arrData)
     SwapU32At(arrData, 0xC);  // mTrack
     SwapU32At(arrData, 0x10); // info
 
+    for (size_t i = 0; i < 16; ++i)
+    {
+        SwapU32At(arrData, 0x14 + i * 4); // loopPoint[i]
+    }
+
+    SwapU32At(arrData, 0x54); // tsTab
+
     // tTab: array of u32 track offsets (0 == no track), relative to arr base.
     if (tTab != 0)
     {
@@ -482,7 +489,9 @@ void SwapArrData(std::vector<uint8_t>& arrData)
     if (pTab != 0)
     {
         std::vector<uint32_t> patternOffs;
+        std::unordered_set<uint32_t> visitedPatternOffs;
         uint32_t tableLimit = static_cast<uint32_t>(arrData.size());
+
         for (size_t i = 0; i < kTrackTabEntryCount; ++i)
         {
             size_t entryPos = pTab + i * 4;
@@ -509,7 +518,10 @@ void SwapArrData(std::vector<uint8_t>& arrData)
                 break;
             }
             SwapU32At(arrData, entryPos);
-            patternOffs.push_back(off);
+            if (visitedPatternOffs.insert(off).second)
+            {
+                patternOffs.push_back(off);
+            }
         }
         for (uint32_t off : patternOffs)
         {
@@ -637,7 +649,8 @@ MsmGroup ReadGroup(
     esfa::binary::Reader& reader,
     uint32_t chunk5Offset,
     uint32_t chunk6Offset,
-    const MsmGroupDirEntry& dirEntry)
+    const MsmGroupDirEntry& dirEntry,
+    const std::vector<MsmSequenceDirEntry>& sequenceDirectory)
 {
     MsmGroup group;
 
@@ -658,7 +671,20 @@ MsmGroup ReadGroup(
     SwapPoolData(group.poolData);
     SwapProjData(group.projData);
     group.sngData  = ReadRawBlob(reader, bankAbsOffset + group.header.sngBaseOffset, sngSize);
-    SwapArrData(group.sngData);
+
+    // Swap each ARR individually based on sequence directory
+    for (const auto& seqEntry : sequenceDirectory)
+    {
+        if (seqEntry.sequenceGroupId == dirEntry.groupId &&
+            seqEntry.sngOffset < group.sngData.size() &&
+            seqEntry.sngOffset + 0x58 <= group.sngData.size())
+        {
+            std::vector<uint8_t> arrView(group.sngData.begin() + seqEntry.sngOffset,
+                                         group.sngData.begin() + seqEntry.sngOffset + std::min(seqEntry.sngSize, static_cast<uint32_t>(group.sngData.size() - seqEntry.sngOffset)));
+            SwapArrData(arrView);
+            std::copy(arrView.begin(), arrView.end(), group.sngData.begin() + seqEntry.sngOffset);
+        }
+    }
 
     group.sdirSamples = ReadSdirEntries(reader, bankAbsOffset + group.header.sdirOffset);
 
@@ -890,7 +916,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
         if (msm->groupDirectory[i].bankSize > 0)
         {
             msm->groups[i] = ReadGroup(
-                reader, msm->chunkOffsets[5], msm->chunkOffsets[6], msm->groupDirectory[i]);
+                reader, msm->chunkOffsets[5], msm->chunkOffsets[6], msm->groupDirectory[i], msm->sequenceDirectory);
         }
     }
 
