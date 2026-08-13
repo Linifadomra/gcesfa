@@ -13,7 +13,8 @@
  *  - https://github.com/AxioDL/amuse (AudioGroupSampleDirectory.hpp)
  *
  * Chunk 0 is MSM_INFO; chunk 1 is an MSM_AUXPARAM array.
- * Chunks 4, 7, and 8 are unknown (never reverse engineered) and preserved as raw blobs.
+ * Chunk 4 is the MSM_SE[] table.
+ * Chunks 7 and 8 are unknown (never reverse engineered) and preserved as raw blobs.
  */
 
 #include <array>
@@ -59,20 +60,19 @@ struct MsmGroupHeader
     uint32_t sngBaseOffset = 0;
 };
 
-// .sdir sample entry. 0x20 bytes.
+// .sdir sample entry. 0x20 bytes. Matches MusyX SDIR_DATA_INTER:
+// id, ref, sampleOffset, addr, SAMPLE_HEADER(info/length/loop/loopLen), extraData.
 struct MsmSdirEntry
 {
-    uint16_t sampleId          = 0;
-    uint16_t reserved0         = 0;
-    uint32_t sampleOffset      = 0; // relative to this group's sample data (chunk 6)
-    uint32_t unknown0          = 0; // always 0 in every sample checked
-    uint8_t  pitch             = 0; // MIDI root key; 0 => treat as 60 (middle C) at runtime
-    uint8_t  reserved1         = 0;
-    uint16_t sampleRate        = 0;
-    uint32_t numSamplesAndFmt  = 0; // low 24 bits = sample count, top 8 bits = sample format
-    uint32_t loopStartSample   = 0;
+    uint16_t sampleId     = 0;
+    uint16_t reserved0    = 0;
+    uint32_t sampleOffset = 0; // relative to this group's sample data (chunk 6)
+    uint32_t unknown0     = 0; // runtime addr slot; 0 on disk
+    uint32_t info         = 0; // SAMPLE_HEADER.info (pitch in high byte, rate in low 16)
+    uint32_t numSamplesAndFmt = 0; // low 24 bits = sample count, top 8 = format
+    uint32_t loopStartSample  = 0;
     uint32_t loopLengthSamples = 0;
-    uint32_t adpcmParmOffset   = 0; // relative to the .sdir region's own start
+    uint32_t adpcmParmOffset  = 0; // relative to the .sdir region's own start
 };
 
 struct MsmAdpcmCoefs
@@ -103,9 +103,9 @@ struct MsmGroup
     //   sdirSize = sngBaseOffset - sdirOffset (informational only)
     //   sngSize  = bankSize - sngBaseOffset
     //
-    // poolData/projData are MusyX linked-list structures; their traversal
-    // fields are byte-swapped so runtime pointer/ID chains can be walked.
-    // Deeper MEM_DATA/FX_DATA payloads are preserved as raw bytes.
+    // poolData/projData are MusyX linked-list structures; traversal fields and
+    // MSTEP/LAYER/KEYMAP payloads are byte-swapped. Curve payloads stay BE
+    // (MusyX swaps them at use time in mcmdSetADSR).
     std::vector<uint8_t> poolData;
     std::vector<uint8_t> projData;
     std::vector<uint8_t> sngData;

@@ -44,7 +44,7 @@ struct PdtStream
 // MSM_STREAM_PACK. 0x20 bytes (6 + 2 + 4 + 4 + 2*8 = 32
 struct PdtStreamPack
 {
-    int8_t flag = 0; // bit0 = loop, bit1 = stereo (MSM_STREAM_FLAG_STEREO/LOOP)
+    int8_t flag = 0; // bit0 = stereo, bit1 = loop (MSM_STREAM_FLAG_STEREO/LOOP)
     int8_t vol  = 0;
     int8_t pan  = 0;
     int8_t span = 0;

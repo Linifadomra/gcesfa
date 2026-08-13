@@ -70,15 +70,26 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParsePdt(
         }
     }
 
-    // streamPack: array of MSM_STREAM_PACK, 0x20 bytes each
+    // streamPack: only read packs referenced by streamPackList
+    // The stream pack array may contain unreferenced padding entries; actual
+    // packs are at offsets specified in streamPackList and may be sparse.
     {
-        uint32_t count = (pdt->header.sampleOfs - pdt->header.streamPackOfs) /
-                          static_cast<uint32_t>(PdtContainer::kStreamPackEntrySize);
-        pdt->streamPacks.resize(count);
+        pdt->streamPacks.resize(pdt->streamPackList.size());
 
-        reader.Seek(pdt->header.streamPackOfs, esfa::stream::SeekOffsetType::Start);
-        for (uint32_t i = 0; i < count; ++i)
+        for (uint32_t i = 0; i < pdt->streamPackList.size(); ++i)
         {
+            uint32_t packOffset = pdt->streamPackList[i];
+
+            // NULL/zero entries are unreferenced slots
+            if (packOffset == 0)
+            {
+                continue;
+            }
+
+            // Validate offset is within bounds
+
+            reader.Seek(packOffset, esfa::stream::SeekOffsetType::Start);
+
             PdtStreamPack& pack = pdt->streamPacks[i];
 
             pack.flag = reader.ReadByte();
@@ -161,10 +172,20 @@ void ExportPdt(
         }
     }
 
-    writer.Seek(static_cast<int64_t>(pdt->header.streamPackOfs),
-                esfa::stream::SeekOffsetType::Start);
-    for (const PdtStreamPack& pack : pdt->streamPacks)
+    for (uint32_t i = 0; i < pdt->streamPackList.size(); ++i)
     {
+        uint32_t packOffset = pdt->streamPackList[i];
+
+        // Skip NULL/unreferenced entries
+        if (packOffset == 0)
+        {
+            continue;
+        }
+
+        writer.Seek(static_cast<int64_t>(packOffset), esfa::stream::SeekOffsetType::Start);
+
+        const PdtStreamPack& pack = pdt->streamPacks[i];
+
         writer.Write(pack.flag);
         writer.Write(pack.vol);
         writer.Write(pack.pan);
