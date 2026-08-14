@@ -22,8 +22,11 @@
 #include "esfa/processing/binary/reader.hpp"
 #include "esfa/processing/binary/writer.hpp"
 #include "esfa/processing/stream/stream.hpp"
+#include "gcesfa/utils/writer_utils.hpp"
 
 namespace {
+
+using gcesfa::utils::WriteFourCC;
 
 uint32_t Align32(uint32_t val)
 {
@@ -38,6 +41,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
     const esfa::interface::AssetMeta& meta,
     std::any& /*ctx*/)
 {
+    reader.SetEndianness(esfa::bit::Endianness::Big);
+
     if (meta.size < 16) {
         throw std::runtime_error("JPC file size too small for header");
     }
@@ -116,12 +121,15 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
     return jpc;
 }
 
+
 void ExportJpc(
     esfa::binary::Writer& writer,
     std::shared_ptr<esfa::interface::ParsedAsset> asset,
     std::any& /*ctx*/)
 {
     auto jpc = std::static_pointer_cast<gcesfa::formats::JpcFile>(asset);
+
+    writer.SetEndianness(esfa::bit::Endianness::Big);
 
     // 1. Calculate Particle Section Size
     uint32_t particleBytes = 16; // Header size
@@ -135,8 +143,8 @@ void ExportJpc(
     uint32_t texOffset = Align32(particleBytes);
 
     // 2. Write Header (16 bytes)
-    writer.Write(jpc->magic);
-    writer.Write(jpc->version);
+    WriteFourCC(writer, jpc->magic);
+    WriteFourCC(writer, jpc->version);
     writer.Write(static_cast<uint16_t>(jpc->particles.size()));
     writer.Write(static_cast<uint16_t>(jpc->textures.size()));
     writer.Write(texOffset);
@@ -152,7 +160,7 @@ void ExportJpc(
 
         for (const auto& block : res.blocks) {
             uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
-            writer.Write(block.tag);
+            WriteFourCC(writer, block.tag);
             writer.Write(blockSize);
             if (!block.data.empty()) {
                 writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(block.data.data())), static_cast<int32_t>(block.data.size()));
@@ -170,7 +178,7 @@ void ExportJpc(
     // 5. Write Textures
     for (const auto& tex : jpc->textures) {
         uint32_t totalSize = 32 + static_cast<uint32_t>(tex.data.size());
-        writer.Write(tex.tag);
+        WriteFourCC(writer, tex.tag);
         writer.Write(totalSize);
         writer.Write(tex.flags);
 
@@ -235,6 +243,8 @@ void ExportJpa(
     auto jpa = std::static_pointer_cast<gcesfa::formats::JpaFile>(asset);
     const auto& res = jpa->resource;
 
+    writer.SetEndianness(esfa::bit::Endianness::Big);
+
     writer.Write(res.resourceId);
     writer.Write(static_cast<uint16_t>(res.blocks.size()));
     writer.Write(res.fieldBlockNum);
@@ -244,7 +254,7 @@ void ExportJpa(
 
     for (const auto& block : res.blocks) {
         uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
-        writer.Write(block.tag);
+        WriteFourCC(writer, block.tag);
         writer.Write(blockSize);
         if (!block.data.empty()) {
             writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(block.data.data())), static_cast<int32_t>(block.data.size()));

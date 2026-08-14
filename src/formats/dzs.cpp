@@ -24,8 +24,11 @@
 #include "esfa/processing/binary/writer.hpp"
 #include "esfa/processing/stream/memory_stream.hpp"
 #include "esfa/processing/stream/stream.hpp"
+#include "gcesfa/utils/writer_utils.hpp"
 
 namespace {
+
+using gcesfa::utils::WriteFourCC;
 
 void WriteBytes(esfa::binary::Writer& writer, const void* data, size_t size)
 {
@@ -33,16 +36,6 @@ void WriteBytes(esfa::binary::Writer& writer, const void* data, size_t size)
         return;
     }
     writer.Write(const_cast<char*>(reinterpret_cast<const char*>(data)), static_cast<int32_t>(size));
-}
-
-static void WriteFourCC(esfa::binary::Writer& writer, uint32_t tag) {
-    char bytes[4] = {
-        static_cast<char>((tag >> 24) & 0xFF),
-        static_cast<char>((tag >> 16) & 0xFF),
-        static_cast<char>((tag >> 8) & 0xFF),
-        static_cast<char>(tag & 0xFF)
-    };
-    writer.Write(bytes, 4);
 }
 
 gcesfa::formats::DzsChunkKind ChunkKindForTag(uint32_t tag)
@@ -206,7 +199,7 @@ void RebuildTypedChunkData(gcesfa::formats::DzsChunk& chunk)
 {
     auto stream = std::make_shared<esfa::stream::MemoryStream>();
     esfa::binary::Writer writer(stream);
-    writer.SetEndianness(esfa::bit::Endianness::Native);
+    writer.SetEndianness(esfa::bit::Endianness::Big);
 
     switch (chunk.kind) {
     case gcesfa::formats::DzsChunkKind::Stag:
@@ -238,6 +231,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseDzs(
     const esfa::interface::AssetMeta& meta,
     std::any& /*ctx*/)
 {
+    reader.SetEndianness(esfa::bit::Endianness::Big);
+
     auto dzs = std::make_shared<gcesfa::formats::DzsFile>();
 
     dzs->chunkCount = reader.ReadUInt32();
@@ -305,6 +300,8 @@ void ExportDzs(
     std::shared_ptr<esfa::interface::ParsedAsset> asset,
     std::any& /*ctx*/)
 {
+    writer.SetEndianness(esfa::bit::Endianness::Big);
+
     auto dzs = std::static_pointer_cast<gcesfa::formats::DzsFile>(asset);
 
     for (auto& chunk : dzs->chunks) {

@@ -9,6 +9,7 @@
  */
 
 #include "gcesfa/formats/bfn.hpp"
+#include "gcesfa/utils/writer_utils.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -188,12 +189,17 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBfn(
     return bfn;
 }
 
+using gcesfa::utils::WriteFourCC;
+using gcesfa::utils::WriteEightCC;
+
 void ExportBfn(
     esfa::binary::Writer& writer,
     std::shared_ptr<esfa::interface::ParsedAsset> asset,
     std::any& /*ctx*/)
 {
     auto bfn = std::static_pointer_cast<gcesfa::formats::BfnFile>(asset);
+
+    writer.SetEndianness(esfa::bit::Endianness::Native);
 
     // 1. Calculate aligned block sizes and total file size
     uint32_t totalFileSize = kBfnHeaderSize;
@@ -219,7 +225,7 @@ void ExportBfn(
     totalFileSize = Align32(totalFileSize);
 
     // 2. Write BFN Header (32 bytes)
-    writer.Write(bfn->header.magic);
+    WriteEightCC(writer, bfn->header.magic);
     writer.Write(totalFileSize);
     writer.Write(static_cast<uint32_t>(bfn->blocks.size()));
     WriteBytes(writer, bfn->header.padding, 16);
@@ -232,7 +238,7 @@ void ExportBfn(
 
         switch (item.kind) {
         case gcesfa::formats::BfnBlockKind::Inf1: {
-            writer.Write(item.inf1.tag);
+            WriteFourCC(writer, item.inf1.tag);
             writer.Write(alignedSize);
             writer.Write(item.inf1.fontType);
             writer.Write(item.inf1.ascent);
@@ -246,7 +252,7 @@ void ExportBfn(
         }
 
         case gcesfa::formats::BfnBlockKind::Wid1: {
-            writer.Write(item.wid1.tag);
+            WriteFourCC(writer, item.wid1.tag);
             writer.Write(alignedSize);
             writer.Write(item.wid1.startCode);
             writer.Write(item.wid1.endCode);
@@ -256,20 +262,27 @@ void ExportBfn(
         }
 
         case gcesfa::formats::BfnBlockKind::Map1: {
-            writer.Write(item.map1.tag);
+            WriteFourCC(writer, item.map1.tag);
             writer.Write(alignedSize);
             writer.Write(item.map1.mappingMethod);
             writer.Write(item.map1.startCode);
             writer.Write(item.map1.endCode);
             writer.Write(item.map1.numEntries);
             writer.Write(item.map1.leading);
-            WriteBytes(writer, item.map1.data.data(), item.map1.data.size());
+            if (item.map1.mappingMethod == 2 || item.map1.mappingMethod == 3) {
+                for (size_t d = 0; d + 1 < item.map1.data.size(); d += 2) {
+                    uint16_t val = (static_cast<uint16_t>(item.map1.data[d]) << 8) | item.map1.data[d + 1];
+                    writer.Write(val);
+                }
+            } else {
+                WriteBytes(writer, item.map1.data.data(), item.map1.data.size());
+            }
             contentSize = 18 + static_cast<uint32_t>(item.map1.data.size());
             break;
         }
 
         case gcesfa::formats::BfnBlockKind::Gly1: {
-            writer.Write(item.gly1.tag);
+            WriteFourCC(writer, item.gly1.tag);
             writer.Write(alignedSize);
             writer.Write(item.gly1.startCode);
             writer.Write(item.gly1.endCode);
@@ -288,7 +301,7 @@ void ExportBfn(
         }
 
         default: {
-            writer.Write(item.generic.tag);
+            WriteFourCC(writer, item.generic.tag);
             writer.Write(alignedSize);
             WriteBytes(writer, item.generic.data.data(), item.generic.data.size());
             contentSize = 8 + static_cast<uint32_t>(item.generic.data.size());

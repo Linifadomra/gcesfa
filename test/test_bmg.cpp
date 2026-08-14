@@ -306,9 +306,7 @@ int main()
         writer.Close();
 
         auto leFile = ReadFile(roundtripFile);
-        uint64_t sigLE = 0;
-        std::memcpy(&sigLE, leFile.data(), 8);
-        assert(sigLE == 0x4D455347626D6731ULL);
+        assert(std::memcmp(leFile.data(), "MESGbmg1", 8) == 0);
         assert(leFile.size() % 32 == 0);
         assert(leFile.size() == bmgBytes.size());
 

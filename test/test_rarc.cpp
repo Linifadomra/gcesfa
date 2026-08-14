@@ -308,14 +308,11 @@ int main() {
         assert(rarc->signature == 0x52415243);
         assert(rarc->fileEntries.size() == 2);
 
-        // Verify root.bti was swapped in memory
+        // Verify root.bti was exported in memory
         const auto& rootBtiEntry = rarc->fileEntries[1];
         assert(rootBtiEntry.name == "root.bti");
-        uint16_t rootWidthLE = 0, rootHeightLE = 0;
-        std::memcpy(&rootWidthLE, rootBtiEntry.data.data() + 2, 2);
-        std::memcpy(&rootHeightLE, rootBtiEntry.data.data() + 4, 2);
-        assert(rootWidthLE == 8);
-        assert(rootHeightLE == 8);
+        assert(rootBtiEntry.data[2] == 0 && rootBtiEntry.data[3] == 8);
+        assert(rootBtiEntry.data[4] == 0 && rootBtiEntry.data[5] == 8);
 
         // Verify child.arc was swapped and contains swapped grandchild.arc + mid.bti
         const auto& childArcEntry = rarc->fileEntries[0];
@@ -332,9 +329,7 @@ int main() {
         assert(childRarc->fileEntries.size() == 2);
         const auto& midBtiEntry = childRarc->fileEntries[1];
         assert(midBtiEntry.name == "mid.bti");
-        uint16_t midWidthLE = 0;
-        std::memcpy(&midWidthLE, midBtiEntry.data.data() + 2, 2);
-        assert(midWidthLE == 8);
+        assert(midBtiEntry.data[2] == 0 && midBtiEntry.data[3] == 8);
 
         // Parse grandchild.arc from child.arc (level 3)
         const auto& grandchildEntry = childRarc->fileEntries[0];
@@ -349,9 +344,7 @@ int main() {
         assert(gcRarc->fileEntries.size() == 1);
         const auto& leafBti = gcRarc->fileEntries[0];
         assert(leafBti.name == "inner_leaf.bti");
-        uint16_t leafWidthLE = 0;
-        std::memcpy(&leafWidthLE, leafBti.data.data() + 2, 2);
-        assert(leafWidthLE == 8);
+        assert(leafBti.data[2] == 0 && leafBti.data[3] == 8);
 
         // Export entire hierarchy
         auto outFileStream = std::make_shared<esfa::stream::FileStream>(roundtripFile, esfa::stream::FileMode::Write);

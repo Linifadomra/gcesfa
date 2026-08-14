@@ -17,6 +17,7 @@
 #include "esfa/processing/binary/reader.hpp"
 #include "esfa/processing/binary/writer.hpp"
 #include "gcesfa/formats/blo.hpp"
+#include "gcesfa/utils/writer_utils.hpp"
 
 namespace {
 
@@ -55,24 +56,8 @@ void ReadPaneInfo(esfa::binary::Reader& reader, gcesfa::formats::BloPaneInfo& pa
     ReadPaneFields(reader, pane);
 }
 
-static void WriteFourCC(esfa::binary::Writer& writer, uint32_t tag) {
-    char bytes[4] = {
-        static_cast<char>((tag >> 24) & 0xFF),
-        static_cast<char>((tag >> 16) & 0xFF),
-        static_cast<char>((tag >> 8) & 0xFF),
-        static_cast<char>(tag & 0xFF)
-    };
-    writer.Write(bytes, 4);
-}
-
-static void WriteEightCC(esfa::binary::Writer& writer, uint64_t magic) {
-    char bytes[8];
-    for (int i = 7; i >= 0; --i) {
-        bytes[i] = static_cast<char>(magic & 0xFF);
-        magic >>= 8;
-    }
-    writer.Write(bytes, 8);
-}
+using gcesfa::utils::WriteFourCC;
+using gcesfa::utils::WriteEightCC;
 
 void WritePaneFields(esfa::binary::Writer& writer, const gcesfa::formats::BloPaneInfo& pane)
 {
@@ -107,6 +92,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
     const esfa::interface::AssetMeta& /*meta*/,
     std::any& /*ctx*/)
 {
+    reader.SetEndianness(esfa::bit::Endianness::Big);
+
     auto blo = std::make_shared<gcesfa::formats::BloFile>();
 
     // 1. Read SCRN Header (32 bytes)
@@ -575,6 +562,8 @@ void ExportBlo(
     std::any& /*ctx*/)
 {
     auto blo = std::static_pointer_cast<gcesfa::formats::BloFile>(asset);
+
+    writer.SetEndianness(esfa::bit::Endianness::Big);
 
     // 1. Calculate File Size aligned to 32 bytes
     uint32_t totalFileSize = 32;

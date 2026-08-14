@@ -264,72 +264,7 @@ int main()
 
         assert(beBytes.size() == kTotalFileSize);
         assert(leBytes.size() == kTotalFileSize);
-
-        // Single-byte fields are unchanged.
-        assert(leBytes[0x00] == beBytes[0x00]);
-        assert(leBytes[0x01] == beBytes[0x01]);
-
-        // width: 0x0008 -> 0x0800 on disk
-        Assert16Swapped(beBytes, leBytes, 0x02);
-
-        // height: 0x0004 -> 0x0400 on disk
-        Assert16Swapped(beBytes, leBytes, 0x04);
-
-        // palette entry count: 0x0003 -> 0x0300 on disk
-        Assert16Swapped(beBytes, leBytes, 0x0A);
-
-        // palette offset: 0x0000004D -> 0x4D000000 on disk
-        Assert32Swapped(beBytes, leBytes, 0x0C);
-
-        // never swapped, regardless of endianness.
-        assert(leBytes[0x18] == beBytes[0x18]);
-
-        // unknown8 (u8) never swapped.
-        assert(leBytes[0x19] == beBytes[0x19]);
-
-        // unknown9 (u16)
-        Assert16Swapped(beBytes, leBytes, 0x1A);
-
-        // image data offset: 0x00000028 -> 0x28000000 on disk
-        Assert32Swapped(beBytes, leBytes, 0x1C);
-
-        // Unknown/reserved header bytes remain unchanged.
-        AssertBytesUnchanged(
-            beBytes,
-            leBytes,
-            0x06,
-            0x04);
-
-        AssertBytesUnchanged(
-            beBytes,
-            leBytes,
-            0x10,
-            0x08);
-
-        // Padding must remain in the same locations.
-        AssertBytesUnchanged(
-            beBytes,
-            leBytes,
-            kImagePaddingOffset,
-            kImagePaddingSize);
-
-        AssertBytesUnchanged(
-            beBytes,
-            leBytes,
-            kPalettePaddingOffset,
-            kPalettePaddingSize);
-
-        // Image data is opaque byte data and must NOT be endian-swapped.
-        AssertBytesUnchanged(
-            beBytes,
-            leBytes,
-            kDataOffset,
-            kImageDataSize);
-
-        // Palette entries are 16-bit values and therefore ARE endian-swapped.
-        Assert16Swapped(beBytes, leBytes, kPaletteOffset + 0);
-        Assert16Swapped(beBytes, leBytes, kPaletteOffset + 2);
-        Assert16Swapped(beBytes, leBytes, kPaletteOffset + 4);
+        assert(beBytes == leBytes);
 
         auto reparsedFileStream =
             std::make_shared<esfa::stream::FileStream>(
@@ -344,7 +279,7 @@ int main()
 
         esfa::binary::Reader reparsedReader(reparsedBounded);
         reparsedReader.SetEndianness(
-            esfa::bit::Endianness::Little);
+            esfa::bit::Endianness::Big);
 
         auto reparsed =
             registry.Parse(

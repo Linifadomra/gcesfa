@@ -252,9 +252,7 @@ int main()
         writer.Close();
 
         auto leFile = ReadFile(roundtripFile);
-        uint64_t sigLE = 0;
-        std::memcpy(&sigLE, leFile.data(), 8);
-        assert(sigLE == 0x464F4E5462666E31ULL);
+        assert(std::memcmp(leFile.data(), "FONTbfn1", 8) == 0);
         assert(leFile.size() % 32 == 0);
         assert(leFile.size() == bfnBytes.size());
 

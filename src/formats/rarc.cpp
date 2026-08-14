@@ -304,12 +304,13 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
     auto rarc = std::make_shared<gcesfa::formats::RarcArchive>();
 
     // 1. Read SArcHeader (0x20 bytes)
+    reader.SetEndianness(esfa::bit::Endianness::Big);
     rarc->signature        = reader.ReadUInt32();
 
-    if (rarc->signature == 0x43524152) { // 'RARC' in LE read with BE reader
+    if (rarc->signature == 0x43524152) { // 'RARC' in Little-Endian
         reader.SetEndianness(esfa::bit::Endianness::Native);
         rarc->signature = 0x52415243;
-    } else if (rarc->signature == 0x2D38AA55) { // 'U.8-' in LE read with BE reader
+    } else if (rarc->signature == 0x2D38AA55) { // 'U.8-' in Little-Endian
         reader.SetEndianness(esfa::bit::Endianness::Native);
         rarc->signature = 0x55AA382D;
     }

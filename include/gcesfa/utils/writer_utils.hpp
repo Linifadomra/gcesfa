@@ -1,0 +1,32 @@
+#pragma once
+
+#include <cstdint>
+#include "esfa/processing/binary/writer.hpp"
+
+namespace gcesfa::utils {
+
+inline void WriteFourCC(esfa::binary::Writer& writer, uint32_t tag) {
+    char bytes[4] = {
+        static_cast<char>((tag >> 24) & 0xFF),
+        static_cast<char>((tag >> 16) & 0xFF),
+        static_cast<char>((tag >> 8) & 0xFF),
+        static_cast<char>(tag & 0xFF)
+    };
+    writer.Write(bytes, 4);
+}
+
+inline void WriteEightCC(esfa::binary::Writer& writer, uint64_t magic) {
+    char bytes[8] = {
+        static_cast<char>((magic >> 56) & 0xFF),
+        static_cast<char>((magic >> 48) & 0xFF),
+        static_cast<char>((magic >> 40) & 0xFF),
+        static_cast<char>((magic >> 32) & 0xFF),
+        static_cast<char>((magic >> 24) & 0xFF),
+        static_cast<char>((magic >> 16) & 0xFF),
+        static_cast<char>((magic >> 8) & 0xFF),
+        static_cast<char>(magic & 0xFF)
+    };
+    writer.Write(bytes, 8);
+}
+
+} // namespace gcesfa::utils

@@ -480,9 +480,7 @@ int main()
         writer.Close();
 
         auto leFile = ReadFile(roundtripFile);
-        uint32_t sigLE = 0;
-        std::memcpy(&sigLE, leFile.data(), 4);
-        assert(sigLE == 0x5343524E);
+        assert(std::memcmp(leFile.data(), "SCRN", 4) == 0);
         assert(leFile.size() % 32 == 0);
         std::filesystem::remove(testFile);
         std::filesystem::remove(roundtripFile);

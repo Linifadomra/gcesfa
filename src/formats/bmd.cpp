@@ -9,6 +9,7 @@
  */
 
 #include "gcesfa/formats/bmd.hpp"
+#include "gcesfa/utils/writer_utils.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -30,6 +31,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmd(
     const esfa::interface::AssetMeta& meta,
     std::any& /*ctx*/)
 {
+    reader.SetEndianness(esfa::bit::Endianness::Big);
+
     if (meta.size < 32) {
         throw std::runtime_error("BMD/BDL file size too small for header");
     }
@@ -82,24 +85,14 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmd(
     return bmd;
 }
 
-static void WriteFourCC(esfa::binary::Writer& writer, uint32_t tag) {
-    char bytes[4] = {
-        static_cast<char>((tag >> 24) & 0xFF),
-        static_cast<char>((tag >> 16) & 0xFF),
-        static_cast<char>((tag >> 8) & 0xFF),
-        static_cast<char>(tag & 0xFF)
-    };
-    writer.Write(bytes, 4);
-}
-
 void ExportBmd(
     esfa::binary::Writer& writer,
     std::shared_ptr<esfa::interface::ParsedAsset> asset,
     std::any& /*ctx*/)
 {
-    auto bmd = std::static_pointer_cast<gcesfa::formats::BmdModel>(asset);
+    auto bmd = std::static_pointer_cast<gcesfa::formats::BmdFile>(asset);
 
-    writer.SetEndianness(esfa::bit::Endianness::Native);
+    writer.SetEndianness(esfa::bit::Endianness::Big);
 
     // 1. Compute aligned block sizes
     uint32_t totalFileSize = 32;
@@ -116,8 +109,8 @@ void ExportBmd(
     }
 
     // 2. Write File Header (32 bytes)
-    WriteFourCC(writer, bmd->header.magic1);
-    WriteFourCC(writer, bmd->header.magic2);
+    gcesfa::utils::WriteFourCC(writer, bmd->header.magic1);
+    gcesfa::utils::WriteFourCC(writer, bmd->header.magic2);
     writer.Write(totalFileSize);
     writer.Write(static_cast<uint32_t>(bmd->blocks.size()));
     for (int i = 0; i < 16; ++i) {
@@ -129,7 +122,7 @@ void ExportBmd(
         const auto& block = bmd->blocks[i];
         uint32_t alignedSize = alignedBlockSizes[i];
 
-        WriteFourCC(writer, block.tag);
+        gcesfa::utils::WriteFourCC(writer, block.tag);
         writer.Write(alignedSize);
 
         if (!block.data.empty()) {

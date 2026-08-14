@@ -77,6 +77,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBti(
 {
     auto bti = std::make_shared<gcesfa::formats::BtiImage>();
 
+    reader.SetEndianness(esfa::bit::Endianness::Big);
+
     bti->imageFormat       = reader.ReadUByte();
     bti->alphaSetting      = reader.ReadUByte();
     bti->width             = reader.ReadUInt16();
@@ -121,6 +123,8 @@ void ExportBti(
     std::any& /*ctx*/)
 {
     auto bti = std::static_pointer_cast<gcesfa::formats::BtiImage>(asset);
+
+    writer.SetEndianness(esfa::bit::Endianness::Big);
 
     writer.Write(bti->imageFormat);
     writer.Write(bti->alphaSetting);
