@@ -161,3 +161,11 @@ add_test(
     COMMAND test_bls
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+
+add_executable(test_jpc test_jpc.cpp)
+target_link_libraries(test_jpc PRIVATE gcesfa esfa)
+add_test(
+    NAME    test_jpc
+    COMMAND test_jpc
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
