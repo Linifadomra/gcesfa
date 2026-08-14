@@ -245,13 +245,13 @@ int main()
         assert(dzs->chunks[3].data.size() == 28);
         assert(dzs->chunks[3].kind == gcesfa::formats::DzsChunkKind::Scls);
         assert(dzs->chunks[3].sclsEntries.size() == 2);
-        assert(std::memcmp(dzs->chunks[3].sclsEntries[0].stage, "F_SP108", 8) == 0);
+        assert(std::memcmp(dzs->chunks[3].sclsEntries[0].stage, "F_SP108\0", 8) == 0);
         assert(dzs->chunks[3].sclsEntries[0].start == 0);
         assert(dzs->chunks[3].sclsEntries[0].room == 1);
         assert(dzs->chunks[3].sclsEntries[0].timeHigh == 2);
         assert(dzs->chunks[3].sclsEntries[0].sceneOptions == 3);
         assert(dzs->chunks[3].sclsEntries[0].wipe == 4);
-        assert(std::memcmp(dzs->chunks[3].sclsEntries[1].stage, "D_MN01", 8) == 0);
+        assert(std::memcmp(dzs->chunks[3].sclsEntries[1].stage, "D_MN01\0\0", 8) == 0);
 
         // 2. Test DZS Export
         auto outStream = std::make_shared<esfa::stream::MemoryStream>();
