@@ -57,3 +57,11 @@ add_test(
     COMMAND test_bmg
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+
+add_executable(test_dzs test_dzs.cpp)
+target_link_libraries(test_dzs PRIVATE gcesfa esfa)
+add_test(
+    NAME    test_dzs
+    COMMAND test_dzs
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
