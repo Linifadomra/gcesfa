@@ -448,7 +448,7 @@ int main() {
         std::filesystem::remove(testFile);
         std::filesystem::remove(roundtripFile);
 
-        std::cout << "test_rarc: 3-level infinite nested archive, Yaz0, and U8 archive tests passed successfully!\n";
+        std::cout << "test_rarc: passed\n";
         return 0;
     } catch (const std::exception& e) {
         std::filesystem::remove(testFile);

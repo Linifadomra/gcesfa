@@ -121,7 +121,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
         gcesfa::formats::BloBlockItem item;
         item.tag = blockTag;
 
-        // If not blo2 (e.g. blo1), read blocks as Generic
+        // Non-blo2 files use generic block representation
         if (blo->header.type != 0x626C6F32) { // Not 'blo2'
             item.kind = gcesfa::formats::BloBlockKind::Generic;
             item.generic.tag = blockTag;
