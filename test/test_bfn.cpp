@@ -218,7 +218,7 @@ int main()
         assert(bfn->blocks[1].kind == gcesfa::formats::BfnBlockKind::Wid1);
         assert(bfn->blocks[1].wid1.startCode == 0x20);
         assert(bfn->blocks[1].wid1.endCode == 0x7E);
-        assert(bfn->blocks[1].wid1.data.size() == 20);
+        assert(bfn->blocks[1].wid1.data.size() == 52);
 
         // Verify MAP1 Block
         assert(bfn->blocks[2].kind == gcesfa::formats::BfnBlockKind::Map1);

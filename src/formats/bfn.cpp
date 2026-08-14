@@ -212,7 +212,7 @@ void ExportBfn(
         default: payloadSize = static_cast<uint32_t>(item.generic.data.size()); break;
         }
 
-        uint32_t alignedSize = Align32(8 + metadataSize + payloadSize);
+        uint32_t alignedSize = Align32(metadataSize + payloadSize);
         blockSizes.push_back(alignedSize);
         totalFileSize += alignedSize;
     }
