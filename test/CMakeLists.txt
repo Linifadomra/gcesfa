@@ -81,3 +81,11 @@ add_test(
     COMMAND test_kcl
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+
+add_executable(test_bmd test_bmd.cpp)
+target_link_libraries(test_bmd PRIVATE gcesfa esfa)
+add_test(
+    NAME    test_bmd
+    COMMAND test_bmd
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)

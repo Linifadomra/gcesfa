@@ -1,0 +1,154 @@
+/**
+ * @file bmd.cpp
+ *
+ * Parser and exporter for Nintendo J3D BMD and BDL 3D model formats.
+ *
+ * References:
+ *  - https://wiki.cloudmodding.com/zgcn/BMD_and_BDL
+ *  - JSystem J3DGraphLoader (J3DModelLoader.h, J3DModelFileData)
+ */
+
+#include "gcesfa/formats/bmd.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+
+#include "esfa/interface/asset.hpp"
+#include "esfa/interface/registry.hpp"
+#include "esfa/processing/binary/reader.hpp"
+#include "esfa/processing/binary/writer.hpp"
+#include "esfa/processing/stream/stream.hpp"
+
+namespace {
+
+std::shared_ptr<esfa::interface::ParsedAsset> ParseBmd(
+    esfa::binary::Reader& reader,
+    const esfa::interface::AssetMeta& meta,
+    std::any& /*ctx*/)
+{
+    if (meta.size < 32) {
+        throw std::runtime_error("BMD/BDL file size too small for header");
+    }
+
+    auto bmd = std::make_shared<gcesfa::formats::BmdFile>();
+
+    // 1. Read File Header (32 bytes)
+    bmd->header.magic1 = reader.ReadUInt32();
+    bmd->header.magic2 = reader.ReadUInt32();
+    bmd->header.fileSize = reader.ReadUInt32();
+    bmd->header.blockNum = reader.ReadUInt32();
+    for (int i = 0; i < 16; ++i) {
+        bmd->header.svnRevision[i] = reader.ReadUByte();
+    }
+
+    // 2. Read Blocks
+    bmd->blocks.reserve(bmd->header.blockNum);
+    uint32_t currentOffset = 32;
+
+    for (uint32_t i = 0; i < bmd->header.blockNum; ++i) {
+        if (currentOffset + 8 > meta.size) {
+            break;
+        }
+
+        reader.Seek(currentOffset, esfa::stream::SeekOffsetType::Start);
+        gcesfa::formats::BmdBlock block;
+        block.tag = reader.ReadUInt32();
+        block.size = reader.ReadUInt32();
+
+        uint32_t payloadSize = 0;
+        if (block.size >= 8) {
+            payloadSize = block.size - 8;
+        }
+
+        uint32_t available = (meta.size > currentOffset + 8) ? (meta.size - (currentOffset + 8)) : 0;
+        if (payloadSize > available) {
+            payloadSize = available;
+        }
+
+        block.data.resize(payloadSize);
+        if (payloadSize > 0) {
+            reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
+        }
+
+        bmd->blocks.push_back(std::move(block));
+        currentOffset += block.size;
+    }
+
+    return bmd;
+}
+
+void ExportBmd(
+    esfa::binary::Writer& writer,
+    std::shared_ptr<esfa::interface::ParsedAsset> asset,
+    std::any& /*ctx*/)
+{
+    auto bmd = std::static_pointer_cast<gcesfa::formats::BmdFile>(asset);
+
+    // 1. Calculate Block Sizes and Total File Size
+    uint32_t totalFileSize = 32; // Header size
+    std::vector<uint32_t> alignedBlockSizes;
+    alignedBlockSizes.reserve(bmd->blocks.size());
+
+    for (const auto& block : bmd->blocks) {
+        uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
+        if (blockSize % 32 != 0) {
+            blockSize += (32 - (blockSize % 32));
+        }
+        alignedBlockSizes.push_back(blockSize);
+        totalFileSize += blockSize;
+    }
+
+    // 2. Write File Header (32 bytes)
+    writer.Write(bmd->header.magic1);
+    writer.Write(bmd->header.magic2);
+    writer.Write(totalFileSize);
+    writer.Write(static_cast<uint32_t>(bmd->blocks.size()));
+    for (int i = 0; i < 16; ++i) {
+        writer.Write(bmd->header.svnRevision[i]);
+    }
+
+    // 3. Write Blocks
+    for (size_t i = 0; i < bmd->blocks.size(); ++i) {
+        const auto& block = bmd->blocks[i];
+        uint32_t alignedSize = alignedBlockSizes[i];
+
+        writer.Write(block.tag);
+        writer.Write(alignedSize);
+
+        for (uint8_t byte : block.data) {
+            writer.Write(byte);
+        }
+
+        uint32_t written = 8 + static_cast<uint32_t>(block.data.size());
+        while (written < alignedSize) {
+            writer.Write(static_cast<uint8_t>(0));
+            written++;
+        }
+    }
+}
+
+} // namespace
+
+namespace gcesfa::formats {
+
+void RegisterBmd(esfa::interface::Registry& registry)
+{
+    registry.RegisterReader("bmd", ParseBmd);
+    registry.RegisterWriter("bmd", ExportBmd);
+    registry.RegisterReader("bdl", ParseBmd);
+    registry.RegisterWriter("bdl", ExportBmd);
+    registry.RegisterReader("bmd3", ParseBmd);
+    registry.RegisterWriter("bmd3", ExportBmd);
+    registry.RegisterReader("bmd2", ParseBmd);
+    registry.RegisterWriter("bmd2", ExportBmd);
+    registry.RegisterReader("bdl4", ParseBmd);
+    registry.RegisterWriter("bdl4", ExportBmd);
+    registry.RegisterReader("bdl3", ParseBmd);
+    registry.RegisterWriter("bdl3", ExportBmd);
+}
+
+} // namespace gcesfa::formats
