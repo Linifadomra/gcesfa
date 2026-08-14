@@ -306,6 +306,14 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
     // 1. Read SArcHeader (0x20 bytes)
     rarc->signature        = reader.ReadUInt32();
 
+    if (rarc->signature == 0x43524152) { // 'RARC' in LE read with BE reader
+        reader.SetEndianness(esfa::bit::Endianness::Native);
+        rarc->signature = 0x52415243;
+    } else if (rarc->signature == 0x2D38AA55) { // 'U.8-' in LE read with BE reader
+        reader.SetEndianness(esfa::bit::Endianness::Native);
+        rarc->signature = 0x55AA382D;
+    }
+
     if (rarc->signature == 0x55AA382D) { // 'U.8-'
         return ParseU8Internal(reader, meta, ctx, rarc);
     }
@@ -556,7 +564,7 @@ static void ExportU8Internal(
     esfa::binary::Writer& writer,
     std::shared_ptr<gcesfa::formats::RarcArchive> rarc)
 {
-    writer.SetEndianness(esfa::bit::Endianness::Big);
+    writer.SetEndianness(esfa::bit::Endianness::Native);
 
     // 1. Build string table
     std::vector<uint8_t> stringTable;
@@ -660,8 +668,8 @@ void ExportRarc(
 {
     auto rarc = std::static_pointer_cast<gcesfa::formats::RarcArchive>(asset);
 
-    // Archive container metadata must always be Big-Endian for JKRArchive (be_val)
-    writer.SetEndianness(esfa::bit::Endianness::Big);
+    // Archive container metadata in Native endianness
+    writer.SetEndianness(esfa::bit::Endianness::Native);
 
     if (rarc->isU8) {
         ExportU8Internal(writer, rarc);

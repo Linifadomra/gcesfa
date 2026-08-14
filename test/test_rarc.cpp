@@ -364,7 +364,9 @@ int main() {
 
         auto leFile = ReadFile(roundtripFile);
         assert(leFile.size() >= 4);
-        assert(leFile[0] == 'R' && leFile[1] == 'A' && leFile[2] == 'R' && leFile[3] == 'C');
+        uint32_t sig = 0;
+        std::memcpy(&sig, leFile.data(), 4);
+        assert(sig == 0x52415243);
 
         std::filesystem::remove(testFile);
         std::filesystem::remove(roundtripFile);
@@ -439,7 +441,9 @@ int main() {
 
         auto u8Exported = ReadFile(roundtripFile);
         assert(u8Exported.size() >= 4);
-        assert(u8Exported[0] == 0x55 && u8Exported[1] == 0xAA && u8Exported[2] == 0x38 && u8Exported[3] == 0x2D);
+        uint32_t u8Magic = 0;
+        std::memcpy(&u8Magic, u8Exported.data(), 4);
+        assert(u8Magic == 0x55AA382D);
 
         std::filesystem::remove(testFile);
         std::filesystem::remove(roundtripFile);
