@@ -65,3 +65,19 @@ add_test(
     COMMAND test_dzs
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+
+add_executable(test_dzb test_dzb.cpp)
+target_link_libraries(test_dzb PRIVATE gcesfa esfa)
+add_test(
+    NAME    test_dzb
+    COMMAND test_dzb
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+
+add_executable(test_kcl test_kcl.cpp)
+target_link_libraries(test_kcl PRIVATE gcesfa esfa)
+add_test(
+    NAME    test_kcl
+    COMMAND test_kcl
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
