@@ -208,11 +208,28 @@ int main()
         assert(dzs->chunks[0].tag == 0x53544147); // 'STAG'
         assert(dzs->chunks[0].entryCount == 1);
         assert(dzs->chunks[0].data.size() == 60);
+        assert(dzs->chunks[0].kind == gcesfa::formats::DzsChunkKind::Stag);
+        assert(dzs->chunks[0].stagEntries.size() == 1);
+        assert(dzs->chunks[0].stagEntries[0].near_ == 10.0f);
+        assert(dzs->chunks[0].stagEntries[0].far_ == 5000.0f);
+        assert(dzs->chunks[0].stagEntries[0].cameraType == 1);
+        assert(dzs->chunks[0].stagEntries[0].stageFlags == 0);
+        assert(dzs->chunks[0].stagEntries[0].stageOptions == 0x1234);
+        assert(dzs->chunks[0].stagEntries[0].stageParams == 0x00000001);
+        assert(dzs->chunks[0].stagEntries[0].stageParams2 == 0x00000002);
+        assert(dzs->chunks[0].stagEntries[0].gapLevel == 100);
+        assert(dzs->chunks[0].stagEntries[0].rangeUp == 200);
+        assert(dzs->chunks[0].stagEntries[0].rangeDown == 300);
+        assert(dzs->chunks[0].stagEntries[0].field_0x20 == 1.5f);
+        assert(dzs->chunks[0].stagEntries[0].field_0x24 == 2.5f);
+        assert(dzs->chunks[0].stagEntries[0].msgGroup == 5);
+        assert(dzs->chunks[0].stagEntries[0].stageTitleNo == 42);
 
         // Verify ACTR
         assert(dzs->chunks[1].tag == 0x41435452); // 'ACTR'
         assert(dzs->chunks[1].entryCount == 2);
         assert(dzs->chunks[1].data.size() == 64);
+        assert(dzs->chunks[1].kind == gcesfa::formats::DzsChunkKind::Generic);
         assert(std::memcmp(dzs->chunks[1].data.data(), "d_a_tag\0", 8) == 0);
         assert(std::memcmp(dzs->chunks[1].data.data() + 32, "d_a_npc\0", 8) == 0);
 
@@ -220,12 +237,21 @@ int main()
         assert(dzs->chunks[2].tag == 0x504C5952); // 'PLYR'
         assert(dzs->chunks[2].entryCount == 1);
         assert(dzs->chunks[2].data.size() == 32);
+        assert(dzs->chunks[2].kind == gcesfa::formats::DzsChunkKind::Generic);
 
         // Verify SCLS
         assert(dzs->chunks[3].tag == 0x53434C53); // 'SCLS'
         assert(dzs->chunks[3].entryCount == 2);
         assert(dzs->chunks[3].data.size() == 28);
-        assert(std::memcmp(dzs->chunks[3].data.data(), "F_SP108\0", 8) == 0);
+        assert(dzs->chunks[3].kind == gcesfa::formats::DzsChunkKind::Scls);
+        assert(dzs->chunks[3].sclsEntries.size() == 2);
+        assert(std::memcmp(dzs->chunks[3].sclsEntries[0].stage, "F_SP108", 8) == 0);
+        assert(dzs->chunks[3].sclsEntries[0].start == 0);
+        assert(dzs->chunks[3].sclsEntries[0].room == 1);
+        assert(dzs->chunks[3].sclsEntries[0].timeHigh == 2);
+        assert(dzs->chunks[3].sclsEntries[0].sceneOptions == 3);
+        assert(dzs->chunks[3].sclsEntries[0].wipe == 4);
+        assert(std::memcmp(dzs->chunks[3].sclsEntries[1].stage, "D_MN01", 8) == 0);
 
         // 2. Test DZS Export
         auto outStream = std::make_shared<esfa::stream::MemoryStream>();

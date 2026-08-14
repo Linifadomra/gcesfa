@@ -22,6 +22,7 @@
 #include "esfa/interface/registry.hpp"
 #include "esfa/processing/binary/reader.hpp"
 #include "esfa/processing/binary/writer.hpp"
+#include "esfa/processing/stream/memory_stream.hpp"
 #include "esfa/processing/stream/stream.hpp"
 
 namespace {
@@ -35,6 +36,194 @@ void WriteBytes(esfa::binary::Writer& writer, const void* data, size_t size)
     for (size_t i = 0; i < size; ++i) {
         writer.Write(ptr[i]);
     }
+}
+
+gcesfa::formats::DzsChunkKind ChunkKindForTag(uint32_t tag)
+{
+    switch (tag) {
+    case 0x53544147: return gcesfa::formats::DzsChunkKind::Stag;   // 'STAG'
+    case 0x53434C53: return gcesfa::formats::DzsChunkKind::Scls;   // 'SCLS'
+    case 0x5241524F: return gcesfa::formats::DzsChunkKind::Arrow;  // 'RARO'
+    case 0x41524F42: return gcesfa::formats::DzsChunkKind::Arrow;  // 'AROB'
+    case 0x534F554E: return gcesfa::formats::DzsChunkKind::Sound;  // 'SOUN'
+    default: return gcesfa::formats::DzsChunkKind::Generic;
+    }
+}
+
+uint32_t EntrySize(gcesfa::formats::DzsChunkKind kind)
+{
+    switch (kind) {
+    case gcesfa::formats::DzsChunkKind::Stag: return 0x3C;
+    case gcesfa::formats::DzsChunkKind::Scls: return 0x0D;
+    case gcesfa::formats::DzsChunkKind::Arrow: return 0x14;
+    case gcesfa::formats::DzsChunkKind::Sound: return 0x1C;
+    default: return 0;
+    }
+}
+
+void ParseTypedChunk(gcesfa::formats::DzsChunk& chunk)
+{
+    uint32_t entrySize = EntrySize(chunk.kind);
+    if (entrySize == 0 || chunk.data.size() < entrySize || chunk.entryCount == 0) {
+        return;
+    }
+
+    auto stream = std::make_shared<esfa::stream::MemoryStream>(chunk.data);
+    esfa::binary::Reader reader(stream);
+    reader.SetEndianness(esfa::bit::Endianness::Big);
+
+    uint32_t maxCount = static_cast<uint32_t>(chunk.data.size()) / entrySize;
+    uint32_t count = std::min(chunk.entryCount, maxCount);
+
+    switch (chunk.kind) {
+    case gcesfa::formats::DzsChunkKind::Stag: {
+        chunk.stagEntries.resize(count);
+        for (auto& e : chunk.stagEntries) {
+            e.near_ = reader.ReadSingle();
+            e.far_ = reader.ReadSingle();
+            e.cameraType = reader.ReadUByte();
+            e.stageFlags = reader.ReadUByte();
+            e.stageOptions = reader.ReadUInt16();
+            e.stageParams = reader.ReadUInt32();
+            e.stageParams2 = reader.ReadUInt32();
+            for (int i = 0; i < 6; ++i) e.reserved[i] = reader.ReadUByte();
+            e.gapLevel = static_cast<int16_t>(reader.ReadUInt16());
+            e.rangeUp = static_cast<int16_t>(reader.ReadUInt16());
+            e.rangeDown = static_cast<int16_t>(reader.ReadUInt16());
+            e.field_0x20 = reader.ReadSingle();
+            e.field_0x24 = reader.ReadSingle();
+            e.msgGroup = reader.ReadUByte();
+            e.pad29 = reader.ReadUByte();
+            e.stageTitleNo = reader.ReadUInt16();
+            for (int i = 0; i < 16; ++i) e.particleNo[i] = reader.ReadUByte();
+        }
+        break;
+    }
+
+    case gcesfa::formats::DzsChunkKind::Scls: {
+        chunk.sclsEntries.resize(count);
+        for (auto& e : chunk.sclsEntries) {
+            for (int i = 0; i < 8; ++i) e.stage[i] = static_cast<char>(reader.ReadUByte());
+            e.start = reader.ReadUByte();
+            e.room = static_cast<int8_t>(reader.ReadUByte());
+            e.timeHigh = reader.ReadUByte();
+            e.sceneOptions = reader.ReadUByte();
+            e.wipe = reader.ReadUByte();
+        }
+        break;
+    }
+
+    case gcesfa::formats::DzsChunkKind::Arrow: {
+        chunk.arrowEntries.resize(count);
+        for (auto& e : chunk.arrowEntries) {
+            e.posX = reader.ReadSingle();
+            e.posY = reader.ReadSingle();
+            e.posZ = reader.ReadSingle();
+            e.angleX = static_cast<int16_t>(reader.ReadUInt16());
+            e.angleY = static_cast<int16_t>(reader.ReadUInt16());
+            e.angleZ = static_cast<int16_t>(reader.ReadUInt16());
+            e.padding = static_cast<int16_t>(reader.ReadUInt16());
+        }
+        break;
+    }
+
+    case gcesfa::formats::DzsChunkKind::Sound: {
+        chunk.soundEntries.resize(count);
+        for (auto& e : chunk.soundEntries) {
+            for (int i = 0; i < 8; ++i) e.name[i] = static_cast<char>(reader.ReadUByte());
+            e.posX = reader.ReadSingle();
+            e.posY = reader.ReadSingle();
+            e.posZ = reader.ReadSingle();
+            for (int i = 0; i < 7; ++i) e.params[i] = reader.ReadUByte();
+        }
+        break;
+    }
+
+    default:
+        break;
+    }
+}
+
+void SerializeStagEntry(esfa::binary::Writer& writer, const gcesfa::formats::DzsStagEntry& e)
+{
+    writer.Write(e.near_);
+    writer.Write(e.far_);
+    writer.Write(e.cameraType);
+    writer.Write(e.stageFlags);
+    writer.Write(e.stageOptions);
+    writer.Write(e.stageParams);
+    writer.Write(e.stageParams2);
+    WriteBytes(writer, e.reserved, 6);
+    writer.Write(static_cast<uint16_t>(e.gapLevel));
+    writer.Write(static_cast<uint16_t>(e.rangeUp));
+    writer.Write(static_cast<uint16_t>(e.rangeDown));
+    writer.Write(e.field_0x20);
+    writer.Write(e.field_0x24);
+    writer.Write(e.msgGroup);
+    writer.Write(e.pad29);
+    writer.Write(e.stageTitleNo);
+    WriteBytes(writer, e.particleNo, 16);
+}
+
+void SerializeSclsEntry(esfa::binary::Writer& writer, const gcesfa::formats::DzsSclsEntry& e)
+{
+    WriteBytes(writer, e.stage, 8);
+    writer.Write(e.start);
+    writer.Write(static_cast<uint8_t>(e.room));
+    writer.Write(e.timeHigh);
+    writer.Write(e.sceneOptions);
+    writer.Write(e.wipe);
+}
+
+void SerializeArrowEntry(esfa::binary::Writer& writer, const gcesfa::formats::DzsArrowEntry& e)
+{
+    writer.Write(e.posX);
+    writer.Write(e.posY);
+    writer.Write(e.posZ);
+    writer.Write(static_cast<uint16_t>(e.angleX));
+    writer.Write(static_cast<uint16_t>(e.angleY));
+    writer.Write(static_cast<uint16_t>(e.angleZ));
+    writer.Write(static_cast<uint16_t>(e.padding));
+}
+
+void SerializeSoundEntry(esfa::binary::Writer& writer, const gcesfa::formats::DzsSoundEntry& e)
+{
+    WriteBytes(writer, e.name, 8);
+    writer.Write(e.posX);
+    writer.Write(e.posY);
+    writer.Write(e.posZ);
+    WriteBytes(writer, e.params, 7);
+}
+
+void RebuildTypedChunkData(gcesfa::formats::DzsChunk& chunk)
+{
+    auto stream = std::make_shared<esfa::stream::MemoryStream>();
+    esfa::binary::Writer writer(stream);
+    writer.SetEndianness(esfa::bit::Endianness::Native);
+
+    switch (chunk.kind) {
+    case gcesfa::formats::DzsChunkKind::Stag:
+        for (const auto& e : chunk.stagEntries) SerializeStagEntry(writer, e);
+        break;
+    case gcesfa::formats::DzsChunkKind::Scls:
+        for (const auto& e : chunk.sclsEntries) SerializeSclsEntry(writer, e);
+        break;
+    case gcesfa::formats::DzsChunkKind::Arrow:
+        for (const auto& e : chunk.arrowEntries) SerializeArrowEntry(writer, e);
+        break;
+    case gcesfa::formats::DzsChunkKind::Sound:
+        for (const auto& e : chunk.soundEntries) SerializeSoundEntry(writer, e);
+        break;
+    default:
+        return;
+    }
+    writer.Close();
+
+    std::vector<uint8_t> serialized = stream->GetBuffer();
+    if (serialized.size() < chunk.data.size()) {
+        serialized.resize(chunk.data.size(), 0);
+    }
+    chunk.data = std::move(serialized);
 }
 
 std::shared_ptr<esfa::interface::ParsedAsset> ParseDzs(
@@ -78,6 +267,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseDzs(
         chunk.tag = rawHeaders[i].tag;
         chunk.entryCount = rawHeaders[i].entryCount;
         chunk.offset = rawHeaders[i].offset;
+        chunk.kind = ChunkKindForTag(chunk.tag);
 
         if (chunk.offset >= meta.size || chunk.offset == 0) {
             continue;
@@ -95,6 +285,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseDzs(
             chunk.data.resize(chunkDataSize);
             reader.Seek(chunk.offset, esfa::stream::SeekOffsetType::Start);
             reader.Read(reinterpret_cast<char*>(chunk.data.data()), static_cast<int32_t>(chunkDataSize));
+
+            ParseTypedChunk(chunk);
         }
     }
 
@@ -107,6 +299,10 @@ void ExportDzs(
     std::any& /*ctx*/)
 {
     auto dzs = std::static_pointer_cast<gcesfa::formats::DzsFile>(asset);
+
+    for (auto& chunk : dzs->chunks) {
+        RebuildTypedChunkData(chunk);
+    }
 
     uint32_t chunkCount = static_cast<uint32_t>(dzs->chunks.size());
     writer.Write(chunkCount);
