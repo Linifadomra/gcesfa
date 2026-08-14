@@ -19,6 +19,7 @@
 #include "gcesfa/formats/dzb.hpp"
 #include "gcesfa/formats/kcl.hpp"
 #include "gcesfa/formats/bmd.hpp"
+#include "gcesfa/formats/bck.hpp"
 #include "gcesfa/context.hpp"
 
 #include "_progress_writer.hpp"
@@ -252,6 +253,7 @@ void RegisterDefaultFormats(esfa::interface::Registry& registry)
     formats::RegisterDzb(registry);
     formats::RegisterKcl(registry);
     formats::RegisterBmd(registry);
+    formats::RegisterBck(registry);
 }
 
 }
