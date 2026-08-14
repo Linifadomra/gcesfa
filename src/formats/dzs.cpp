@@ -32,10 +32,7 @@ void WriteBytes(esfa::binary::Writer& writer, const void* data, size_t size)
     if (size == 0 || data == nullptr) {
         return;
     }
-    const uint8_t* ptr = reinterpret_cast<const uint8_t*>(data);
-    for (size_t i = 0; i < size; ++i) {
-        writer.Write(ptr[i]);
-    }
+    writer.Write(const_cast<char*>(reinterpret_cast<const char*>(data)), static_cast<int32_t>(size));
 }
 
 gcesfa::formats::DzsChunkKind ChunkKindForTag(uint32_t tag)

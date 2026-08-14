@@ -154,17 +154,17 @@ void ExportJpc(
             uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
             writer.Write(block.tag);
             writer.Write(blockSize);
-            for (uint8_t byte : block.data) {
-                writer.Write(byte);
+            if (!block.data.empty()) {
+                writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(block.data.data())), static_cast<int32_t>(block.data.size()));
             }
         }
     }
 
     // 4. Align to 32 bytes for Texture Section
     uint32_t currentPos = particleBytes;
-    while (currentPos < texOffset) {
-        writer.Write(static_cast<uint8_t>(0));
-        currentPos++;
+    if (texOffset > currentPos) {
+        std::vector<char> pad(texOffset - currentPos, 0);
+        writer.Write(pad.data(), static_cast<int32_t>(pad.size()));
     }
 
     // 5. Write Textures
@@ -178,13 +178,11 @@ void ExportJpc(
         char nameBuf[20] = {0};
         size_t len = std::min(tex.name.size(), static_cast<size_t>(19));
         std::memcpy(nameBuf, tex.name.c_str(), len);
-        for (int i = 0; i < 20; ++i) {
-            writer.Write(static_cast<uint8_t>(nameBuf[i]));
-        }
+        writer.Write(nameBuf, 20);
 
         // Texture data payload
-        for (uint8_t byte : tex.data) {
-            writer.Write(byte);
+        if (!tex.data.empty()) {
+            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(tex.data.data())), static_cast<int32_t>(tex.data.size()));
         }
     }
 }
@@ -248,8 +246,8 @@ void ExportJpa(
         uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
         writer.Write(block.tag);
         writer.Write(blockSize);
-        for (uint8_t byte : block.data) {
-            writer.Write(byte);
+        if (!block.data.empty()) {
+            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(block.data.data())), static_cast<int32_t>(block.data.size()));
         }
     }
 }

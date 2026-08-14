@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <limits>
 
 #include "esfa/esfa.hpp"
 #include "esfa/processing/stream/file_stream.hpp"
@@ -209,9 +210,11 @@ void SwapAssets(
         {
             gcesfa::log(
                 gcesfa::LogLevel::Debug,
-                "[GCESFA] swapping '%s' -> '%s'",
+                "[GCESFA] [%zu/%zu] swapping '%s' -> '%s' (size %u)",
+                i + 1, catalog.size(),
                 meta.sourceFile.string().c_str(),
-                destFile.string().c_str());
+                destFile.string().c_str(),
+                meta.size);
 
             std::any ctx = GcContext{ const_cast<esfa::interface::Registry*>(&registry) };
 
@@ -227,10 +230,38 @@ void SwapAssets(
                 destFile,
                 ctx,
                 esfa::bit::Endianness::Native,
-                meta.maxOutputSize.value_or(meta.size));
+                meta.maxOutputSize.value_or(std::numeric_limits<uint64_t>::max()));
+
+            gcesfa::log(
+                gcesfa::LogLevel::Debug,
+                "[GCESFA] [%zu/%zu] successfully swapped '%s'",
+                i + 1, catalog.size(),
+                meta.sourceFile.string().c_str());
+        }
+        catch (const std::exception& e)
+        {
+            gcesfa::log(
+                gcesfa::LogLevel::Error,
+                "[GCESFA] [%zu/%zu] failed swapping '%s': %s",
+                i + 1, catalog.size(),
+                meta.sourceFile.string().c_str(),
+                e.what());
+
+            cursor.status = SwapStatus::Incomplete;
+            cursor.failedOn = relSource;
+
+            detail::WriteProgress(output_dir, cursor);
+
+            throw;
         }
         catch (...)
         {
+            gcesfa::log(
+                gcesfa::LogLevel::Error,
+                "[GCESFA] [%zu/%zu] failed swapping '%s': unknown error",
+                i + 1, catalog.size(),
+                meta.sourceFile.string().c_str());
+
             cursor.status = SwapStatus::Incomplete;
             cursor.failedOn = relSource;
 

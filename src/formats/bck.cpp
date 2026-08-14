@@ -59,10 +59,11 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBck(
         block.tag = reader.ReadUInt32();
         block.size = reader.ReadUInt32();
 
-        uint32_t payloadSize = 0;
-        if (block.size >= 8) {
-            payloadSize = block.size - 8;
+        if (block.size < 8) {
+            break;
         }
+
+        uint32_t payloadSize = block.size - 8;
 
         uint32_t available = (meta.size > currentOffset + 8) ? (meta.size - (currentOffset + 8)) : 0;
         if (payloadSize > available) {
@@ -118,15 +119,14 @@ void ExportBck(
 
         writer.Write(block.tag);
         writer.Write(alignedSize);
-
-        for (uint8_t byte : block.data) {
-            writer.Write(byte);
+        if (!block.data.empty()) {
+            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(block.data.data())), static_cast<int32_t>(block.data.size()));
         }
 
         uint32_t written = 8 + static_cast<uint32_t>(block.data.size());
-        while (written < alignedSize) {
-            writer.Write(static_cast<uint8_t>(0));
-            written++;
+        if (alignedSize > written) {
+            std::vector<char> pad(alignedSize - written, 0);
+            writer.Write(pad.data(), static_cast<int32_t>(pad.size()));
         }
     }
 }
