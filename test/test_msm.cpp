@@ -711,7 +711,7 @@ int main()
             assert(grp.sdirSamples.size() == 1);
             const auto& samp = grp.sdirSamples[0];
             assert(samp.entry.sampleId == 1);
-            assert(samp.entry.info == 0x3C007D00);
+            assert(samp.entry.info == ((60u << 24) | 0x7D00u));
             assert(samp.entry.numSamplesAndFmt == 0x05000100);
             assert(samp.entry.adpcmParmOffset == kAdpcmParmOffsetValue);
             assert(samp.coefs.bytesPerFrame == 8);
@@ -806,12 +806,10 @@ int main()
         Assert32Swapped(beBytes, leBytes, kAuxCrosstalkOffset);
         AssertBytesUnchanged(beBytes, leBytes, kAuxUnionTailOffset, kAuxUnionTailSize);
 
-        // Chunk 4: raw blob (smaller than 16 bytes)
+        // Chunk 4/8: opaque, never swapped; Chunk 7: u16 swapped
         AssertBytesUnchanged(beBytes, leBytes, kChunk4Offset, kChunk4Size);
-        // Chunk 7: 2x u16 entries
         Assert16Swapped(beBytes, leBytes, kChunk7Offset + 0);
         Assert16Swapped(beBytes, leBytes, kChunk7Offset + 2);
-        // Chunk 8: opaque byte data
         AssertBytesUnchanged(beBytes, leBytes, kChunk8Offset, kChunk8Size);
 
         // Chunk 2: group directory

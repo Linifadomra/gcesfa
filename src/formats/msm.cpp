@@ -725,21 +725,25 @@ MsmGroup ReadGroup(
 
     group.poolData = ReadRawBlob(reader, bankAbsOffset + group.header.poolOffset, poolSize);
     group.projData = ReadRawBlob(reader, bankAbsOffset + group.header.projOffset, projSize);
-    SwapPoolData(group.poolData);
-    SwapProjData(group.projData);
     group.sngData  = ReadRawBlob(reader, bankAbsOffset + group.header.sngBaseOffset, sngSize);
 
-    // Swap each ARR individually based on sequence directory
-    for (const auto& seqEntry : sequenceDirectory)
+    if (reader.GetEndianness() != esfa::bit::Endianness::Native)
     {
-        if (seqEntry.sequenceGroupId == dirEntry.groupId &&
-            seqEntry.sngOffset < group.sngData.size() &&
-            seqEntry.sngOffset + 0x58 <= group.sngData.size())
+        SwapPoolData(group.poolData);
+        SwapProjData(group.projData);
+
+        // Swap each ARR individually based on sequence directory
+        for (const auto& seqEntry : sequenceDirectory)
         {
-            std::vector<uint8_t> arrView(group.sngData.begin() + seqEntry.sngOffset,
-                                         group.sngData.begin() + seqEntry.sngOffset + std::min(seqEntry.sngSize, static_cast<uint32_t>(group.sngData.size() - seqEntry.sngOffset)));
-            SwapArrData(arrView);
-            std::copy(arrView.begin(), arrView.end(), group.sngData.begin() + seqEntry.sngOffset);
+            if (seqEntry.sequenceGroupId == dirEntry.groupId &&
+                seqEntry.sngOffset < group.sngData.size() &&
+                seqEntry.sngOffset + 0x58 <= group.sngData.size())
+            {
+                std::vector<uint8_t> arrView(group.sngData.begin() + seqEntry.sngOffset,
+                                             group.sngData.begin() + seqEntry.sngOffset + std::min(seqEntry.sngSize, static_cast<uint32_t>(group.sngData.size() - seqEntry.sngOffset)));
+                SwapArrData(arrView);
+                std::copy(arrView.begin(), arrView.end(), group.sngData.begin() + seqEntry.sngOffset);
+            }
         }
     }
 
@@ -915,6 +919,10 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
     //   0x6: pitchBend (s16), 0x8: span (u8), 0x9: reverb (u8),
     //   0xA: chorus (u8), 0xB: emitterF (s8), 0xC: emiComp (s8), 0xD..0xF: pad[3]
     msm->chunk4Raw = ReadRawBlob(reader, msm->chunkOffsets[4], msm->chunkSizes[4]);
+    msm->chunk7Raw = ReadRawBlob(reader, msm->chunkOffsets[7], msm->chunkSizes[7]);
+    msm->chunk8Raw = ReadRawBlob(reader, msm->chunkOffsets[8], msm->chunkSizes[8]);
+
+    if (reader.GetEndianness() != esfa::bit::Endianness::Native)
     {
         constexpr size_t kSeEntrySize = 16;
         for (size_t i = 0; i + kSeEntrySize <= msm->chunk4Raw.size(); i += kSeEntrySize)
@@ -925,11 +933,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
             SwapU16At(msm->chunk4Raw, i + 0x6); // pitchBend (s16)
             // span(0x8), reverb(0x9), chorus(0xA), emitterF(0xB), emiComp(0xC), pad(0xD..0xF)
         }
-    }
-    // Chunk 7: unknown structure, appears to be two 80-entry tables (2 x u16 per entry)
-    // First table has sparse small offsets, second table has mixed data
-    msm->chunk7Raw = ReadRawBlob(reader, msm->chunkOffsets[7], msm->chunkSizes[7]);
-    {
+
+        // Chunk 7: unknown structure, appears to be two 80-entry tables (2 x u16 per entry)
         // Swap all u16 values (each entry is 2 u16s = 4 bytes total)
         for (size_t i = 0; i + 4 <= msm->chunk7Raw.size(); i += 4)
         {
@@ -937,10 +942,6 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
             SwapU16At(msm->chunk7Raw, i + 2);
         }
     }
-
-    // Chunk 8: unknown structure, appears to be variable-length entries
-    // Byte values suggest no multi-byte fields, or all bytes are already correct endian
-    msm->chunk8Raw = ReadRawBlob(reader, msm->chunkOffsets[8], msm->chunkSizes[8]);
 
     // Chunk 2: group directory (typed)
     size_t groupCount = msm->chunkSizes[2] / kGroupDirEntrySize;
