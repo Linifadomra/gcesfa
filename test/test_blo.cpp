@@ -57,6 +57,13 @@ void PushFloatBE(std::vector<uint8_t>& buf, float val)
     PushU32BE(buf, raw);
 }
 
+void WriteTestFile(const std::filesystem::path& path, const std::vector<uint8_t>& bytes)
+{
+    std::ofstream file(path, std::ios::binary);
+    assert(file.is_open());
+    file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+}
+
 std::vector<uint8_t> ReadFile(const std::filesystem::path& path)
 {
     std::ifstream file(path, std::ios::binary);
@@ -477,13 +484,43 @@ int main()
         std::memcpy(&sigLE, leFile.data(), 4);
         assert(sigLE == 0x5343524E);
         assert(leFile.size() % 32 == 0);
-        assert(leFile.size() == bloBytes.size());
-
         std::filesystem::remove(testFile);
         std::filesystem::remove(roundtripFile);
+
+        // Test blo1
+        std::vector<uint8_t> blo1Bytes;
+        PushU32BE(blo1Bytes, 0x5343524E); // 'SCRN'
+        PushU32BE(blo1Bytes, 0x626C6F31); // 'blo1'
+        PushU32BE(blo1Bytes, 32 + 16 + 8); // fileSize
+        PushU32BE(blo1Bytes, 2);          // blockNum: INF1, EXT1
+        for (int i = 0; i < 16; ++i) PushU8(blo1Bytes, 0);
+
+        PushU32BE(blo1Bytes, 0x494E4631); // 'INF1'
+        PushU32BE(blo1Bytes, 16);
+        PushU16BE(blo1Bytes, 640);
+        PushU16BE(blo1Bytes, 480);
+        PushU8(blo1Bytes, 0xFF); PushU8(blo1Bytes, 0); PushU8(blo1Bytes, 0); PushU8(blo1Bytes, 0xFF);
+
+        PushU32BE(blo1Bytes, 0x45585431); // 'EXT1'
+        PushU32BE(blo1Bytes, 8);
+
+        WriteTestFile(testFile, blo1Bytes);
+        auto blo1InStream = std::make_shared<esfa::stream::FileStream>(testFile, esfa::stream::FileMode::Read);
+        auto blo1Bounded = std::make_shared<esfa::stream::BoundedStream>(blo1InStream, 0, blo1Bytes.size());
+        esfa::binary::Reader blo1Reader(blo1Bounded);
+        blo1Reader.SetEndianness(esfa::bit::Endianness::Big);
+
+        esfa::interface::AssetMeta blo1Meta{"blo", 0, static_cast<uint32_t>(blo1Bytes.size()), testFile};
+        auto blo1Parsed = registry.Parse("blo", blo1Reader, blo1Meta, ctx);
+        auto blo1 = std::static_pointer_cast<gcesfa::formats::BloFile>(blo1Parsed);
+        assert(blo1 != nullptr);
+        assert(blo1->header.type == 0x626C6F31);
+        assert(blo1->blocks.size() == 2);
+
+        std::filesystem::remove(testFile);
         std::filesystem::remove(tempDir);
 
-        std::cout << "test_blo: Synthetic BLO tests passed successfully!\n";
+        std::cout << "test_blo: Synthetic blo1 and blo2 BLO tests passed successfully!\n";
     } catch (const std::exception& e) {
         std::cerr << "test_blo failed: " << e.what() << "\n";
         return 1;

@@ -102,12 +102,41 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
     }
 
     // 2. Read each block
+    uint32_t currentBlockOffset = 32;
     for (uint32_t b = 0; b < blo->header.blockNum; ++b) {
+        if (currentBlockOffset >= blo->header.fileSize) {
+            break;
+        }
+
+        reader.Seek(currentBlockOffset, esfa::stream::SeekOffsetType::Start);
         uint32_t blockTag = reader.ReadUInt32();
         uint32_t blockSize = reader.ReadUInt32();
 
+        if (blockSize < 8) {
+            break;
+        }
+
+        uint32_t nextBlockOffset = currentBlockOffset + blockSize;
+
         gcesfa::formats::BloBlockItem item;
         item.tag = blockTag;
+
+        // If not blo2 (e.g. blo1), read blocks as Generic
+        if (blo->header.type != 0x626C6F32) { // Not 'blo2'
+            item.kind = gcesfa::formats::BloBlockKind::Generic;
+            item.generic.tag = blockTag;
+            item.generic.size = blockSize;
+            if (blockSize > 8) {
+                item.generic.data.resize(blockSize - 8);
+                reader.Read(reinterpret_cast<char*>(item.generic.data.data()), static_cast<int32_t>(item.generic.data.size()));
+            }
+            blo->blocks.push_back(std::move(item));
+            currentBlockOffset = nextBlockOffset;
+            if (blockTag == 0x45585431) { // 'EXT1'
+                break;
+            }
+            continue;
+        }
 
         switch (blockTag) {
         case 0x494E4631: { // 'INF1'
@@ -184,9 +213,9 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
                 auto [ptr, len] = getSlice(item.mat1.offsets[0]);
                 uint32_t count = len / 0xE8;
                 item.mat1.initData.resize(count);
-                for (uint32_t idx = 0; idx < count; ++idx) {
-                    const uint8_t* entryPtr = ptr + idx * 0xE8;
-                    auto& init = item.mat1.initData[idx];
+                for (uint32_t i = 0; i < count; ++i) {
+                    const uint8_t* entryPtr = ptr + i * 0xE8;
+                    auto& init = item.mat1.initData[i];
                     init.materialMode = entryPtr[0];
                     init.cullModeIndex = entryPtr[1];
                     init.colorChanNumIndex = entryPtr[2];
@@ -421,7 +450,6 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
             break;
         }
 
-        case 0x50414E31:   // 'PAN1'
         case 0x50414E32: { // 'PAN2'
             item.kind = gcesfa::formats::BloBlockKind::Pan2;
             item.pan2.tag = blockTag;
@@ -430,7 +458,6 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
             break;
         }
 
-        case 0x50494331:   // 'PIC1'
         case 0x50494332: { // 'PIC2'
             item.kind = gcesfa::formats::BloBlockKind::Pic2;
             item.pic2.tag = blockTag;
@@ -451,7 +478,6 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
             break;
         }
 
-        case 0x54425831:   // 'TBX1'
         case 0x54425832: { // 'TBX2'
             item.kind = gcesfa::formats::BloBlockKind::Tbx2;
             item.tbx2.tag = blockTag;
@@ -481,7 +507,6 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
             break;
         }
 
-        case 0x57494E31:   // 'WIN1'
         case 0x57494E32: { // 'WIN2'
             item.kind = gcesfa::formats::BloBlockKind::Win2;
             item.win2.tag = blockTag;
@@ -503,19 +528,6 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
             break;
         }
 
-        case 0x45585431: { // 'EXT1'
-            item.kind = gcesfa::formats::BloBlockKind::Generic;
-            item.generic.tag = blockTag;
-            item.generic.size = blockSize;
-            if (blockSize > 8) {
-                item.generic.data.resize(blockSize - 8);
-                reader.Read(reinterpret_cast<char*>(item.generic.data.data()), static_cast<int32_t>(item.generic.data.size()));
-            }
-            blo->blocks.push_back(std::move(item));
-            b = blo->header.blockNum; // Finished
-            continue;
-        }
-
         default: {
             item.kind = gcesfa::formats::BloBlockKind::Generic;
             item.generic.tag = blockTag;
@@ -529,6 +541,10 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
         }
 
         blo->blocks.push_back(std::move(item));
+        currentBlockOffset = nextBlockOffset;
+        if (blockTag == 0x45585431) { // 'EXT1'
+            break;
+        }
     }
 
     return blo;
