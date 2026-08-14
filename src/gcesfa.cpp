@@ -14,6 +14,7 @@
 #include "gcesfa/formats/pdt.hpp"
 #include "gcesfa/formats/rarc.hpp"
 #include "gcesfa/formats/blo.hpp"
+#include "gcesfa/formats/bmg.hpp"
 #include "gcesfa/context.hpp"
 
 #include "_progress_writer.hpp"
@@ -242,6 +243,7 @@ void RegisterDefaultFormats(esfa::interface::Registry& registry)
     formats::RegisterPdt(registry);
     formats::RegisterRarc(registry);
     formats::RegisterBlo(registry);
+    formats::RegisterBmg(registry);
 }
 
 }

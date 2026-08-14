@@ -49,3 +49,11 @@ add_test(
     COMMAND test_blo
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+
+add_executable(test_bmg test_bmg.cpp)
+target_link_libraries(test_bmg PRIVATE gcesfa esfa)
+add_test(
+    NAME    test_bmg
+    COMMAND test_bmg
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
