@@ -107,42 +107,48 @@ std::vector<uint8_t> CreateSyntheticKcl()
 
 int main()
 {
-    std::cout << "Starting test_kcl...\n";
+    try {
+        std::cout << "Starting test_kcl...\n";
 
-    esfa::interface::Registry registry;
-    gcesfa::formats::RegisterKcl(registry);
+        esfa::interface::Registry registry;
+        gcesfa::formats::RegisterKcl(registry);
 
-    // 1. Test KCL Parsing
-    auto syntheticData = CreateSyntheticKcl();
-    auto inStream = std::make_shared<esfa::stream::MemoryStream>(syntheticData);
-    esfa::binary::Reader reader(inStream);
-    reader.SetEndianness(esfa::bit::Endianness::Big);
+        // 1. Test KCL Parsing
+        auto syntheticData = CreateSyntheticKcl();
+        auto inStream = std::make_shared<esfa::stream::MemoryStream>(syntheticData);
+        esfa::binary::Reader reader(inStream);
+        reader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta meta{"kcl", 0, static_cast<uint32_t>(syntheticData.size()), "test.kcl"};
-    std::any ctx;
+        esfa::interface::AssetMeta meta{"kcl", 0, static_cast<uint32_t>(syntheticData.size()), "test.kcl"};
+        std::any ctx;
 
-    auto parsed = registry.Parse("kcl", reader, meta, ctx);
-    assert(parsed != nullptr);
+        auto parsed = registry.Parse("kcl", reader, meta, ctx);
+        assert(parsed != nullptr);
 
-    auto kcl = std::static_pointer_cast<gcesfa::formats::KclFile>(parsed);
-    assert(kcl->positions.size() == 3);
-    assert(kcl->normals.size() == 1);
-    assert(kcl->prisms.size() == 1);
-    assert(kcl->prisms[0].attribute == 0x0001);
-    assert(kcl->spatialBlocks.size() == 16);
+        auto kcl = std::static_pointer_cast<gcesfa::formats::KclFile>(parsed);
+        assert(kcl->positions.size() == 3);
+        assert(kcl->normals.size() == 1);
+        assert(kcl->prisms.size() == 1);
+        assert(kcl->prisms[0].attribute == 0x0001);
+        assert(kcl->spatialBlocks.size() == 16);
 
-    // 2. Test KCL Export
-    auto outStream = std::make_shared<esfa::stream::MemoryStream>();
-    esfa::binary::Writer writer(outStream);
-    writer.SetEndianness(esfa::bit::Endianness::Native);
+        // 2. Test KCL Export
+        auto outStream = std::make_shared<esfa::stream::MemoryStream>();
+        esfa::binary::Writer writer(outStream);
+        writer.SetEndianness(esfa::bit::Endianness::Native);
 
-    registry.Export("kcl", writer, kcl, ctx);
-    writer.Close();
+        registry.Export("kcl", writer, kcl, ctx);
+        writer.Close();
 
-    const auto& exportedBytes = outStream->GetBuffer();
-    assert(!exportedBytes.empty());
-    assert(exportedBytes.size() % 4 == 0);
+        const auto& exportedBytes = outStream->GetBuffer();
+        assert(!exportedBytes.empty());
+        assert(exportedBytes.size() % 4 == 0);
 
-    std::cout << "test_kcl: Synthetic KCL tests passed successfully!\n";
+        std::cout << "test_kcl: Synthetic KCL tests passed successfully!\n";
+    } catch (const std::exception& e) {
+        std::cerr << "test_kcl failed: " << e.what() << "\n";
+        return 1;
+    }
+
     return 0;
 }

@@ -76,50 +76,56 @@ std::vector<uint8_t> CreateSyntheticBlk()
 
 int main()
 {
-    std::cout << "Starting test_blk...\n";
+    try {
+        std::cout << "Starting test_blk...\n";
 
-    esfa::interface::Registry registry;
-    gcesfa::formats::RegisterBlk(registry);
-    std::any ctx;
+        esfa::interface::Registry registry;
+        gcesfa::formats::RegisterBlk(registry);
+        std::any ctx;
 
-    // 1. Test BLK Parsing
-    auto syntheticBlk = CreateSyntheticBlk();
-    auto blkInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBlk);
-    esfa::binary::Reader blkReader(blkInStream);
-    blkReader.SetEndianness(esfa::bit::Endianness::Big);
+        // 1. Test BLK Parsing
+        auto syntheticBlk = CreateSyntheticBlk();
+        auto blkInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBlk);
+        esfa::binary::Reader blkReader(blkInStream);
+        blkReader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta blkMeta{"blk", 0, static_cast<uint32_t>(syntheticBlk.size()), "anim.blk"};
-    auto parsedBlk = registry.Parse("blk", blkReader, blkMeta, ctx);
-    assert(parsedBlk != nullptr);
+        esfa::interface::AssetMeta blkMeta{"blk", 0, static_cast<uint32_t>(syntheticBlk.size()), "anim.blk"};
+        auto parsedBlk = registry.Parse("blk", blkReader, blkMeta, ctx);
+        assert(parsedBlk != nullptr);
 
-    auto blk = std::static_pointer_cast<gcesfa::formats::BlkFile>(parsedBlk);
-    assert(blk->header.magic1 == 0x4A334431); // 'J3D1'
-    assert(blk->header.magic2 == 0x626C6B31); // 'blk1'
-    assert(blk->blocks.size() == 1);
-    assert(blk->blocks[0].tag == 0x434C4B31); // 'CLK1'
-    assert(blk->blocks[0].data.size() == 56);
+        auto blk = std::static_pointer_cast<gcesfa::formats::BlkFile>(parsedBlk);
+        assert(blk->header.magic1 == 0x4A334431); // 'J3D1'
+        assert(blk->header.magic2 == 0x626C6B31); // 'blk1'
+        assert(blk->blocks.size() == 1);
+        assert(blk->blocks[0].tag == 0x434C4B31); // 'CLK1'
+        assert(blk->blocks[0].data.size() == 56);
 
-    // 2. Test BLK Export
-    auto blkOutStream = std::make_shared<esfa::stream::MemoryStream>();
-    esfa::binary::Writer blkWriter(blkOutStream);
-    blkWriter.SetEndianness(esfa::bit::Endianness::Native);
+        // 2. Test BLK Export
+        auto blkOutStream = std::make_shared<esfa::stream::MemoryStream>();
+        esfa::binary::Writer blkWriter(blkOutStream);
+        blkWriter.SetEndianness(esfa::bit::Endianness::Native);
 
-    registry.Export("blk", blkWriter, blk, ctx);
-    blkWriter.Close();
+        registry.Export("blk", blkWriter, blk, ctx);
+        blkWriter.Close();
 
-    const auto& exportedBlkBytes = blkOutStream->GetBuffer();
-    assert(!exportedBlkBytes.empty());
-    assert(exportedBlkBytes.size() % 32 == 0);
+        const auto& exportedBlkBytes = blkOutStream->GetBuffer();
+        assert(!exportedBlkBytes.empty());
+        assert(exportedBlkBytes.size() % 32 == 0);
 
-    // 3. Test BLK1 format registration
-    auto blk1InStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBlk);
-    esfa::binary::Reader blk1Reader(blk1InStream);
-    blk1Reader.SetEndianness(esfa::bit::Endianness::Big);
+        // 3. Test BLK1 format registration
+        auto blk1InStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBlk);
+        esfa::binary::Reader blk1Reader(blk1InStream);
+        blk1Reader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta blk1Meta{"blk1", 0, static_cast<uint32_t>(syntheticBlk.size()), "anim.blk1"};
-    auto parsedBlk1 = registry.Parse("blk1", blk1Reader, blk1Meta, ctx);
-    assert(parsedBlk1 != nullptr);
+        esfa::interface::AssetMeta blk1Meta{"blk1", 0, static_cast<uint32_t>(syntheticBlk.size()), "anim.blk1"};
+        auto parsedBlk1 = registry.Parse("blk1", blk1Reader, blk1Meta, ctx);
+        assert(parsedBlk1 != nullptr);
 
-    std::cout << "test_blk: Synthetic BLK tests passed successfully!\n";
+        std::cout << "test_blk: Synthetic BLK tests passed successfully!\n";
+    } catch (const std::exception& e) {
+        std::cerr << "test_blk failed: " << e.what() << "\n";
+        return 1;
+    }
+
     return 0;
 }

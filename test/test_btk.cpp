@@ -76,50 +76,56 @@ std::vector<uint8_t> CreateSyntheticBtk()
 
 int main()
 {
-    std::cout << "Starting test_btk...\n";
+    try {
+        std::cout << "Starting test_btk...\n";
 
-    esfa::interface::Registry registry;
-    gcesfa::formats::RegisterBtk(registry);
-    std::any ctx;
+        esfa::interface::Registry registry;
+        gcesfa::formats::RegisterBtk(registry);
+        std::any ctx;
 
-    // 1. Test BTK Parsing
-    auto syntheticBtk = CreateSyntheticBtk();
-    auto btkInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBtk);
-    esfa::binary::Reader btkReader(btkInStream);
-    btkReader.SetEndianness(esfa::bit::Endianness::Big);
+        // 1. Test BTK Parsing
+        auto syntheticBtk = CreateSyntheticBtk();
+        auto btkInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBtk);
+        esfa::binary::Reader btkReader(btkInStream);
+        btkReader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta btkMeta{"btk", 0, static_cast<uint32_t>(syntheticBtk.size()), "anim.btk"};
-    auto parsedBtk = registry.Parse("btk", btkReader, btkMeta, ctx);
-    assert(parsedBtk != nullptr);
+        esfa::interface::AssetMeta btkMeta{"btk", 0, static_cast<uint32_t>(syntheticBtk.size()), "anim.btk"};
+        auto parsedBtk = registry.Parse("btk", btkReader, btkMeta, ctx);
+        assert(parsedBtk != nullptr);
 
-    auto btk = std::static_pointer_cast<gcesfa::formats::BtkFile>(parsedBtk);
-    assert(btk->header.magic1 == 0x4A334431); // 'J3D1'
-    assert(btk->header.magic2 == 0x62746B31); // 'btk1'
-    assert(btk->blocks.size() == 1);
-    assert(btk->blocks[0].tag == 0x54544B31); // 'TTK1'
-    assert(btk->blocks[0].data.size() == 56);
+        auto btk = std::static_pointer_cast<gcesfa::formats::BtkFile>(parsedBtk);
+        assert(btk->header.magic1 == 0x4A334431); // 'J3D1'
+        assert(btk->header.magic2 == 0x62746B31); // 'btk1'
+        assert(btk->blocks.size() == 1);
+        assert(btk->blocks[0].tag == 0x54544B31); // 'TTK1'
+        assert(btk->blocks[0].data.size() == 56);
 
-    // 2. Test BTK Export
-    auto btkOutStream = std::make_shared<esfa::stream::MemoryStream>();
-    esfa::binary::Writer btkWriter(btkOutStream);
-    btkWriter.SetEndianness(esfa::bit::Endianness::Native);
+        // 2. Test BTK Export
+        auto btkOutStream = std::make_shared<esfa::stream::MemoryStream>();
+        esfa::binary::Writer btkWriter(btkOutStream);
+        btkWriter.SetEndianness(esfa::bit::Endianness::Native);
 
-    registry.Export("btk", btkWriter, btk, ctx);
-    btkWriter.Close();
+        registry.Export("btk", btkWriter, btk, ctx);
+        btkWriter.Close();
 
-    const auto& exportedBtkBytes = btkOutStream->GetBuffer();
-    assert(!exportedBtkBytes.empty());
-    assert(exportedBtkBytes.size() % 32 == 0);
+        const auto& exportedBtkBytes = btkOutStream->GetBuffer();
+        assert(!exportedBtkBytes.empty());
+        assert(exportedBtkBytes.size() % 32 == 0);
 
-    // 3. Test BTK1 format registration
-    auto btk1InStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBtk);
-    esfa::binary::Reader btk1Reader(btk1InStream);
-    btk1Reader.SetEndianness(esfa::bit::Endianness::Big);
+        // 3. Test BTK1 format registration
+        auto btk1InStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBtk);
+        esfa::binary::Reader btk1Reader(btk1InStream);
+        btk1Reader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta btk1Meta{"btk1", 0, static_cast<uint32_t>(syntheticBtk.size()), "anim.btk1"};
-    auto parsedBtk1 = registry.Parse("btk1", btk1Reader, btk1Meta, ctx);
-    assert(parsedBtk1 != nullptr);
+        esfa::interface::AssetMeta btk1Meta{"btk1", 0, static_cast<uint32_t>(syntheticBtk.size()), "anim.btk1"};
+        auto parsedBtk1 = registry.Parse("btk1", btk1Reader, btk1Meta, ctx);
+        assert(parsedBtk1 != nullptr);
 
-    std::cout << "test_btk: Synthetic BTK tests passed successfully!\n";
+        std::cout << "test_btk: Synthetic BTK tests passed successfully!\n";
+    } catch (const std::exception& e) {
+        std::cerr << "test_btk failed: " << e.what() << "\n";
+        return 1;
+    }
+
     return 0;
 }

@@ -165,63 +165,68 @@ std::vector<uint8_t> CreateSyntheticDzb()
 
 int main()
 {
-    std::cout << "Starting test_dzb...\n";
+    try {
+        std::cout << "Starting test_dzb...\n";
 
-    esfa::interface::Registry registry;
-    gcesfa::formats::RegisterDzb(registry);
+        esfa::interface::Registry registry;
+        gcesfa::formats::RegisterDzb(registry);
 
-    // 1. Test DZB Parsing
-    auto syntheticData = CreateSyntheticDzb();
-    auto inStream = std::make_shared<esfa::stream::MemoryStream>(syntheticData);
-    esfa::binary::Reader reader(inStream);
-    reader.SetEndianness(esfa::bit::Endianness::Big);
+        // 1. Test DZB Parsing
+        auto syntheticData = CreateSyntheticDzb();
+        auto inStream = std::make_shared<esfa::stream::MemoryStream>(syntheticData);
+        esfa::binary::Reader reader(inStream);
+        reader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta meta{"dzb", 0, static_cast<uint32_t>(syntheticData.size()), "test.dzb"};
-    std::any ctx;
+        esfa::interface::AssetMeta meta{"dzb", 0, static_cast<uint32_t>(syntheticData.size()), "test.dzb"};
+        std::any ctx;
 
-    auto parsed = registry.Parse("dzb", reader, meta, ctx);
-    assert(parsed != nullptr);
+        auto parsed = registry.Parse("dzb", reader, meta, ctx);
+        assert(parsed != nullptr);
 
-    auto dzb = std::static_pointer_cast<gcesfa::formats::DzbFile>(parsed);
-    assert(dzb->header.vtxCount == 4);
-    assert(dzb->vertices.size() == 4);
-    assert(dzb->vertices[0].x == -100.0f);
-    assert(dzb->vertices[2].z == 100.0f);
+        auto dzb = std::static_pointer_cast<gcesfa::formats::DzbFile>(parsed);
+        assert(dzb->header.vtxCount == 4);
+        assert(dzb->vertices.size() == 4);
+        assert(dzb->vertices[0].x == -100.0f);
+        assert(dzb->vertices[2].z == 100.0f);
 
-    assert(dzb->header.triCount == 2);
-    assert(dzb->triangles.size() == 2);
-    assert(dzb->triangles[0].vtx0 == 0);
-    assert(dzb->triangles[0].vtx1 == 1);
-    assert(dzb->triangles[0].vtx2 == 2);
+        assert(dzb->header.triCount == 2);
+        assert(dzb->triangles.size() == 2);
+        assert(dzb->triangles[0].vtx0 == 0);
+        assert(dzb->triangles[0].vtx1 == 1);
+        assert(dzb->triangles[0].vtx2 == 2);
 
-    assert(dzb->header.blkCount == 1);
-    assert(dzb->blocks.size() == 1);
-    assert(dzb->blocks[0].startTriIndex == 0);
+        assert(dzb->header.blkCount == 1);
+        assert(dzb->blocks.size() == 1);
+        assert(dzb->blocks[0].startTriIndex == 0);
 
-    assert(dzb->header.treeCount == 1);
-    assert(dzb->treeNodes.size() == 1);
-    assert(dzb->treeNodes[0].flag == 1);
+        assert(dzb->header.treeCount == 1);
+        assert(dzb->treeNodes.size() == 1);
+        assert(dzb->treeNodes[0].flag == 1);
 
-    assert(dzb->header.grpCount == 1);
-    assert(dzb->groups.size() == 1);
+        assert(dzb->header.grpCount == 1);
+        assert(dzb->groups.size() == 1);
 
-    assert(dzb->header.propCount == 1);
-    assert(dzb->properties.size() == 1);
-    assert(dzb->properties[0].info0 == 0x00000001);
+        assert(dzb->header.propCount == 1);
+        assert(dzb->properties.size() == 1);
+        assert(dzb->properties[0].info0 == 0x00000001);
 
-    // 2. Test DZB Export
-    auto outStream = std::make_shared<esfa::stream::MemoryStream>();
-    esfa::binary::Writer writer(outStream);
-    writer.SetEndianness(esfa::bit::Endianness::Native);
+        // 2. Test DZB Export
+        auto outStream = std::make_shared<esfa::stream::MemoryStream>();
+        esfa::binary::Writer writer(outStream);
+        writer.SetEndianness(esfa::bit::Endianness::Native);
 
-    registry.Export("dzb", writer, dzb, ctx);
-    writer.Close();
+        registry.Export("dzb", writer, dzb, ctx);
+        writer.Close();
 
-    const auto& exportedBytes = outStream->GetBuffer();
-    std::cout << "exportedBytes size: " << exportedBytes.size() << std::endl;
-    assert(!exportedBytes.empty());
-    assert(exportedBytes.size() % 4 == 0);
+        const auto& exportedBytes = outStream->GetBuffer();
+        assert(!exportedBytes.empty());
+        assert(exportedBytes.size() % 4 == 0);
 
-    std::cout << "test_dzb: Synthetic DZB tests passed successfully!\n";
+        std::cout << "test_dzb: Synthetic DZB tests passed successfully!\n";
+    } catch (const std::exception& e) {
+        std::cerr << "test_dzb failed: " << e.what() << "\n";
+        return 1;
+    }
+
     return 0;
 }

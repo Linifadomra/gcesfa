@@ -182,73 +182,79 @@ std::vector<uint8_t> CreateSyntheticDzs()
 
 int main()
 {
-    std::cout << "Starting test_dzs...\n";
+    try {
+        std::cout << "Starting test_dzs...\n";
 
-    esfa::interface::Registry registry;
-    gcesfa::formats::RegisterDzs(registry);
+        esfa::interface::Registry registry;
+        gcesfa::formats::RegisterDzs(registry);
 
-    // 1. Test DZS Parsing
-    auto syntheticData = CreateSyntheticDzs();
-    auto inStream = std::make_shared<esfa::stream::MemoryStream>(syntheticData);
-    esfa::binary::Reader reader(inStream);
-    reader.SetEndianness(esfa::bit::Endianness::Big);
+        // 1. Test DZS Parsing
+        auto syntheticData = CreateSyntheticDzs();
+        auto inStream = std::make_shared<esfa::stream::MemoryStream>(syntheticData);
+        esfa::binary::Reader reader(inStream);
+        reader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta meta{"dzs", 0, static_cast<uint32_t>(syntheticData.size()), "test.dzs"};
-    std::any ctx;
+        esfa::interface::AssetMeta meta{"dzs", 0, static_cast<uint32_t>(syntheticData.size()), "test.dzs"};
+        std::any ctx;
 
-    auto parsed = registry.Parse("dzs", reader, meta, ctx);
-    assert(parsed != nullptr);
+        auto parsed = registry.Parse("dzs", reader, meta, ctx);
+        assert(parsed != nullptr);
 
-    auto dzs = std::static_pointer_cast<gcesfa::formats::DzsFile>(parsed);
-    assert(dzs->chunkCount == 4);
-    assert(dzs->chunks.size() == 4);
+        auto dzs = std::static_pointer_cast<gcesfa::formats::DzsFile>(parsed);
+        assert(dzs->chunkCount == 4);
+        assert(dzs->chunks.size() == 4);
 
-    // Verify STAG
-    assert(dzs->chunks[0].tag == 0x53544147); // 'STAG'
-    assert(dzs->chunks[0].entryCount == 1);
-    assert(dzs->chunks[0].data.size() == 60);
+        // Verify STAG
+        assert(dzs->chunks[0].tag == 0x53544147); // 'STAG'
+        assert(dzs->chunks[0].entryCount == 1);
+        assert(dzs->chunks[0].data.size() == 60);
 
-    // Verify ACTR
-    assert(dzs->chunks[1].tag == 0x41435452); // 'ACTR'
-    assert(dzs->chunks[1].entryCount == 2);
-    assert(dzs->chunks[1].data.size() == 64);
-    assert(std::memcmp(dzs->chunks[1].data.data(), "d_a_tag\0", 8) == 0);
-    assert(std::memcmp(dzs->chunks[1].data.data() + 32, "d_a_npc\0", 8) == 0);
+        // Verify ACTR
+        assert(dzs->chunks[1].tag == 0x41435452); // 'ACTR'
+        assert(dzs->chunks[1].entryCount == 2);
+        assert(dzs->chunks[1].data.size() == 64);
+        assert(std::memcmp(dzs->chunks[1].data.data(), "d_a_tag\0", 8) == 0);
+        assert(std::memcmp(dzs->chunks[1].data.data() + 32, "d_a_npc\0", 8) == 0);
 
-    // Verify PLYR
-    assert(dzs->chunks[2].tag == 0x504C5952); // 'PLYR'
-    assert(dzs->chunks[2].entryCount == 1);
-    assert(dzs->chunks[2].data.size() == 32);
+        // Verify PLYR
+        assert(dzs->chunks[2].tag == 0x504C5952); // 'PLYR'
+        assert(dzs->chunks[2].entryCount == 1);
+        assert(dzs->chunks[2].data.size() == 32);
 
-    // Verify SCLS
-    assert(dzs->chunks[3].tag == 0x53434C53); // 'SCLS'
-    assert(dzs->chunks[3].entryCount == 2);
-    assert(dzs->chunks[3].data.size() == 28);
-    assert(std::memcmp(dzs->chunks[3].data.data(), "F_SP108\0", 8) == 0);
+        // Verify SCLS
+        assert(dzs->chunks[3].tag == 0x53434C53); // 'SCLS'
+        assert(dzs->chunks[3].entryCount == 2);
+        assert(dzs->chunks[3].data.size() == 28);
+        assert(std::memcmp(dzs->chunks[3].data.data(), "F_SP108\0", 8) == 0);
 
-    // 2. Test DZS Export
-    auto outStream = std::make_shared<esfa::stream::MemoryStream>();
-    esfa::binary::Writer writer(outStream);
-    writer.SetEndianness(esfa::bit::Endianness::Native);
+        // 2. Test DZS Export
+        auto outStream = std::make_shared<esfa::stream::MemoryStream>();
+        esfa::binary::Writer writer(outStream);
+        writer.SetEndianness(esfa::bit::Endianness::Native);
 
-    registry.Export("dzs", writer, dzs, ctx);
-    writer.Close();
+        registry.Export("dzs", writer, dzs, ctx);
+        writer.Close();
 
-    const auto& exportedBytes = outStream->GetBuffer();
-    assert(!exportedBytes.empty());
-    assert(exportedBytes.size() % 4 == 0);
+        const auto& exportedBytes = outStream->GetBuffer();
+        assert(!exportedBytes.empty());
+        assert(exportedBytes.size() % 4 == 0);
 
-    // 3. Test DZR format registration
-    auto dzrInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticData);
-    esfa::binary::Reader dzrReader(dzrInStream);
-    dzrReader.SetEndianness(esfa::bit::Endianness::Big);
-    esfa::interface::AssetMeta dzrMeta{"dzr", 0, static_cast<uint32_t>(syntheticData.size()), "room0.dzr"};
+        // 3. Test DZR format registration
+        auto dzrInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticData);
+        esfa::binary::Reader dzrReader(dzrInStream);
+        dzrReader.SetEndianness(esfa::bit::Endianness::Big);
+        esfa::interface::AssetMeta dzrMeta{"dzr", 0, static_cast<uint32_t>(syntheticData.size()), "room0.dzr"};
 
-    auto parsedDzr = registry.Parse("dzr", dzrReader, dzrMeta, ctx);
-    assert(parsedDzr != nullptr);
-    auto dzr = std::static_pointer_cast<gcesfa::formats::DzsFile>(parsedDzr);
-    assert(dzr->chunks.size() == 4);
+        auto parsedDzr = registry.Parse("dzr", dzrReader, dzrMeta, ctx);
+        assert(parsedDzr != nullptr);
+        auto dzr = std::static_pointer_cast<gcesfa::formats::DzsFile>(parsedDzr);
+        assert(dzr->chunks.size() == 4);
 
-    std::cout << "test_dzs: Synthetic DZS/DZR tests passed successfully!\n";
+        std::cout << "test_dzs: Synthetic DZS/DZR tests passed successfully!\n";
+    } catch (const std::exception& e) {
+        std::cerr << "test_dzs failed: " << e.what() << "\n";
+        return 1;
+    }
+
     return 0;
 }

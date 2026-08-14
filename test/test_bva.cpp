@@ -76,50 +76,56 @@ std::vector<uint8_t> CreateSyntheticBva()
 
 int main()
 {
-    std::cout << "Starting test_bva...\n";
+    try {
+        std::cout << "Starting test_bva...\n";
 
-    esfa::interface::Registry registry;
-    gcesfa::formats::RegisterBva(registry);
-    std::any ctx;
+        esfa::interface::Registry registry;
+        gcesfa::formats::RegisterBva(registry);
+        std::any ctx;
 
-    // 1. Test BVA Parsing
-    auto syntheticBva = CreateSyntheticBva();
-    auto bvaInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBva);
-    esfa::binary::Reader bvaReader(bvaInStream);
-    bvaReader.SetEndianness(esfa::bit::Endianness::Big);
+        // 1. Test BVA Parsing
+        auto syntheticBva = CreateSyntheticBva();
+        auto bvaInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBva);
+        esfa::binary::Reader bvaReader(bvaInStream);
+        bvaReader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta bvaMeta{"bva", 0, static_cast<uint32_t>(syntheticBva.size()), "anim.bva"};
-    auto parsedBva = registry.Parse("bva", bvaReader, bvaMeta, ctx);
-    assert(parsedBva != nullptr);
+        esfa::interface::AssetMeta bvaMeta{"bva", 0, static_cast<uint32_t>(syntheticBva.size()), "anim.bva"};
+        auto parsedBva = registry.Parse("bva", bvaReader, bvaMeta, ctx);
+        assert(parsedBva != nullptr);
 
-    auto bva = std::static_pointer_cast<gcesfa::formats::BvaFile>(parsedBva);
-    assert(bva->header.magic1 == 0x4A334431); // 'J3D1'
-    assert(bva->header.magic2 == 0x62766131); // 'bva1'
-    assert(bva->blocks.size() == 1);
-    assert(bva->blocks[0].tag == 0x56414631); // 'VAF1'
-    assert(bva->blocks[0].data.size() == 56);
+        auto bva = std::static_pointer_cast<gcesfa::formats::BvaFile>(parsedBva);
+        assert(bva->header.magic1 == 0x4A334431); // 'J3D1'
+        assert(bva->header.magic2 == 0x62766131); // 'bva1'
+        assert(bva->blocks.size() == 1);
+        assert(bva->blocks[0].tag == 0x56414631); // 'VAF1'
+        assert(bva->blocks[0].data.size() == 56);
 
-    // 2. Test BVA Export
-    auto bvaOutStream = std::make_shared<esfa::stream::MemoryStream>();
-    esfa::binary::Writer bvaWriter(bvaOutStream);
-    bvaWriter.SetEndianness(esfa::bit::Endianness::Native);
+        // 2. Test BVA Export
+        auto bvaOutStream = std::make_shared<esfa::stream::MemoryStream>();
+        esfa::binary::Writer bvaWriter(bvaOutStream);
+        bvaWriter.SetEndianness(esfa::bit::Endianness::Native);
 
-    registry.Export("bva", bvaWriter, bva, ctx);
-    bvaWriter.Close();
+        registry.Export("bva", bvaWriter, bva, ctx);
+        bvaWriter.Close();
 
-    const auto& exportedBvaBytes = bvaOutStream->GetBuffer();
-    assert(!exportedBvaBytes.empty());
-    assert(exportedBvaBytes.size() % 32 == 0);
+        const auto& exportedBvaBytes = bvaOutStream->GetBuffer();
+        assert(!exportedBvaBytes.empty());
+        assert(exportedBvaBytes.size() % 32 == 0);
 
-    // 3. Test BVA1 format registration
-    auto bva1InStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBva);
-    esfa::binary::Reader bva1Reader(bva1InStream);
-    bva1Reader.SetEndianness(esfa::bit::Endianness::Big);
+        // 3. Test BVA1 format registration
+        auto bva1InStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBva);
+        esfa::binary::Reader bva1Reader(bva1InStream);
+        bva1Reader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta bva1Meta{"bva1", 0, static_cast<uint32_t>(syntheticBva.size()), "anim.bva1"};
-    auto parsedBva1 = registry.Parse("bva1", bva1Reader, bva1Meta, ctx);
-    assert(parsedBva1 != nullptr);
+        esfa::interface::AssetMeta bva1Meta{"bva1", 0, static_cast<uint32_t>(syntheticBva.size()), "anim.bva1"};
+        auto parsedBva1 = registry.Parse("bva1", bva1Reader, bva1Meta, ctx);
+        assert(parsedBva1 != nullptr);
 
-    std::cout << "test_bva: Synthetic BVA tests passed successfully!\n";
+        std::cout << "test_bva: Synthetic BVA tests passed successfully!\n";
+    } catch (const std::exception& e) {
+        std::cerr << "test_bva failed: " << e.what() << "\n";
+        return 1;
+    }
+
     return 0;
 }

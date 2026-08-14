@@ -128,73 +128,79 @@ std::vector<uint8_t> CreateSyntheticBdl()
 
 int main()
 {
-    std::cout << "Starting test_bmd...\n";
+    try {
+        std::cout << "Starting test_bmd...\n";
 
-    esfa::interface::Registry registry;
-    gcesfa::formats::RegisterBmd(registry);
-    std::any ctx;
+        esfa::interface::Registry registry;
+        gcesfa::formats::RegisterBmd(registry);
+        std::any ctx;
 
-    // 1. Test BMD Parsing
-    auto syntheticBmd = CreateSyntheticBmd();
-    auto bmdInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBmd);
-    esfa::binary::Reader bmdReader(bmdInStream);
-    bmdReader.SetEndianness(esfa::bit::Endianness::Big);
+        // 1. Test BMD Parsing
+        auto syntheticBmd = CreateSyntheticBmd();
+        auto bmdInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBmd);
+        esfa::binary::Reader bmdReader(bmdInStream);
+        bmdReader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta bmdMeta{"bmd", 0, static_cast<uint32_t>(syntheticBmd.size()), "model.bmd"};
-    auto parsedBmd = registry.Parse("bmd", bmdReader, bmdMeta, ctx);
-    assert(parsedBmd != nullptr);
+        esfa::interface::AssetMeta bmdMeta{"bmd", 0, static_cast<uint32_t>(syntheticBmd.size()), "model.bmd"};
+        auto parsedBmd = registry.Parse("bmd", bmdReader, bmdMeta, ctx);
+        assert(parsedBmd != nullptr);
 
-    auto bmd = std::static_pointer_cast<gcesfa::formats::BmdFile>(parsedBmd);
-    assert(bmd->header.magic1 == 0x4A334432); // 'J3D2'
-    assert(bmd->header.magic2 == 0x626D6433); // 'bmd3'
-    assert(bmd->blocks.size() == 3);
-    assert(bmd->blocks[0].tag == 0x494E4631); // 'INF1'
-    assert(bmd->blocks[0].data.size() == 24);
-    assert(bmd->blocks[1].tag == 0x56545831); // 'VTX1'
-    assert(bmd->blocks[1].data.size() == 56);
-    assert(bmd->blocks[2].tag == 0x54455831); // 'TEX1'
-    assert(bmd->blocks[2].data.size() == 24);
+        auto bmd = std::static_pointer_cast<gcesfa::formats::BmdFile>(parsedBmd);
+        assert(bmd->header.magic1 == 0x4A334432); // 'J3D2'
+        assert(bmd->header.magic2 == 0x626D6433); // 'bmd3'
+        assert(bmd->blocks.size() == 3);
+        assert(bmd->blocks[0].tag == 0x494E4631); // 'INF1'
+        assert(bmd->blocks[0].data.size() == 24);
+        assert(bmd->blocks[1].tag == 0x56545831); // 'VTX1'
+        assert(bmd->blocks[1].data.size() == 56);
+        assert(bmd->blocks[2].tag == 0x54455831); // 'TEX1'
+        assert(bmd->blocks[2].data.size() == 24);
 
-    // 2. Test BMD Export
-    auto bmdOutStream = std::make_shared<esfa::stream::MemoryStream>();
-    esfa::binary::Writer bmdWriter(bmdOutStream);
-    bmdWriter.SetEndianness(esfa::bit::Endianness::Native);
+        // 2. Test BMD Export
+        auto bmdOutStream = std::make_shared<esfa::stream::MemoryStream>();
+        esfa::binary::Writer bmdWriter(bmdOutStream);
+        bmdWriter.SetEndianness(esfa::bit::Endianness::Native);
 
-    registry.Export("bmd", bmdWriter, bmd, ctx);
-    bmdWriter.Close();
+        registry.Export("bmd", bmdWriter, bmd, ctx);
+        bmdWriter.Close();
 
-    const auto& exportedBmdBytes = bmdOutStream->GetBuffer();
-    assert(!exportedBmdBytes.empty());
-    assert(exportedBmdBytes.size() % 32 == 0);
+        const auto& exportedBmdBytes = bmdOutStream->GetBuffer();
+        assert(!exportedBmdBytes.empty());
+        assert(exportedBmdBytes.size() % 32 == 0);
 
-    // 3. Test BDL Parsing
-    auto syntheticBdl = CreateSyntheticBdl();
-    auto bdlInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBdl);
-    esfa::binary::Reader bdlReader(bdlInStream);
-    bdlReader.SetEndianness(esfa::bit::Endianness::Big);
+        // 3. Test BDL Parsing
+        auto syntheticBdl = CreateSyntheticBdl();
+        auto bdlInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBdl);
+        esfa::binary::Reader bdlReader(bdlInStream);
+        bdlReader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta bdlMeta{"bdl", 0, static_cast<uint32_t>(syntheticBdl.size()), "model.bdl"};
-    auto parsedBdl = registry.Parse("bdl", bdlReader, bdlMeta, ctx);
-    assert(parsedBdl != nullptr);
+        esfa::interface::AssetMeta bdlMeta{"bdl", 0, static_cast<uint32_t>(syntheticBdl.size()), "model.bdl"};
+        auto parsedBdl = registry.Parse("bdl", bdlReader, bdlMeta, ctx);
+        assert(parsedBdl != nullptr);
 
-    auto bdl = std::static_pointer_cast<gcesfa::formats::BmdFile>(parsedBdl);
-    assert(bdl->header.magic1 == 0x4A334432); // 'J3D2'
-    assert(bdl->header.magic2 == 0x62646C34); // 'bdl4'
-    assert(bdl->blocks.size() == 2);
-    assert(bdl->blocks[1].tag == 0x4D444C33); // 'MDL3'
+        auto bdl = std::static_pointer_cast<gcesfa::formats::BmdFile>(parsedBdl);
+        assert(bdl->header.magic1 == 0x4A334432); // 'J3D2'
+        assert(bdl->header.magic2 == 0x62646C34); // 'bdl4'
+        assert(bdl->blocks.size() == 2);
+        assert(bdl->blocks[1].tag == 0x4D444C33); // 'MDL3'
 
-    // 4. Test BDL Export
-    auto bdlOutStream = std::make_shared<esfa::stream::MemoryStream>();
-    esfa::binary::Writer bdlWriter(bdlOutStream);
-    bdlWriter.SetEndianness(esfa::bit::Endianness::Native);
+        // 4. Test BDL Export
+        auto bdlOutStream = std::make_shared<esfa::stream::MemoryStream>();
+        esfa::binary::Writer bdlWriter(bdlOutStream);
+        bdlWriter.SetEndianness(esfa::bit::Endianness::Native);
 
-    registry.Export("bdl", bdlWriter, bdl, ctx);
-    bdlWriter.Close();
+        registry.Export("bdl", bdlWriter, bdl, ctx);
+        bdlWriter.Close();
 
-    const auto& exportedBdlBytes = bdlOutStream->GetBuffer();
-    assert(!exportedBdlBytes.empty());
-    assert(exportedBdlBytes.size() % 32 == 0);
+        const auto& exportedBdlBytes = bdlOutStream->GetBuffer();
+        assert(!exportedBdlBytes.empty());
+        assert(exportedBdlBytes.size() % 32 == 0);
 
-    std::cout << "test_bmd: Synthetic BMD and BDL tests passed successfully!\n";
+        std::cout << "test_bmd: Synthetic BMD and BDL tests passed successfully!\n";
+    } catch (const std::exception& e) {
+        std::cerr << "test_bmd failed: " << e.what() << "\n";
+        return 1;
+    }
+
     return 0;
 }

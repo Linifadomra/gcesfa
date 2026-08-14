@@ -76,50 +76,56 @@ std::vector<uint8_t> CreateSyntheticBck()
 
 int main()
 {
-    std::cout << "Starting test_bck...\n";
+    try {
+        std::cout << "Starting test_bck...\n";
 
-    esfa::interface::Registry registry;
-    gcesfa::formats::RegisterBck(registry);
-    std::any ctx;
+        esfa::interface::Registry registry;
+        gcesfa::formats::RegisterBck(registry);
+        std::any ctx;
 
-    // 1. Test BCK Parsing
-    auto syntheticBck = CreateSyntheticBck();
-    auto bckInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBck);
-    esfa::binary::Reader bckReader(bckInStream);
-    bckReader.SetEndianness(esfa::bit::Endianness::Big);
+        // 1. Test BCK Parsing
+        auto syntheticBck = CreateSyntheticBck();
+        auto bckInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBck);
+        esfa::binary::Reader bckReader(bckInStream);
+        bckReader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta bckMeta{"bck", 0, static_cast<uint32_t>(syntheticBck.size()), "anim.bck"};
-    auto parsedBck = registry.Parse("bck", bckReader, bckMeta, ctx);
-    assert(parsedBck != nullptr);
+        esfa::interface::AssetMeta bckMeta{"bck", 0, static_cast<uint32_t>(syntheticBck.size()), "anim.bck"};
+        auto parsedBck = registry.Parse("bck", bckReader, bckMeta, ctx);
+        assert(parsedBck != nullptr);
 
-    auto bck = std::static_pointer_cast<gcesfa::formats::BckFile>(parsedBck);
-    assert(bck->header.magic1 == 0x4A334431); // 'J3D1'
-    assert(bck->header.magic2 == 0x62636B31); // 'bck1'
-    assert(bck->blocks.size() == 1);
-    assert(bck->blocks[0].tag == 0x414E4B31); // 'ANK1'
-    assert(bck->blocks[0].data.size() == 56);
+        auto bck = std::static_pointer_cast<gcesfa::formats::BckFile>(parsedBck);
+        assert(bck->header.magic1 == 0x4A334431); // 'J3D1'
+        assert(bck->header.magic2 == 0x62636B31); // 'bck1'
+        assert(bck->blocks.size() == 1);
+        assert(bck->blocks[0].tag == 0x414E4B31); // 'ANK1'
+        assert(bck->blocks[0].data.size() == 56);
 
-    // 2. Test BCK Export
-    auto bckOutStream = std::make_shared<esfa::stream::MemoryStream>();
-    esfa::binary::Writer bckWriter(bckOutStream);
-    bckWriter.SetEndianness(esfa::bit::Endianness::Native);
+        // 2. Test BCK Export
+        auto bckOutStream = std::make_shared<esfa::stream::MemoryStream>();
+        esfa::binary::Writer bckWriter(bckOutStream);
+        bckWriter.SetEndianness(esfa::bit::Endianness::Native);
 
-    registry.Export("bck", bckWriter, bck, ctx);
-    bckWriter.Close();
+        registry.Export("bck", bckWriter, bck, ctx);
+        bckWriter.Close();
 
-    const auto& exportedBckBytes = bckOutStream->GetBuffer();
-    assert(!exportedBckBytes.empty());
-    assert(exportedBckBytes.size() % 32 == 0);
+        const auto& exportedBckBytes = bckOutStream->GetBuffer();
+        assert(!exportedBckBytes.empty());
+        assert(exportedBckBytes.size() % 32 == 0);
 
-    // 3. Test BCK1 format registration
-    auto bck1InStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBck);
-    esfa::binary::Reader bck1Reader(bck1InStream);
-    bck1Reader.SetEndianness(esfa::bit::Endianness::Big);
+        // 3. Test BCK1 format registration
+        auto bck1InStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBck);
+        esfa::binary::Reader bck1Reader(bck1InStream);
+        bck1Reader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta bck1Meta{"bck1", 0, static_cast<uint32_t>(syntheticBck.size()), "anim.bck1"};
-    auto parsedBck1 = registry.Parse("bck1", bck1Reader, bck1Meta, ctx);
-    assert(parsedBck1 != nullptr);
+        esfa::interface::AssetMeta bck1Meta{"bck1", 0, static_cast<uint32_t>(syntheticBck.size()), "anim.bck1"};
+        auto parsedBck1 = registry.Parse("bck1", bck1Reader, bck1Meta, ctx);
+        assert(parsedBck1 != nullptr);
 
-    std::cout << "test_bck: Synthetic BCK tests passed successfully!\n";
+        std::cout << "test_bck: Synthetic BCK tests passed successfully!\n";
+    } catch (const std::exception& e) {
+        std::cerr << "test_bck failed: " << e.what() << "\n";
+        return 1;
+    }
+
     return 0;
 }

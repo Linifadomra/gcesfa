@@ -76,50 +76,56 @@ std::vector<uint8_t> CreateSyntheticBtp()
 
 int main()
 {
-    std::cout << "Starting test_btp...\n";
+    try {
+        std::cout << "Starting test_btp...\n";
 
-    esfa::interface::Registry registry;
-    gcesfa::formats::RegisterBtp(registry);
-    std::any ctx;
+        esfa::interface::Registry registry;
+        gcesfa::formats::RegisterBtp(registry);
+        std::any ctx;
 
-    // 1. Test BTP Parsing
-    auto syntheticBtp = CreateSyntheticBtp();
-    auto btpInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBtp);
-    esfa::binary::Reader btpReader(btpInStream);
-    btpReader.SetEndianness(esfa::bit::Endianness::Big);
+        // 1. Test BTP Parsing
+        auto syntheticBtp = CreateSyntheticBtp();
+        auto btpInStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBtp);
+        esfa::binary::Reader btpReader(btpInStream);
+        btpReader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta btpMeta{"btp", 0, static_cast<uint32_t>(syntheticBtp.size()), "anim.btp"};
-    auto parsedBtp = registry.Parse("btp", btpReader, btpMeta, ctx);
-    assert(parsedBtp != nullptr);
+        esfa::interface::AssetMeta btpMeta{"btp", 0, static_cast<uint32_t>(syntheticBtp.size()), "anim.btp"};
+        auto parsedBtp = registry.Parse("btp", btpReader, btpMeta, ctx);
+        assert(parsedBtp != nullptr);
 
-    auto btp = std::static_pointer_cast<gcesfa::formats::BtpFile>(parsedBtp);
-    assert(btp->header.magic1 == 0x4A334431); // 'J3D1'
-    assert(btp->header.magic2 == 0x62747031); // 'btp1'
-    assert(btp->blocks.size() == 1);
-    assert(btp->blocks[0].tag == 0x54505431); // 'TPT1'
-    assert(btp->blocks[0].data.size() == 56);
+        auto btp = std::static_pointer_cast<gcesfa::formats::BtpFile>(parsedBtp);
+        assert(btp->header.magic1 == 0x4A334431); // 'J3D1'
+        assert(btp->header.magic2 == 0x62747031); // 'btp1'
+        assert(btp->blocks.size() == 1);
+        assert(btp->blocks[0].tag == 0x54505431); // 'TPT1'
+        assert(btp->blocks[0].data.size() == 56);
 
-    // 2. Test BTP Export
-    auto btpOutStream = std::make_shared<esfa::stream::MemoryStream>();
-    esfa::binary::Writer btpWriter(btpOutStream);
-    btpWriter.SetEndianness(esfa::bit::Endianness::Native);
+        // 2. Test BTP Export
+        auto btpOutStream = std::make_shared<esfa::stream::MemoryStream>();
+        esfa::binary::Writer btpWriter(btpOutStream);
+        btpWriter.SetEndianness(esfa::bit::Endianness::Native);
 
-    registry.Export("btp", btpWriter, btp, ctx);
-    btpWriter.Close();
+        registry.Export("btp", btpWriter, btp, ctx);
+        btpWriter.Close();
 
-    const auto& exportedBtpBytes = btpOutStream->GetBuffer();
-    assert(!exportedBtpBytes.empty());
-    assert(exportedBtpBytes.size() % 32 == 0);
+        const auto& exportedBtpBytes = btpOutStream->GetBuffer();
+        assert(!exportedBtpBytes.empty());
+        assert(exportedBtpBytes.size() % 32 == 0);
 
-    // 3. Test BTP1 format registration
-    auto btp1InStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBtp);
-    esfa::binary::Reader btp1Reader(btp1InStream);
-    btp1Reader.SetEndianness(esfa::bit::Endianness::Big);
+        // 3. Test BTP1 format registration
+        auto btp1InStream = std::make_shared<esfa::stream::MemoryStream>(syntheticBtp);
+        esfa::binary::Reader btp1Reader(btp1InStream);
+        btp1Reader.SetEndianness(esfa::bit::Endianness::Big);
 
-    esfa::interface::AssetMeta btp1Meta{"btp1", 0, static_cast<uint32_t>(syntheticBtp.size()), "anim.btp1"};
-    auto parsedBtp1 = registry.Parse("btp1", btp1Reader, btp1Meta, ctx);
-    assert(parsedBtp1 != nullptr);
+        esfa::interface::AssetMeta btp1Meta{"btp1", 0, static_cast<uint32_t>(syntheticBtp.size()), "anim.btp1"};
+        auto parsedBtp1 = registry.Parse("btp1", btp1Reader, btp1Meta, ctx);
+        assert(parsedBtp1 != nullptr);
 
-    std::cout << "test_btp: Synthetic BTP tests passed successfully!\n";
+        std::cout << "test_btp: Synthetic BTP tests passed successfully!\n";
+    } catch (const std::exception& e) {
+        std::cerr << "test_btp failed: " << e.what() << "\n";
+        return 1;
+    }
+
     return 0;
 }
