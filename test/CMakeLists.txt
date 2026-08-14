@@ -129,3 +129,11 @@ add_test(
     COMMAND test_bpk
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+
+add_executable(test_blk test_blk.cpp)
+target_link_libraries(test_blk PRIVATE gcesfa esfa)
+add_test(
+    NAME    test_blk
+    COMMAND test_blk
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)

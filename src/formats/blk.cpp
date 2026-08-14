@@ -1,0 +1,148 @@
+/**
+ * @file blk.cpp
+ *
+ * Parser and exporter for Nintendo J3D BLK cluster animation format.
+ *
+ * References:
+ *  - https://mkdd.org/wiki/BLK_(File_Format)
+ *  - JSystem J3DGraphLoader (J3DAnmLoader.h, J3DAnmClusterKey)
+ */
+
+#include "gcesfa/formats/blk.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+
+#include "esfa/interface/asset.hpp"
+#include "esfa/interface/registry.hpp"
+#include "esfa/processing/binary/reader.hpp"
+#include "esfa/processing/binary/writer.hpp"
+#include "esfa/processing/stream/stream.hpp"
+
+namespace {
+
+std::shared_ptr<esfa::interface::ParsedAsset> ParseBlk(
+    esfa::binary::Reader& reader,
+    const esfa::interface::AssetMeta& meta,
+    std::any& /*ctx*/)
+{
+    if (meta.size < 32) {
+        throw std::runtime_error("BLK file size too small for header");
+    }
+
+    auto blk = std::make_shared<gcesfa::formats::BlkFile>();
+
+    // 1. Read File Header (32 bytes)
+    blk->header.magic1 = reader.ReadUInt32();
+    blk->header.magic2 = reader.ReadUInt32();
+    blk->header.fileSize = reader.ReadUInt32();
+    blk->header.blockNum = reader.ReadUInt32();
+    for (int i = 0; i < 16; ++i) {
+        blk->header.svnRevision[i] = reader.ReadUByte();
+    }
+
+    // 2. Read Blocks
+    blk->blocks.reserve(blk->header.blockNum);
+    uint32_t currentOffset = 32;
+
+    for (uint32_t i = 0; i < blk->header.blockNum; ++i) {
+        if (currentOffset + 8 > meta.size) {
+            break;
+        }
+
+        reader.Seek(currentOffset, esfa::stream::SeekOffsetType::Start);
+        gcesfa::formats::BlkBlock block;
+        block.tag = reader.ReadUInt32();
+        block.size = reader.ReadUInt32();
+
+        uint32_t payloadSize = 0;
+        if (block.size >= 8) {
+            payloadSize = block.size - 8;
+        }
+
+        uint32_t available = (meta.size > currentOffset + 8) ? (meta.size - (currentOffset + 8)) : 0;
+        if (payloadSize > available) {
+            payloadSize = available;
+        }
+
+        block.data.resize(payloadSize);
+        if (payloadSize > 0) {
+            reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
+        }
+
+        blk->blocks.push_back(std::move(block));
+        currentOffset += block.size;
+    }
+
+    return blk;
+}
+
+void ExportBlk(
+    esfa::binary::Writer& writer,
+    std::shared_ptr<esfa::interface::ParsedAsset> asset,
+    std::any& /*ctx*/)
+{
+    auto blk = std::static_pointer_cast<gcesfa::formats::BlkFile>(asset);
+
+    // 1. Calculate Block Sizes and Total File Size
+    uint32_t totalFileSize = 32; // Header size
+    std::vector<uint32_t> alignedBlockSizes;
+    alignedBlockSizes.reserve(blk->blocks.size());
+
+    for (const auto& block : blk->blocks) {
+        uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
+        if (blockSize % 32 != 0) {
+            blockSize += (32 - (blockSize % 32));
+        }
+        alignedBlockSizes.push_back(blockSize);
+        totalFileSize += blockSize;
+    }
+
+    // 2. Write File Header (32 bytes)
+    writer.Write(blk->header.magic1);
+    writer.Write(blk->header.magic2);
+    writer.Write(totalFileSize);
+    writer.Write(static_cast<uint32_t>(blk->blocks.size()));
+    for (int i = 0; i < 16; ++i) {
+        writer.Write(blk->header.svnRevision[i]);
+    }
+
+    // 3. Write Blocks
+    for (size_t i = 0; i < blk->blocks.size(); ++i) {
+        const auto& block = blk->blocks[i];
+        uint32_t alignedSize = alignedBlockSizes[i];
+
+        writer.Write(block.tag);
+        writer.Write(alignedSize);
+
+        for (uint8_t byte : block.data) {
+            writer.Write(byte);
+        }
+
+        uint32_t written = 8 + static_cast<uint32_t>(block.data.size());
+        while (written < alignedSize) {
+            writer.Write(static_cast<uint8_t>(0));
+            written++;
+        }
+    }
+}
+
+} // namespace
+
+namespace gcesfa::formats {
+
+void RegisterBlk(esfa::interface::Registry& registry)
+{
+    registry.RegisterReader("blk", ParseBlk);
+    registry.RegisterWriter("blk", ExportBlk);
+    registry.RegisterReader("blk1", ParseBlk);
+    registry.RegisterWriter("blk1", ExportBlk);
+    registry.RegisterReader("blk0", ParseBlk);
+    registry.RegisterWriter("blk0", ExportBlk);
+}
+
+} // namespace gcesfa::formats

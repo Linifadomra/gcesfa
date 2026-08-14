@@ -24,6 +24,7 @@
 #include "gcesfa/formats/btp.hpp"
 #include "gcesfa/formats/brk.hpp"
 #include "gcesfa/formats/bpk.hpp"
+#include "gcesfa/formats/blk.hpp"
 #include "gcesfa/context.hpp"
 
 #include "_progress_writer.hpp"
@@ -262,6 +263,7 @@ void RegisterDefaultFormats(esfa::interface::Registry& registry)
     formats::RegisterBtp(registry);
     formats::RegisterBrk(registry);
     formats::RegisterBpk(registry);
+    formats::RegisterBlk(registry);
 }
 
 }
