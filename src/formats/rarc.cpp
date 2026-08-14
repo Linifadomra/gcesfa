@@ -564,7 +564,7 @@ static void ExportU8Internal(
     esfa::binary::Writer& writer,
     std::shared_ptr<gcesfa::formats::RarcArchive> rarc)
 {
-    writer.SetEndianness(esfa::bit::Endianness::Native);
+    writer.SetEndianness(esfa::bit::Endianness::Big);
 
     // 1. Build string table
     std::vector<uint8_t> stringTable;
@@ -668,8 +668,8 @@ void ExportRarc(
 {
     auto rarc = std::static_pointer_cast<gcesfa::formats::RarcArchive>(asset);
 
-    // Archive container metadata in Native endianness
-    writer.SetEndianness(esfa::bit::Endianness::Native);
+    // Archive container metadata in Big-Endian
+    writer.SetEndianness(esfa::bit::Endianness::Big);
 
     if (rarc->isU8) {
         ExportU8Internal(writer, rarc);

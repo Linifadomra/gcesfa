@@ -235,12 +235,33 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
     return bmg;
 }
 
+static void WriteFourCC(esfa::binary::Writer& writer, uint32_t tag) {
+    char bytes[4] = {
+        static_cast<char>((tag >> 24) & 0xFF),
+        static_cast<char>((tag >> 16) & 0xFF),
+        static_cast<char>((tag >> 8) & 0xFF),
+        static_cast<char>(tag & 0xFF)
+    };
+    writer.Write(bytes, 4);
+}
+
+static void WriteEightCC(esfa::binary::Writer& writer, uint64_t magic) {
+    char bytes[8];
+    for (int i = 7; i >= 0; --i) {
+        bytes[i] = static_cast<char>(magic & 0xFF);
+        magic >>= 8;
+    }
+    writer.Write(bytes, 8);
+}
+
 void ExportBmg(
     esfa::binary::Writer& writer,
     std::shared_ptr<esfa::interface::ParsedAsset> asset,
     std::any& /*ctx*/)
 {
     auto bmg = std::static_pointer_cast<gcesfa::formats::BmgFile>(asset);
+
+    writer.SetEndianness(esfa::bit::Endianness::Native);
 
     // 1. Calculate File Size aligned to 32 bytes
     uint32_t totalFileSize = 32;
@@ -260,7 +281,7 @@ void ExportBmg(
     }
 
     // 2. Write BMG Header
-    writer.Write(bmg->header.magic);
+    WriteEightCC(writer, bmg->header.magic);
     writer.Write(totalFileSize);
     writer.Write(static_cast<uint32_t>(bmg->blocks.size()));
     writer.Write(bmg->header.encoding);
@@ -270,7 +291,7 @@ void ExportBmg(
     for (const auto& item : bmg->blocks) {
         switch (item.kind) {
         case gcesfa::formats::BmgBlockKind::Inf1: {
-            writer.Write(item.inf1.tag);
+            WriteFourCC(writer, item.inf1.tag);
             writer.Write(item.inf1.size);
             writer.Write(item.inf1.entryNum);
             writer.Write(item.inf1.entrySize);
@@ -304,7 +325,7 @@ void ExportBmg(
         }
 
         case gcesfa::formats::BmgBlockKind::Dat1: {
-            writer.Write(item.dat1.tag);
+            WriteFourCC(writer, item.dat1.tag);
             writer.Write(item.dat1.size);
             if (!item.dat1.data.empty()) {
                 WriteBytes(writer, item.dat1.data.data(), item.dat1.data.size());
@@ -313,7 +334,7 @@ void ExportBmg(
         }
 
         case gcesfa::formats::BmgBlockKind::Str1: {
-            writer.Write(item.str1.tag);
+            WriteFourCC(writer, item.str1.tag);
             writer.Write(item.str1.size);
             if (!item.str1.data.empty()) {
                 WriteBytes(writer, item.str1.data.data(), item.str1.data.size());
@@ -322,7 +343,7 @@ void ExportBmg(
         }
 
         case gcesfa::formats::BmgBlockKind::Mid1: {
-            writer.Write(item.mid1.tag);
+            WriteFourCC(writer, item.mid1.tag);
             writer.Write(item.mid1.size);
             writer.Write(item.mid1.entryNum);
             writer.Write(item.mid1.format);
@@ -340,7 +361,7 @@ void ExportBmg(
         }
 
         case gcesfa::formats::BmgBlockKind::Flw1: {
-            writer.Write(item.flw1.tag);
+            WriteFourCC(writer, item.flw1.tag);
             writer.Write(item.flw1.size);
             writer.Write(item.flw1.nodeNum);
             writer.Write(item.flw1.branchNum);
@@ -365,7 +386,7 @@ void ExportBmg(
         }
 
         case gcesfa::formats::BmgBlockKind::Fli1: {
-            writer.Write(item.fli1.tag);
+            WriteFourCC(writer, item.fli1.tag);
             writer.Write(item.fli1.size);
             writer.Write(item.fli1.entryNum);
             writer.Write(item.fli1.entrySize);
@@ -378,7 +399,7 @@ void ExportBmg(
         }
 
         case gcesfa::formats::BmgBlockKind::Generic: {
-            writer.Write(item.generic.tag);
+            WriteFourCC(writer, item.generic.tag);
             writer.Write(item.generic.size);
             if (!item.generic.data.empty()) {
                 WriteBytes(writer, item.generic.data.data(), item.generic.data.size());

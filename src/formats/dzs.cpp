@@ -35,6 +35,16 @@ void WriteBytes(esfa::binary::Writer& writer, const void* data, size_t size)
     writer.Write(const_cast<char*>(reinterpret_cast<const char*>(data)), static_cast<int32_t>(size));
 }
 
+static void WriteFourCC(esfa::binary::Writer& writer, uint32_t tag) {
+    char bytes[4] = {
+        static_cast<char>((tag >> 24) & 0xFF),
+        static_cast<char>((tag >> 16) & 0xFF),
+        static_cast<char>((tag >> 8) & 0xFF),
+        static_cast<char>(tag & 0xFF)
+    };
+    writer.Write(bytes, 4);
+}
+
 gcesfa::formats::DzsChunkKind ChunkKindForTag(uint32_t tag)
 {
     switch (tag) {
@@ -325,7 +335,7 @@ void ExportDzs(
 
     // Write chunk header table
     for (uint32_t i = 0; i < chunkCount; ++i) {
-        writer.Write(dzs->chunks[i].tag);
+        WriteFourCC(writer, dzs->chunks[i].tag);
         writer.Write(dzs->chunks[i].entryCount);
         writer.Write(chunkOffsets[i]);
     }

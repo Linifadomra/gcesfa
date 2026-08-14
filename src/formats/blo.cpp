@@ -55,6 +55,25 @@ void ReadPaneInfo(esfa::binary::Reader& reader, gcesfa::formats::BloPaneInfo& pa
     ReadPaneFields(reader, pane);
 }
 
+static void WriteFourCC(esfa::binary::Writer& writer, uint32_t tag) {
+    char bytes[4] = {
+        static_cast<char>((tag >> 24) & 0xFF),
+        static_cast<char>((tag >> 16) & 0xFF),
+        static_cast<char>((tag >> 8) & 0xFF),
+        static_cast<char>(tag & 0xFF)
+    };
+    writer.Write(bytes, 4);
+}
+
+static void WriteEightCC(esfa::binary::Writer& writer, uint64_t magic) {
+    char bytes[8];
+    for (int i = 7; i >= 0; --i) {
+        bytes[i] = static_cast<char>(magic & 0xFF);
+        magic >>= 8;
+    }
+    writer.Write(bytes, 8);
+}
+
 void WritePaneFields(esfa::binary::Writer& writer, const gcesfa::formats::BloPaneInfo& pane)
 {
     writer.Write(pane.connectParent);
@@ -62,8 +81,8 @@ void WritePaneFields(esfa::binary::Writer& writer, const gcesfa::formats::BloPan
     writer.Write(pane.visible);
     writer.Write(pane.basePosition);
     writer.Write(pane.reserved0E);
-    writer.Write(pane.infoTag);
-    writer.Write(pane.userInfoTag);
+    WriteEightCC(writer, pane.infoTag);
+    WriteEightCC(writer, pane.userInfoTag);
     writer.Write(pane.width);
     writer.Write(pane.height);
     writer.Write(pane.scaleX);
@@ -78,7 +97,7 @@ void WritePaneFields(esfa::binary::Writer& writer, const gcesfa::formats::BloPan
 
 void WritePaneInfo(esfa::binary::Writer& writer, const gcesfa::formats::BloPaneInfo& pane)
 {
-    writer.Write(pane.tag);
+    WriteFourCC(writer, pane.tag);
     writer.Write(pane.size);
     WritePaneFields(writer, pane);
 }
@@ -593,8 +612,8 @@ void ExportBlo(
     }
 
     // 2. Write SCRN Header
-    writer.Write(blo->header.tag);
-    writer.Write(blo->header.type);
+    WriteFourCC(writer, blo->header.tag);
+    WriteFourCC(writer, blo->header.type);
     writer.Write(totalFileSize);
     writer.Write(static_cast<uint32_t>(blo->blocks.size()));
     WriteBytes(writer, blo->header.padding, 16);
@@ -603,7 +622,7 @@ void ExportBlo(
     for (const auto& item : blo->blocks) {
         switch (item.kind) {
         case gcesfa::formats::BloBlockKind::Inf1: {
-            writer.Write(item.inf1.tag);
+            WriteFourCC(writer, item.inf1.tag);
             writer.Write(item.inf1.size);
             writer.Write(item.inf1.width);
             writer.Write(item.inf1.height);
@@ -616,7 +635,7 @@ void ExportBlo(
 
         case gcesfa::formats::BloBlockKind::Tex1:
         case gcesfa::formats::BloBlockKind::Fnt1: {
-            writer.Write(item.resRef.tag);
+            WriteFourCC(writer, item.resRef.tag);
             writer.Write(item.resRef.size);
             writer.Write(item.resRef.count);
             writer.Write(item.resRef.padding);
@@ -650,7 +669,7 @@ void ExportBlo(
         }
 
         case gcesfa::formats::BloBlockKind::Mat1: {
-            writer.Write(item.mat1.tag);
+            WriteFourCC(writer, item.mat1.tag);
             writer.Write(item.mat1.size);
             writer.Write(item.mat1.materialNum);
             writer.Write(item.mat1.padding);
@@ -844,7 +863,7 @@ void ExportBlo(
         }
 
         case gcesfa::formats::BloBlockKind::Pic2: {
-            writer.Write(item.pic2.tag);
+            WriteFourCC(writer, item.pic2.tag);
             writer.Write(item.pic2.size);
             WritePaneInfo(writer, item.pic2.pane);
             writer.Write(item.pic2.reserved00);
@@ -863,7 +882,7 @@ void ExportBlo(
         }
 
         case gcesfa::formats::BloBlockKind::Tbx2: {
-            writer.Write(item.tbx2.tag);
+            WriteFourCC(writer, item.tbx2.tag);
             writer.Write(item.tbx2.size);
             WritePaneInfo(writer, item.tbx2.pane);
             writer.Write(item.tbx2.reserved00);
@@ -888,7 +907,7 @@ void ExportBlo(
         }
 
         case gcesfa::formats::BloBlockKind::Win2: {
-            writer.Write(item.win2.tag);
+            WriteFourCC(writer, item.win2.tag);
             writer.Write(item.win2.size);
             WritePaneInfo(writer, item.win2.pane);
             for (int i = 0; i < 4; ++i) writer.Write(item.win2.frameTextures[i]);
@@ -908,7 +927,7 @@ void ExportBlo(
         }
 
         case gcesfa::formats::BloBlockKind::Generic: {
-            writer.Write(item.generic.tag);
+            WriteFourCC(writer, item.generic.tag);
             writer.Write(item.generic.size);
             if (!item.generic.data.empty()) {
                 WriteBytes(writer, item.generic.data.data(), item.generic.data.size());

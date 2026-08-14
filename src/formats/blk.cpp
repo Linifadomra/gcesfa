@@ -82,12 +82,24 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlk(
     return blk;
 }
 
+static void WriteFourCC(esfa::binary::Writer& writer, uint32_t tag) {
+    char bytes[4] = {
+        static_cast<char>((tag >> 24) & 0xFF),
+        static_cast<char>((tag >> 16) & 0xFF),
+        static_cast<char>((tag >> 8) & 0xFF),
+        static_cast<char>(tag & 0xFF)
+    };
+    writer.Write(bytes, 4);
+}
+
 void ExportBlk(
     esfa::binary::Writer& writer,
     std::shared_ptr<esfa::interface::ParsedAsset> asset,
     std::any& /*ctx*/)
 {
     auto blk = std::static_pointer_cast<gcesfa::formats::BlkFile>(asset);
+
+    writer.SetEndianness(esfa::bit::Endianness::Native);
 
     // 1. Calculate Block Sizes and Total File Size
     uint32_t totalFileSize = 32; // Header size
@@ -104,8 +116,8 @@ void ExportBlk(
     }
 
     // 2. Write File Header (32 bytes)
-    writer.Write(blk->header.magic1);
-    writer.Write(blk->header.magic2);
+    WriteFourCC(writer, blk->header.magic1);
+    WriteFourCC(writer, blk->header.magic2);
     writer.Write(totalFileSize);
     writer.Write(static_cast<uint32_t>(blk->blocks.size()));
     for (int i = 0; i < 16; ++i) {
@@ -117,7 +129,7 @@ void ExportBlk(
         const auto& block = blk->blocks[i];
         uint32_t alignedSize = alignedBlockSizes[i];
 
-        writer.Write(block.tag);
+        WriteFourCC(writer, block.tag);
         writer.Write(alignedSize);
 
         if (!block.data.empty()) {
