@@ -137,3 +137,19 @@ add_test(
     COMMAND test_blk
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+
+add_executable(test_bca test_bca.cpp)
+target_link_libraries(test_bca PRIVATE gcesfa esfa)
+add_test(
+    NAME    test_bca
+    COMMAND test_bca
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+
+add_executable(test_bva test_bva.cpp)
+target_link_libraries(test_bva PRIVATE gcesfa esfa)
+add_test(
+    NAME    test_bva
+    COMMAND test_bva
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
