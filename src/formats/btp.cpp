@@ -1,0 +1,148 @@
+/**
+ * @file btp.cpp
+ *
+ * Parser and exporter for Nintendo J3D BTP texture pattern animation format.
+ *
+ * References:
+ *  - https://wiki.cloudmodding.com/zgcn/BTP
+ *  - JSystem J3DGraphLoader (J3DAnmLoader.h, J3DAnmTexPattern)
+ */
+
+#include "gcesfa/formats/btp.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+
+#include "esfa/interface/asset.hpp"
+#include "esfa/interface/registry.hpp"
+#include "esfa/processing/binary/reader.hpp"
+#include "esfa/processing/binary/writer.hpp"
+#include "esfa/processing/stream/stream.hpp"
+
+namespace {
+
+std::shared_ptr<esfa::interface::ParsedAsset> ParseBtp(
+    esfa::binary::Reader& reader,
+    const esfa::interface::AssetMeta& meta,
+    std::any& /*ctx*/)
+{
+    if (meta.size < 32) {
+        throw std::runtime_error("BTP file size too small for header");
+    }
+
+    auto btp = std::make_shared<gcesfa::formats::BtpFile>();
+
+    // 1. Read File Header (32 bytes)
+    btp->header.magic1 = reader.ReadUInt32();
+    btp->header.magic2 = reader.ReadUInt32();
+    btp->header.fileSize = reader.ReadUInt32();
+    btp->header.blockNum = reader.ReadUInt32();
+    for (int i = 0; i < 16; ++i) {
+        btp->header.svnRevision[i] = reader.ReadUByte();
+    }
+
+    // 2. Read Blocks
+    btp->blocks.reserve(btp->header.blockNum);
+    uint32_t currentOffset = 32;
+
+    for (uint32_t i = 0; i < btp->header.blockNum; ++i) {
+        if (currentOffset + 8 > meta.size) {
+            break;
+        }
+
+        reader.Seek(currentOffset, esfa::stream::SeekOffsetType::Start);
+        gcesfa::formats::BtpBlock block;
+        block.tag = reader.ReadUInt32();
+        block.size = reader.ReadUInt32();
+
+        uint32_t payloadSize = 0;
+        if (block.size >= 8) {
+            payloadSize = block.size - 8;
+        }
+
+        uint32_t available = (meta.size > currentOffset + 8) ? (meta.size - (currentOffset + 8)) : 0;
+        if (payloadSize > available) {
+            payloadSize = available;
+        }
+
+        block.data.resize(payloadSize);
+        if (payloadSize > 0) {
+            reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
+        }
+
+        btp->blocks.push_back(std::move(block));
+        currentOffset += block.size;
+    }
+
+    return btp;
+}
+
+void ExportBtp(
+    esfa::binary::Writer& writer,
+    std::shared_ptr<esfa::interface::ParsedAsset> asset,
+    std::any& /*ctx*/)
+{
+    auto btp = std::static_pointer_cast<gcesfa::formats::BtpFile>(asset);
+
+    // 1. Calculate Block Sizes and Total File Size
+    uint32_t totalFileSize = 32; // Header size
+    std::vector<uint32_t> alignedBlockSizes;
+    alignedBlockSizes.reserve(btp->blocks.size());
+
+    for (const auto& block : btp->blocks) {
+        uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
+        if (blockSize % 32 != 0) {
+            blockSize += (32 - (blockSize % 32));
+        }
+        alignedBlockSizes.push_back(blockSize);
+        totalFileSize += blockSize;
+    }
+
+    // 2. Write File Header (32 bytes)
+    writer.Write(btp->header.magic1);
+    writer.Write(btp->header.magic2);
+    writer.Write(totalFileSize);
+    writer.Write(static_cast<uint32_t>(btp->blocks.size()));
+    for (int i = 0; i < 16; ++i) {
+        writer.Write(btp->header.svnRevision[i]);
+    }
+
+    // 3. Write Blocks
+    for (size_t i = 0; i < btp->blocks.size(); ++i) {
+        const auto& block = btp->blocks[i];
+        uint32_t alignedSize = alignedBlockSizes[i];
+
+        writer.Write(block.tag);
+        writer.Write(alignedSize);
+
+        for (uint8_t byte : block.data) {
+            writer.Write(byte);
+        }
+
+        uint32_t written = 8 + static_cast<uint32_t>(block.data.size());
+        while (written < alignedSize) {
+            writer.Write(static_cast<uint8_t>(0));
+            written++;
+        }
+    }
+}
+
+} // namespace
+
+namespace gcesfa::formats {
+
+void RegisterBtp(esfa::interface::Registry& registry)
+{
+    registry.RegisterReader("btp", ParseBtp);
+    registry.RegisterWriter("btp", ExportBtp);
+    registry.RegisterReader("btp1", ParseBtp);
+    registry.RegisterWriter("btp1", ExportBtp);
+    registry.RegisterReader("btp0", ParseBtp);
+    registry.RegisterWriter("btp0", ExportBtp);
+}
+
+} // namespace gcesfa::formats
