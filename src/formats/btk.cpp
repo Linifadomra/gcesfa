@@ -4,6 +4,7 @@
  * Parser and exporter for Nintendo J3D BTK texture SRT animation format.
  *
  * References:
+ *  - https://pikmintkb.com/wiki/BTK_file
  *  - https://github.com/LordNed/J3D-Model-Viewer
  *  - JSystem J3DGraphLoader (J3DAnmLoader.h, J3DAnmTextureSRTKeyData)
  */
