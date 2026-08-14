@@ -169,3 +169,11 @@ add_test(
     COMMAND test_jpc
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+
+add_executable(test_bfn test_bfn.cpp)
+target_link_libraries(test_bfn PRIVATE gcesfa esfa)
+add_test(
+    NAME    test_bfn
+    COMMAND test_bfn
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)

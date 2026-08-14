@@ -29,6 +29,7 @@
 #include "gcesfa/formats/bva.hpp"
 #include "gcesfa/formats/bls.hpp"
 #include "gcesfa/formats/jpc.hpp"
+#include "gcesfa/formats/bfn.hpp"
 #include "gcesfa/context.hpp"
 
 #include "_progress_writer.hpp"
@@ -273,6 +274,7 @@ void RegisterDefaultFormats(esfa::interface::Registry& registry)
     formats::RegisterBls(registry);
     formats::RegisterJpc(registry);
     formats::RegisterJpa(registry);
+    formats::RegisterBfn(registry);
 }
 
 }
