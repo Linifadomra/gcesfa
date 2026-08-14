@@ -12,6 +12,8 @@
 #include "gcesfa/formats/bti.hpp"
 #include "gcesfa/formats/msm.hpp"
 #include "gcesfa/formats/pdt.hpp"
+#include "gcesfa/formats/rarc.hpp"
+#include "gcesfa/context.hpp"
 
 #include "_progress_writer.hpp"
 
@@ -194,7 +196,7 @@ void SwapAssets(
                 meta.sourceFile.string().c_str(),
                 destFile.string().c_str());
 
-            std::any ctx;
+            std::any ctx = GcContext{ const_cast<esfa::interface::Registry*>(&registry) };
 
             auto asset = processor.ParseAsset(
                 format,
@@ -237,6 +239,7 @@ void RegisterDefaultFormats(esfa::interface::Registry& registry)
     formats::RegisterBti(registry);
     formats::RegisterMsm(registry);
     formats::RegisterPdt(registry);
+    formats::RegisterRarc(registry);
 }
 
 }
