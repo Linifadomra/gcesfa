@@ -13,6 +13,7 @@
 #include "gcesfa/formats/msm.hpp"
 #include "gcesfa/formats/pdt.hpp"
 #include "gcesfa/formats/rarc.hpp"
+#include "gcesfa/formats/blo.hpp"
 #include "gcesfa/context.hpp"
 
 #include "_progress_writer.hpp"
@@ -240,6 +241,7 @@ void RegisterDefaultFormats(esfa::interface::Registry& registry)
     formats::RegisterMsm(registry);
     formats::RegisterPdt(registry);
     formats::RegisterRarc(registry);
+    formats::RegisterBlo(registry);
 }
 
 }

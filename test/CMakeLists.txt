@@ -41,3 +41,11 @@ add_test(
     COMMAND test_rarc
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+
+add_executable(test_blo test_blo.cpp)
+target_link_libraries(test_blo PRIVATE gcesfa esfa)
+add_test(
+    NAME    test_blo
+    COMMAND test_blo
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
