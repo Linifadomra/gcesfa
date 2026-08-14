@@ -247,8 +247,8 @@ std::vector<std::uint8_t> BuildPopulatedStreamsBytes()
     assert(b.size() == kHeaderSize);
 
     // streamPackList: 2x u32
-    b.U32(0x1000);
-    b.U32(0x2000);
+    b.U32(static_cast<uint32_t>(kPopStreamPackOfs));
+    b.U32(0);
     assert(b.size() == kPopAdpcmOfs);
 
     // adpcmParams: 1x SND_ADPCMSTREAM_INFO (16x int16 coef table)
@@ -300,8 +300,8 @@ void TestPopulatedStreams(esfa::interface::Registry& registry)
         // Parsed structure sanity
         assert(pdt->header.streamMax == 2);
         assert(pdt->streamPackList.size() == 2);
-        assert(pdt->streamPackList[0] == 0x1000);
-        assert(pdt->streamPackList[1] == 0x2000);
+        assert(pdt->streamPackList[0] == static_cast<uint32_t>(kPopStreamPackOfs));
+        assert(pdt->streamPackList[1] == 0);
 
         assert(pdt->adpcmParams.size() == 1);
         for (int i = 0; i < 16; ++i)
@@ -309,7 +309,7 @@ void TestPopulatedStreams(esfa::interface::Registry& registry)
             assert(pdt->adpcmParams[0].coefTab[i] == static_cast<int16_t>(0x0100 + i));
         }
 
-        assert(pdt->streamPacks.size() == 1);
+        assert(pdt->streamPacks.size() == 2);
         const auto& pack = pdt->streamPacks[0];
         assert(pack.flag == 0x03);
         assert(pack.vol == 0x40);
