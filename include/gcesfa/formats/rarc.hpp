@@ -41,9 +41,27 @@ struct RarcFileEntry {
     std::vector<uint8_t> data;     // File payload
 };
 
+struct U8Node {
+    uint8_t type = 0;              // 0x00 = file, 0x01 = directory
+    uint32_t nameOffset = 0;       // 24-bit offset into string table
+    uint32_t dataOffset = 0;       // File: absolute offset to data; Dir: parent directory index
+    uint32_t size = 0;             // File: data size; Dir: next node index (or total nodes for root)
+    std::string name;
+    std::vector<uint8_t> data;     // File payload (if file)
+};
+
 class RarcArchive : public esfa::interface::ParsedAsset {
 public:
-    // Header (SArcHeader)
+    bool isU8 = false;
+
+    // U8 Archive Fields
+    uint32_t u8RootNodeOffset = 0x20;
+    uint32_t u8HeaderSize = 0;
+    uint32_t u8DataOffset = 0;
+    uint8_t u8Reserved[16] = {0};
+    std::vector<U8Node> u8Nodes;
+
+    // RARC Header (SArcHeader)
     uint32_t signature = 0x52415243; // 'RARC'
     uint32_t fileLength = 0;
     uint32_t headerLength = 0x20;
@@ -67,6 +85,7 @@ public:
     std::vector<RarcNode> nodes;
     std::vector<RarcFileEntry> fileEntries;
     std::vector<uint8_t> stringTable;
+    std::vector<uint8_t> rawPassthrough;
 };
 
 void RegisterRarc(esfa::interface::Registry& registry);
