@@ -419,7 +419,8 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
 
     for (auto& entry : rarc->fileEntries) {
         bool isDirectory = (entry.typeFlags & 0x02) != 0;
-        if (isDirectory || entry.dataSize == 0) {
+        bool isMram = (entry.typeFlags & 0x01) != 0;
+        if (isDirectory || !isMram || entry.dataSize == 0) {
             continue;
         }
 
@@ -577,7 +578,9 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseRarc(
         esfa::binary::Reader decompReader(memStream);
         decompReader.SetEndianness(reader.GetEndianness());
 
-        return ParseRarcInternal(decompReader, meta, ctx);
+        esfa::interface::AssetMeta decompMeta = meta;
+        decompMeta.size = static_cast<uint32_t>(decompressed.size());
+        return ParseRarcInternal(decompReader, decompMeta, ctx);
     }
 
     return ParseRarcInternal(reader, meta, ctx);
@@ -719,12 +722,12 @@ void ExportRarc(
 
     const uint32_t unalignedDataOffset = stringTableOffset + stringTableSize;
     const uint32_t fileDataOffset = static_cast<uint32_t>(Align32(unalignedDataOffset));
-
-    // 2. Compute File Data Offsets and Total File Data Length
+// 2. Compute File Data Offsets and Total File Data Length
     uint32_t currentFileDataOffset = 0;
     for (auto& entry : rarc->fileEntries) {
         bool isDirectory = (entry.typeFlags & 0x02) != 0;
-        if (isDirectory || entry.data.empty()) {
+        bool isMram = (entry.typeFlags & 0x01) != 0;
+        if (isDirectory || !isMram) {
             continue;
         }
 
@@ -785,36 +788,29 @@ void ExportRarc(
                      rarc->stringTable.size());
     }
 
-    // 8. Pad to File Data Base Offset
-    size_t currentPos = headerLength + stringTableOffset + stringTableSize;
-    size_t targetPos = headerLength + fileDataOffset;
-    if (targetPos > currentPos) {
-        std::vector<char> pad(targetPos - currentPos, 0);
-        writer.Write(pad.data(), pad.size());
-    }
-
-    // 9. Write File Data Payloads with 32-byte Alignment
-    size_t dataWritten = 0;
-    for (auto& entry : rarc->fileEntries) {
+    // 8. Write File Payloads (with 32-byte alignment padding)
+    uint32_t currentWrittenOffset = 0;
+    for (const auto& entry : rarc->fileEntries) {
         bool isDirectory = (entry.typeFlags & 0x02) != 0;
-        if (isDirectory || entry.data.empty()) {
+        bool isMram = (entry.typeFlags & 0x01) != 0;
+        if (isDirectory || !isMram || entry.data.empty()) {
             continue;
         }
 
-        size_t entryTarget = entry.dataOffset;
-        if (entryTarget > dataWritten) {
-            std::vector<char> pad(entryTarget - dataWritten, 0);
+        uint32_t alignedOffset = static_cast<uint32_t>(Align32(currentWrittenOffset));
+        if (alignedOffset > currentWrittenOffset) {
+            std::vector<char> pad(alignedOffset - currentWrittenOffset, 0);
             writer.Write(pad.data(), pad.size());
-            dataWritten = entryTarget;
         }
 
-        writer.Write(reinterpret_cast<char*>(entry.data.data()), entry.data.size());
-        dataWritten += entry.data.size();
+        writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(entry.data.data())),
+                     entry.data.size());
+        currentWrittenOffset = alignedOffset + static_cast<uint32_t>(entry.data.size());
     }
 
     // Pad file data block to total fileDataLength
-    if (fileDataLength > dataWritten) {
-        std::vector<char> pad(fileDataLength - dataWritten, 0);
+    if (fileDataLength > currentWrittenOffset) {
+        std::vector<char> pad(fileDataLength - currentWrittenOffset, 0);
         writer.Write(pad.data(), pad.size());
     }
 
