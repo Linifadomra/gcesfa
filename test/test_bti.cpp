@@ -25,8 +25,12 @@
 
 #include "gcesfa/formats/bti.hpp"
 #include "gcesfa/gcesfa.hpp"
+#include "test_utils.hpp"
 
 namespace {
+
+using namespace gcesfa::test;
+
 
 constexpr std::uint32_t kDataOffset = 0x28;
 constexpr std::uint32_t kPaletteOffset = 0x4D;
@@ -79,40 +83,9 @@ const std::uint8_t kTestBtiBytes[kTotalFileSize] = {
 
 void WriteTestFile(const std::filesystem::path& path)
 {
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-
-    if (!out.is_open())
-    {
-        throw std::runtime_error(
-            "test setup: failed to create '" + path.string() + "'");
-    }
-
-    out.write(
-        reinterpret_cast<const char*>(kTestBtiBytes),
-        kTotalFileSize);
-
-    if (!out)
-    {
-        throw std::runtime_error(
-            "test setup: failed to write '" + path.string() + "'");
-    }
+    gcesfa::test::WriteTestFile(path, std::vector<uint8_t>(kTestBtiBytes, kTestBtiBytes + kTotalFileSize));
 }
 
-std::vector<std::uint8_t> ReadFile(const std::filesystem::path& path)
-{
-    std::ifstream in(path, std::ios::binary);
-
-    if (!in.is_open())
-    {
-        throw std::runtime_error(
-            "test: failed to open '" + path.string() + "'");
-    }
-
-    return {
-        std::istreambuf_iterator<char>(in),
-        std::istreambuf_iterator<char>()
-    };
-}
 
 void AssertBytesEqual(
     const std::vector<std::uint8_t>& actual,

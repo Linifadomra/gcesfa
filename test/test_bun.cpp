@@ -25,16 +25,14 @@
 
 #include "gcesfa/formats/bun.hpp"
 #include "gcesfa/gcesfa.hpp"
+#include "test_utils.hpp"
 
 namespace {
 
-void WriteU32BE(std::vector<uint8_t>& buf, uint32_t v)
-{
-    buf.push_back(static_cast<uint8_t>((v >> 24) & 0xFF));
-    buf.push_back(static_cast<uint8_t>((v >> 16) & 0xFF));
-    buf.push_back(static_cast<uint8_t>((v >>  8) & 0xFF));
-    buf.push_back(static_cast<uint8_t>( v        & 0xFF));
-}
+using namespace gcesfa::test;
+using WriteU32BE = void(*)(std::vector<uint8_t>&, uint32_t);
+inline void CallPushU32BE(std::vector<uint8_t>& buf, uint32_t v) { PushU32BE(buf, v); }
+#define WriteU32BE CallPushU32BE
 
 void WriteBytes(std::vector<uint8_t>& buf, const uint8_t* data, size_t size)
 {
@@ -127,42 +125,6 @@ std::vector<uint8_t> BuildTestBunBytes()
     return buf;
 }
 
-void WriteTestFile(const std::filesystem::path& path,
-                   const std::vector<uint8_t>& bytes)
-{
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-
-    if (!out.is_open())
-    {
-        throw std::runtime_error(
-            "test setup: failed to create '" + path.string() + "'");
-    }
-
-    out.write(reinterpret_cast<const char*>(bytes.data()),
-              static_cast<std::streamsize>(bytes.size()));
-
-    if (!out)
-    {
-        throw std::runtime_error(
-            "test setup: failed to write '" + path.string() + "'");
-    }
-}
-
-std::vector<uint8_t> ReadFile(const std::filesystem::path& path)
-{
-    std::ifstream in(path, std::ios::binary);
-
-    if (!in.is_open())
-    {
-        throw std::runtime_error(
-            "test: failed to open '" + path.string() + "'");
-    }
-
-    return {
-        std::istreambuf_iterator<char>(in),
-        std::istreambuf_iterator<char>()
-    };
-}
 
 void Assert16Swapped(
     const std::vector<uint8_t>& be,

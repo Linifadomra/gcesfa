@@ -27,14 +27,8 @@
 namespace {
 
 using gcesfa::utils::WriteFourCC;
+using gcesfa::utils::Align32;
 
-uint32_t Align32(uint32_t val)
-{
-    if (val % 32 != 0) {
-        val += (32 - (val % 32));
-    }
-    return val;
-}
 
 std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
     esfa::binary::Reader& reader,

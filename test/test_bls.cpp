@@ -17,29 +17,12 @@
 #include "esfa/processing/binary/writer.hpp"
 #include "esfa/processing/stream/memory_stream.hpp"
 #include "gcesfa/formats/bls.hpp"
+#include "test_utils.hpp"
 
 namespace {
 
-void PushU8(std::vector<uint8_t>& buf, uint8_t val)
-{
-    buf.push_back(val);
-}
+using namespace gcesfa::test;
 
-void PushU32BE(std::vector<uint8_t>& buf, uint32_t val)
-{
-    buf.push_back(static_cast<uint8_t>((val >> 24) & 0xFF));
-    buf.push_back(static_cast<uint8_t>((val >> 16) & 0xFF));
-    buf.push_back(static_cast<uint8_t>((val >> 8) & 0xFF));
-    buf.push_back(static_cast<uint8_t>(val & 0xFF));
-}
-
-void PushTagBE(std::vector<uint8_t>& buf, const char tag[4])
-{
-    buf.push_back(static_cast<uint8_t>(tag[0]));
-    buf.push_back(static_cast<uint8_t>(tag[1]));
-    buf.push_back(static_cast<uint8_t>(tag[2]));
-    buf.push_back(static_cast<uint8_t>(tag[3]));
-}
 
 std::vector<uint8_t> CreateSyntheticBls()
 {

@@ -20,12 +20,12 @@
 #include "esfa/processing/binary/writer.hpp"
 #include "esfa/processing/stream/memory_stream.hpp"
 #include "esfa/interface/registry.hpp"
+#include "gcesfa/utils/writer_utils.hpp"
 
 namespace {
 
-static inline size_t Align32(size_t val) {
-    return (val + 31) & ~static_cast<size_t>(31);
-}
+using gcesfa::utils::Align32;
+
 
 static bool IsYaz0(const uint8_t* data, size_t size) {
     return size >= 16 && data[0] == 'Y' && data[1] == 'a' && data[2] == 'z' && data[3] == '0';

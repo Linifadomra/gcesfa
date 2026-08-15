@@ -22,13 +22,8 @@ namespace {
 
 using gcesfa::utils::WriteFourCC;
 using gcesfa::utils::WriteEightCC;
+using gcesfa::utils::WriteBytes;
 
-inline void WriteBytes(esfa::binary::Writer& writer, const void* data, size_t size)
-{
-    if (size > 0 && data != nullptr) {
-        writer.Write(const_cast<char*>(reinterpret_cast<const char*>(data)), size);
-    }
-}
 
 std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
     esfa::binary::Reader& reader,

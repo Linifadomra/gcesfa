@@ -22,9 +22,11 @@
 
 #include "gcesfa/formats/pdt.hpp"
 #include "gcesfa/gcesfa.hpp"
+#include "test_utils.hpp"
 
 namespace {
 
+using namespace gcesfa::test;
 using gcesfa::formats::PdtContainer;
 
 constexpr std::size_t kHeaderSize = 0x20;
@@ -67,25 +69,6 @@ private:
     std::vector<std::uint8_t> bytes_;
 };
 
-void WriteTestFile(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes)
-{
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out.is_open())
-    {
-        throw std::runtime_error("test setup: failed to create '" + path.string() + "'");
-    }
-    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-}
-
-std::vector<std::uint8_t> ReadFile(const std::filesystem::path& path)
-{
-    std::ifstream in(path, std::ios::binary);
-    if (!in.is_open())
-    {
-        throw std::runtime_error("test: failed to open '" + path.string() + "'");
-    }
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
 
 void Assert16Swapped(const std::vector<std::uint8_t>& be, const std::vector<std::uint8_t>& le, std::size_t o)
 {

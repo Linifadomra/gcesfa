@@ -29,14 +29,8 @@
 namespace {
 
 using gcesfa::utils::WriteFourCC;
+using gcesfa::utils::WriteBytes;
 
-void WriteBytes(esfa::binary::Writer& writer, const void* data, size_t size)
-{
-    if (size == 0 || data == nullptr) {
-        return;
-    }
-    writer.Write(const_cast<char*>(reinterpret_cast<const char*>(data)), static_cast<int32_t>(size));
-}
 
 gcesfa::formats::DzsChunkKind ChunkKindForTag(uint32_t tag)
 {

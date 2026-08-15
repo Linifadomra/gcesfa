@@ -21,55 +21,12 @@
 #include "esfa/processing/stream/file_stream.hpp"
 #include "esfa/processing/stream/memory_stream.hpp"
 #include "gcesfa/formats/blo.hpp"
+#include "test_utils.hpp"
 
 namespace {
 
-void PushU8(std::vector<uint8_t>& buf, uint8_t val)
-{
-    buf.push_back(val);
-}
+using namespace gcesfa::test;
 
-void PushU16BE(std::vector<uint8_t>& buf, uint16_t val)
-{
-    buf.push_back(static_cast<uint8_t>((val >> 8) & 0xFF));
-    buf.push_back(static_cast<uint8_t>(val & 0xFF));
-}
-
-void PushU32BE(std::vector<uint8_t>& buf, uint32_t val)
-{
-    buf.push_back(static_cast<uint8_t>((val >> 24) & 0xFF));
-    buf.push_back(static_cast<uint8_t>((val >> 16) & 0xFF));
-    buf.push_back(static_cast<uint8_t>((val >> 8) & 0xFF));
-    buf.push_back(static_cast<uint8_t>(val & 0xFF));
-}
-
-void PushU64BE(std::vector<uint8_t>& buf, uint64_t val)
-{
-    for (int i = 7; i >= 0; --i) {
-        buf.push_back(static_cast<uint8_t>((val >> (i * 8)) & 0xFF));
-    }
-}
-
-void PushFloatBE(std::vector<uint8_t>& buf, float val)
-{
-    uint32_t raw = 0;
-    std::memcpy(&raw, &val, sizeof(float));
-    PushU32BE(buf, raw);
-}
-
-void WriteTestFile(const std::filesystem::path& path, const std::vector<uint8_t>& bytes)
-{
-    std::ofstream file(path, std::ios::binary);
-    assert(file.is_open());
-    file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-}
-
-std::vector<uint8_t> ReadFile(const std::filesystem::path& path)
-{
-    std::ifstream file(path, std::ios::binary);
-    assert(file.is_open());
-    return std::vector<uint8_t>((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-}
 
 std::vector<uint8_t> BuildTestBloBytes()
 {

@@ -26,17 +26,9 @@ namespace {
 constexpr uint32_t kBfnHeaderSize = 32;
 constexpr uint32_t kBfnAlign = 32;
 
-uint32_t Align32(uint32_t value)
-{
-    return (value + (kBfnAlign - 1)) & ~(kBfnAlign - 1);
-}
+using gcesfa::utils::Align32;
+using gcesfa::utils::WriteBytes;
 
-inline void WriteBytes(esfa::binary::Writer& writer, const void* data, size_t size)
-{
-    if (size > 0 && data != nullptr) {
-        writer.Write(const_cast<char*>(reinterpret_cast<const char*>(data)), size);
-    }
-}
 
 uint32_t BlockMetadataSize(gcesfa::formats::BfnBlockKind kind)
 {

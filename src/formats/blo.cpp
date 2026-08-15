@@ -21,12 +21,7 @@
 
 namespace {
 
-inline void WriteBytes(esfa::binary::Writer& writer, const void* data, size_t size)
-{
-    if (size > 0 && data != nullptr) {
-        writer.Write(const_cast<char*>(reinterpret_cast<const char*>(data)), size);
-    }
-}
+using gcesfa::utils::WriteBytes;
 
 void ReadPaneFields(esfa::binary::Reader& reader, gcesfa::formats::BloPaneInfo& pane)
 {

@@ -29,4 +29,15 @@ inline void WriteEightCC(esfa::binary::Writer& writer, uint64_t magic) {
     writer.Write(bytes, 8);
 }
 
+template <typename T>
+inline T Align32(T val) {
+    return (val + 31) & ~static_cast<T>(31);
+}
+
+inline void WriteBytes(esfa::binary::Writer& writer, const void* data, size_t size) {
+    if (size > 0 && data != nullptr) {
+        writer.Write(const_cast<char*>(reinterpret_cast<const char*>(data)), static_cast<int32_t>(size));
+    }
+}
+
 } // namespace gcesfa::utils
