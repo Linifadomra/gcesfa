@@ -157,7 +157,7 @@ void ExportJpc(
             WriteFourCC(writer, block.tag);
             writer.Write(blockSize);
             if (!block.data.empty()) {
-                writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(block.data.data())), static_cast<int32_t>(block.data.size()));
+                writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(block.data.data())), block.data.size());
             }
         }
     }
@@ -166,7 +166,7 @@ void ExportJpc(
     uint32_t currentPos = particleBytes;
     if (texOffset > currentPos) {
         std::vector<char> pad(texOffset - currentPos, 0);
-        writer.Write(pad.data(), static_cast<int32_t>(pad.size()));
+        writer.Write(pad.data(), pad.size());
     }
 
     // 5. Write Textures
@@ -184,7 +184,7 @@ void ExportJpc(
 
         // Texture data payload
         if (!tex.data.empty()) {
-            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(tex.data.data())), static_cast<int32_t>(tex.data.size()));
+            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(tex.data.data())), tex.data.size());
         }
     }
 }
@@ -251,7 +251,7 @@ void ExportJpa(
         WriteFourCC(writer, block.tag);
         writer.Write(blockSize);
         if (!block.data.empty()) {
-            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(block.data.data())), static_cast<int32_t>(block.data.size()));
+            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(block.data.data())), block.data.size());
         }
     }
 }

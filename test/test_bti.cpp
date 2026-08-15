@@ -35,16 +35,16 @@ using namespace gcesfa::test;
 constexpr std::uint32_t kDataOffset = 0x28;
 constexpr std::uint32_t kPaletteOffset = 0x4D;
 
-constexpr std::size_t kHeaderSize = 0x20;
+[[maybe_unused]] constexpr std::size_t kHeaderSize = 0x20;
 constexpr std::size_t kImageDataSize = 32;
 constexpr std::size_t kPaletteDataSize = 3;
 constexpr std::size_t kTotalFileSize = 83;
 
-constexpr std::size_t kImagePaddingOffset = 0x20;
-constexpr std::size_t kImagePaddingSize = 8;
+[[maybe_unused]] constexpr std::size_t kImagePaddingOffset = 0x20;
+[[maybe_unused]] constexpr std::size_t kImagePaddingSize = 8;
 
-constexpr std::size_t kPalettePaddingOffset = 0x48;
-constexpr std::size_t kPalettePaddingSize = 5;
+[[maybe_unused]] constexpr std::size_t kPalettePaddingOffset = 0x48;
+[[maybe_unused]] constexpr std::size_t kPalettePaddingSize = 5;
 
 // Big-endian BTI:
 //
@@ -86,51 +86,6 @@ void WriteTestFile(const std::filesystem::path& path)
     gcesfa::test::WriteTestFile(path, std::vector<uint8_t>(kTestBtiBytes, kTestBtiBytes + kTotalFileSize));
 }
 
-
-void AssertBytesEqual(
-    const std::vector<std::uint8_t>& actual,
-    const std::uint8_t* expected,
-    std::size_t size)
-{
-    assert(actual.size() == size);
-
-    for (std::size_t i = 0; i < size; ++i)
-    {
-        assert(actual[i] == expected[i]);
-    }
-}
-
-void Assert16Swapped(
-    const std::vector<std::uint8_t>& be,
-    const std::vector<std::uint8_t>& le,
-    std::size_t offset)
-{
-    assert(le[offset + 0] == be[offset + 1]);
-    assert(le[offset + 1] == be[offset + 0]);
-}
-
-void Assert32Swapped(
-    const std::vector<std::uint8_t>& be,
-    const std::vector<std::uint8_t>& le,
-    std::size_t offset)
-{
-    assert(le[offset + 0] == be[offset + 3]);
-    assert(le[offset + 1] == be[offset + 2]);
-    assert(le[offset + 2] == be[offset + 1]);
-    assert(le[offset + 3] == be[offset + 0]);
-}
-
-void AssertBytesUnchanged(
-    const std::vector<std::uint8_t>& be,
-    const std::vector<std::uint8_t>& le,
-    std::size_t offset,
-    std::size_t size)
-{
-    for (std::size_t i = 0; i < size; ++i)
-    {
-        assert(le[offset + i] == be[offset + i]);
-    }
-}
 
 } // namespace
 

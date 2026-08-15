@@ -36,7 +36,7 @@ inline T Align32(T val) {
 
 inline void WriteBytes(esfa::binary::Writer& writer, const void* data, size_t size) {
     if (size > 0 && data != nullptr) {
-        writer.Write(const_cast<char*>(reinterpret_cast<const char*>(data)), static_cast<int32_t>(size));
+        writer.Write(const_cast<char*>(reinterpret_cast<const char*>(data)), size);
     }
 }
 

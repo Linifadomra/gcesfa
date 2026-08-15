@@ -76,7 +76,7 @@ std::vector<uint8_t> BuildTestU8WithItems(const std::vector<TestItem>& items) {
     uint32_t nodeTableSize = totalNodes * 12;
     uint32_t stringTableSize = static_cast<uint32_t>(stringTable.size());
     uint32_t headerSize = nodeTableSize + stringTableSize;
-    uint32_t dataOffset = (rootNodeOffset + headerSize + 31) & ~31;
+    uint32_t dataOffset = (rootNodeOffset + headerSize + 31u) & ~31u;
 
     // Header (0x20 bytes)
     PushU32BE(buf, 0x55AA382D); // 'U.8-'
@@ -93,7 +93,7 @@ std::vector<uint8_t> BuildTestU8WithItems(const std::vector<TestItem>& items) {
     // File Nodes
     uint32_t curDataOffset = dataOffset;
     for (size_t i = 0; i < items.size(); ++i) {
-        curDataOffset = (curDataOffset + 31) & ~31;
+        curDataOffset = (curDataOffset + 31u) & ~31u;
         uint32_t flagsAndName = (0x00 << 24) | (nameOffsets[i] & 0x00FFFFFF);
         PushU32BE(buf, flagsAndName);
         PushU32BE(buf, curDataOffset);
@@ -148,7 +148,7 @@ std::vector<uint8_t> BuildTestRarcWithItems(const std::vector<TestItem>& items) 
     uint32_t stringTableLength = static_cast<uint32_t>(stringTable.size());
 
     uint32_t unalignedDataOffset = stringTableOffset + stringTableLength;
-    uint32_t fileDataOffset = (unalignedDataOffset + 31) & ~31;
+    uint32_t fileDataOffset = (unalignedDataOffset + 31u) & ~31u;
 
     // 1. SArcHeader (0x20 bytes)
     PushU32BE(buf, 0x52415243); // 'RARC'
@@ -167,7 +167,7 @@ std::vector<uint8_t> BuildTestRarcWithItems(const std::vector<TestItem>& items) 
     PushU32BE(buf, fileEntryOffset);
     PushU32BE(buf, stringTableLength);
     PushU32BE(buf, stringTableOffset);
-    PushU16BE(buf, numFiles);   // next_free_file_id
+    PushU16BE(buf, static_cast<uint16_t>(numFiles)); // next_free_file_id
     PushU8(buf, 1);             // sync_file_ids
     for (int i = 0; i < 5; ++i) PushU8(buf, 0);
 
@@ -175,13 +175,13 @@ std::vector<uint8_t> BuildTestRarcWithItems(const std::vector<TestItem>& items) 
     PushU32BE(buf, 0x524F4F54); // 'ROOT'
     PushU32BE(buf, 0);          // name_offset = 0
     PushU16BE(buf, 0);          // name_hash
-    PushU16BE(buf, numFiles);   // num_entries
+    PushU16BE(buf, static_cast<uint16_t>(numFiles)); // num_entries
     PushU32BE(buf, 0);          // first_file_index
 
     // 4. File Entries (0x14 bytes each)
     uint32_t curDataOffset = 0;
     for (size_t i = 0; i < items.size(); ++i) {
-        curDataOffset = (curDataOffset + 31) & ~31;
+        curDataOffset = (curDataOffset + 31u) & ~31u;
         PushU16BE(buf, static_cast<uint16_t>(i)); // file_id
         PushU16BE(buf, 0);                        // name_hash
         PushU32BE(buf, (0x01 << 24) | (nameOffsets[i] & 0x00FFFFFF)); // flags + name_offset
@@ -203,7 +203,7 @@ std::vector<uint8_t> BuildTestRarcWithItems(const std::vector<TestItem>& items) 
     // 7. File Payloads (with 32-byte alignment)
     uint32_t writtenData = 0;
     for (const auto& item : items) {
-        uint32_t targetOffset = (writtenData + 31) & ~31;
+        uint32_t targetOffset = (writtenData + 31u) & ~31u;
         while (writtenData < targetOffset) {
             PushU8(buf, 0);
             writtenData++;
@@ -214,7 +214,8 @@ std::vector<uint8_t> BuildTestRarcWithItems(const std::vector<TestItem>& items) 
         }
     }
 
-    uint32_t fileDataLength = (writtenData + 31) & ~31;
+    uint32_t fileDataLength = (writtenData + 31u) & ~31u;
+
     while (writtenData < fileDataLength) {
         PushU8(buf, 0);
         writtenData++;

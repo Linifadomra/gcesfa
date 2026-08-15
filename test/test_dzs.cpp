@@ -32,7 +32,7 @@ std::vector<uint8_t> CreateSyntheticDzs()
     uint32_t chunkCount = 4;
     PushU32BE(buf, chunkCount);
 
-    uint32_t headerTableSize = 4 + chunkCount * 12; // 52 bytes
+    [[maybe_unused]] uint32_t headerTableSize = 4 + chunkCount * 12; // 52 bytes
     uint32_t firstPayloadOffset = 52;
     if (firstPayloadOffset % 4 != 0) {
         firstPayloadOffset += (4 - (firstPayloadOffset % 4));

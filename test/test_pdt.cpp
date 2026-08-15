@@ -98,7 +98,7 @@ std::shared_ptr<PdtContainer> RoundTrip(
     esfa::interface::AssetMeta meta;
     meta.name = "pdt";
     meta.offset = 0;
-    meta.size = fileSize;
+    meta.size = static_cast<uint32_t>(fileSize);
     meta.sourceFile = srcPath;
 
     auto fileStream = std::make_shared<esfa::stream::FileStream>(
@@ -287,7 +287,7 @@ void TestPopulatedStreams(esfa::interface::Registry& registry)
         assert(pdt->streamPackList[1] == 0);
 
         assert(pdt->adpcmParams.size() == 1);
-        for (int i = 0; i < 16; ++i)
+        for (std::size_t i = 0; i < 16; ++i)
         {
             assert(pdt->adpcmParams[0].coefTab[i] == static_cast<int16_t>(0x0100 + i));
         }

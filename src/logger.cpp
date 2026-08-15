@@ -27,6 +27,14 @@ Logger& GetLogger()
     return logger;
 }
 
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wformat-nonliteral"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
+#endif
+
 std::string Format(const char* format, va_list args)
 {
     va_list copy;
@@ -43,6 +51,13 @@ std::string Format(const char* format, va_list args)
 
     return result;
 }
+
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
 
 } // namespace
 

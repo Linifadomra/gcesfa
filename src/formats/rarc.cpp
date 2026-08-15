@@ -62,7 +62,7 @@ static std::vector<uint8_t> DecompressYaz0(const uint8_t* src, size_t srcSize) {
             if (srcPos + 1 >= srcSize) break;
             uint8_t b1 = src[srcPos++];
             uint8_t b2 = src[srcPos++];
-            uint32_t dist = ((b1 & 0x0F) << 8) | b2;
+            uint32_t dist = (static_cast<uint32_t>(b1 & 0x0F) << 8) | static_cast<uint32_t>(b2);
             uint32_t numBytes = (b1 >> 4);
 
             if (numBytes == 0) {
@@ -123,7 +123,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
     }
 
     // Read Root Node to get totalNodes
-    reader.Seek(static_cast<int64_t>(rarc->u8RootNodeOffset), esfa::stream::SeekOffsetType::Start);
+    reader.Seek(rarc->u8RootNodeOffset, esfa::stream::SeekOffsetType::Start);
     uint32_t rootFlagsAndName = reader.ReadUInt32();
     uint32_t rootParentIndex = reader.ReadUInt32();
     uint32_t totalNodes = reader.ReadUInt32();
@@ -154,7 +154,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
     uint32_t stringTableSize = (rarc->u8HeaderSize > totalNodes * 12) ? (rarc->u8HeaderSize - (totalNodes * 12)) : 0;
     std::vector<uint8_t> stringTable(stringTableSize);
     if (stringTableSize > 0 && stringTableOffset + stringTableSize <= meta.size) {
-        reader.Seek(static_cast<int64_t>(stringTableOffset), esfa::stream::SeekOffsetType::Start);
+        reader.Seek(stringTableOffset, esfa::stream::SeekOffsetType::Start);
         reader.Read(reinterpret_cast<char*>(stringTable.data()), static_cast<int32_t>(stringTableSize));
     }
 
@@ -172,12 +172,13 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
     for (auto& node : rarc->u8Nodes) {
         if (node.type == 0 && node.size > 0) {
             if (node.dataOffset + node.size <= meta.size) {
-                reader.Seek(static_cast<int64_t>(node.dataOffset), esfa::stream::SeekOffsetType::Start);
+                reader.Seek(node.dataOffset, esfa::stream::SeekOffsetType::Start);
                 node.data.resize(node.size);
                 reader.Read(reinterpret_cast<char*>(node.data.data()), static_cast<int32_t>(node.size));
             }
         }
     }
+
 
     // Delegate nested format swaps
     esfa::interface::Registry* registry = nullptr;
@@ -339,7 +340,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
     }
 
     // 2. Read SArcDataInfo (0x20 bytes) at headerLength
-    reader.Seek(static_cast<int64_t>(rarc->headerLength), esfa::stream::SeekOffsetType::Start);
+    reader.Seek(rarc->headerLength, esfa::stream::SeekOffsetType::Start);
     rarc->numNodes                = reader.ReadUInt32();
     rarc->nodeOffset              = reader.ReadUInt32();
     rarc->numFileEntries          = reader.ReadUInt32();
@@ -352,7 +353,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
 
     // 3. Read Nodes
     const uint32_t absNodeOffset = rarc->headerLength + rarc->nodeOffset;
-    reader.Seek(static_cast<int64_t>(absNodeOffset), esfa::stream::SeekOffsetType::Start);
+    reader.Seek(absNodeOffset, esfa::stream::SeekOffsetType::Start);
     rarc->nodes.resize(rarc->numNodes);
 
     for (uint32_t i = 0; i < rarc->numNodes; ++i) {
@@ -366,7 +367,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
 
     // 4. Read File Entries
     const uint32_t absFileEntryOffset = rarc->headerLength + rarc->fileEntryOffset;
-    reader.Seek(static_cast<int64_t>(absFileEntryOffset), esfa::stream::SeekOffsetType::Start);
+    reader.Seek(absFileEntryOffset, esfa::stream::SeekOffsetType::Start);
     rarc->fileEntries.resize(rarc->numFileEntries);
 
     for (uint32_t i = 0; i < rarc->numFileEntries; ++i) {
@@ -383,7 +384,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
 
     // 5. Read String Table
     const uint32_t absStringTableOffset = rarc->headerLength + rarc->stringTableOffset;
-    reader.Seek(static_cast<int64_t>(absStringTableOffset), esfa::stream::SeekOffsetType::Start);
+    reader.Seek(absStringTableOffset, esfa::stream::SeekOffsetType::Start);
     rarc->stringTable.resize(rarc->stringTableLength);
     if (rarc->stringTableLength > 0) {
         reader.Read(reinterpret_cast<char*>(rarc->stringTable.data()),
@@ -414,10 +415,11 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
         }
 
         const uint32_t fileAbsOffset = absFileDataBase + entry.dataOffset;
-        reader.Seek(static_cast<int64_t>(fileAbsOffset), esfa::stream::SeekOffsetType::Start);
+        reader.Seek(fileAbsOffset, esfa::stream::SeekOffsetType::Start);
         entry.data.resize(entry.dataSize);
         reader.Read(reinterpret_cast<char*>(entry.data.data()), static_cast<int32_t>(entry.dataSize));
     }
+
 
     // 7. Delegate nested format swaps via ESFA Registry
     esfa::interface::Registry* registry = nullptr;
@@ -625,14 +627,14 @@ static void ExportU8Internal(
 
     // 5. Write String Table
     if (!stringTable.empty()) {
-        writer.Write(reinterpret_cast<char*>(stringTable.data()), static_cast<int32_t>(stringTable.size()));
+        writer.Write(reinterpret_cast<char*>(stringTable.data()), stringTable.size());
     }
 
     // 6. Pad to Data Offset
     uint32_t currentPos = rootNodeOffset + headerSize;
     if (dataOffset > currentPos) {
         std::vector<char> pad(dataOffset - currentPos, 0);
-        writer.Write(pad.data(), static_cast<int32_t>(pad.size()));
+        writer.Write(pad.data(), pad.size());
     }
 
     // 7. Write File Data Payloads
@@ -641,10 +643,10 @@ static void ExportU8Internal(
         if (node.type == 0 && !node.data.empty()) {
             if (node.dataOffset > dataWritten) {
                 std::vector<char> pad(node.dataOffset - dataWritten, 0);
-                writer.Write(pad.data(), static_cast<int32_t>(pad.size()));
+                writer.Write(pad.data(), pad.size());
                 dataWritten = node.dataOffset;
             }
-            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(node.data.data())), static_cast<int32_t>(node.data.size()));
+            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(node.data.data())), node.data.size());
             dataWritten += static_cast<uint32_t>(node.data.size());
         }
     }
@@ -653,7 +655,7 @@ static void ExportU8Internal(
     uint32_t alignedTotal = static_cast<uint32_t>(Align32(dataWritten));
     if (alignedTotal > dataWritten) {
         std::vector<char> pad(alignedTotal - dataWritten, 0);
-        writer.Write(pad.data(), static_cast<int32_t>(pad.size()));
+        writer.Write(pad.data(), pad.size());
     }
 
     gcesfa::log(
@@ -678,9 +680,10 @@ void ExportRarc(
     }
 
     if (!rarc->rawPassthrough.empty()) {
-        writer.Write(reinterpret_cast<char*>(rarc->rawPassthrough.data()), static_cast<int32_t>(rarc->rawPassthrough.size()));
+        writer.Write(reinterpret_cast<char*>(rarc->rawPassthrough.data()), rarc->rawPassthrough.size());
         return;
     }
+
 
     // 1. Calculate Layout Offsets
     const uint32_t headerLength = 0x20;

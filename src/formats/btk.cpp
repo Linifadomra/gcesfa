@@ -132,13 +132,13 @@ void ExportBtk(
                 gcesfa::formats::SwapTTK1(block.data.data(), static_cast<uint32_t>(block.data.size()));
             }
 
-            writer.Write(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(block.data.size()));
+            writer.Write(reinterpret_cast<char*>(block.data.data()), block.data.size());
         }
 
         uint32_t written = 8 + static_cast<uint32_t>(block.data.size());
         if (alignedSize > written) {
             std::vector<char> pad(alignedSize - written, 0);
-            writer.Write(pad.data(), static_cast<int32_t>(pad.size()));
+            writer.Write(pad.data(), pad.size());
         }
     }
 }

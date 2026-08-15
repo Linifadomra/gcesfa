@@ -30,7 +30,7 @@ void AlignWriter(esfa::binary::Writer& writer, uint32_t alignment, uint32_t& cur
     uint32_t pad = (alignment - (currentPos % alignment)) % alignment;
     if (pad > 0) {
         char zero[32] = {0};
-        writer.Write(zero, static_cast<int32_t>(pad));
+        writer.Write(zero, pad);
         currentPos += pad;
     }
 }
@@ -292,7 +292,7 @@ void ExportDzb(
 
     // 8. Write String Pool
     if (!dzb->stringPool.empty()) {
-        writer.Write(reinterpret_cast<char*>(dzb->stringPool.data()), static_cast<int32_t>(dzb->stringPool.size()));
+        writer.Write(reinterpret_cast<char*>(dzb->stringPool.data()), dzb->stringPool.size());
         written += static_cast<uint32_t>(dzb->stringPool.size());
         AlignWriter(writer, 4, written);
     }

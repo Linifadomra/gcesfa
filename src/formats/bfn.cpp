@@ -24,7 +24,7 @@
 namespace {
 
 constexpr uint32_t kBfnHeaderSize = 32;
-constexpr uint32_t kBfnAlign = 32;
+[[maybe_unused]] constexpr uint32_t kBfnAlign = 32;
 
 using gcesfa::utils::Align32;
 using gcesfa::utils::WriteBytes;
@@ -263,7 +263,7 @@ void ExportBfn(
             writer.Write(item.map1.leading);
             if (item.map1.mappingMethod == 2 || item.map1.mappingMethod == 3) {
                 for (size_t d = 0; d + 1 < item.map1.data.size(); d += 2) {
-                    uint16_t val = (static_cast<uint16_t>(item.map1.data[d]) << 8) | item.map1.data[d + 1];
+                    uint16_t val = static_cast<uint16_t>((static_cast<uint16_t>(item.map1.data[d]) << 8) | static_cast<uint16_t>(item.map1.data[d + 1]));
                     writer.Write(val);
                 }
             } else {
