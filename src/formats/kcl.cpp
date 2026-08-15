@@ -22,6 +22,8 @@
 #include "esfa/processing/binary/writer.hpp"
 #include "esfa/processing/stream/stream.hpp"
 
+#include "gcesfa/utils/j3d_anim_swap.hpp"
+
 namespace {
 
 void AlignWriter(esfa::binary::Writer& writer, uint32_t alignment, uint32_t& currentPos)
@@ -29,6 +31,116 @@ void AlignWriter(esfa::binary::Writer& writer, uint32_t alignment, uint32_t& cur
     while (currentPos % alignment != 0) {
         writer.Write(static_cast<uint8_t>(0));
         currentPos++;
+    }
+}
+
+void SwapSpatialBlocks(std::vector<uint8_t>& blockData, const gcesfa::formats::KclHeader& header)
+{
+    if (blockData.size() < 4) {
+        return;
+    }
+
+    uint32_t shift = header.shiftWidth;
+    uint32_t effMaskX = (header.maskX > 0x80000000u) ? (~header.maskX) : header.maskX;
+    uint32_t effMaskY = (header.maskY > 0x80000000u) ? (~header.maskY) : header.maskY;
+    uint32_t effMaskZ = (header.maskZ > 0x80000000u) ? (~header.maskZ) : header.maskZ;
+
+    uint32_t xCount = (effMaskX >> shift);
+    uint32_t yCount = (effMaskY >> shift);
+    uint32_t zCount = (effMaskZ >> shift);
+    uint32_t maxRootOffset = ((zCount << header.shiftXY) | (yCount << header.shiftX) | xCount);
+    uint32_t rootTableCount = maxRootOffset + 1;
+
+    size_t dataSize = blockData.size();
+    std::vector<bool> visited(dataSize, false);
+    std::vector<uint32_t> branchOffsets;
+    std::vector<uint32_t> leafOffsets;
+
+    // 1. Process Root Table
+    for (uint32_t i = 0; i < rootTableCount; ++i) {
+        size_t off = static_cast<size_t>(i) * 4;
+        if (off + 4 > dataSize) {
+            break;
+        }
+
+        uint8_t* p = blockData.data() + off;
+        int32_t val = static_cast<int32_t>((static_cast<uint32_t>(p[0]) << 24) |
+                                            (static_cast<uint32_t>(p[1]) << 16) |
+                                            (static_cast<uint32_t>(p[2]) << 8)  |
+                                            static_cast<uint32_t>(p[3]));
+
+        if (val >= 0) {
+            branchOffsets.push_back(static_cast<uint32_t>(val));
+        } else {
+            leafOffsets.push_back(static_cast<uint32_t>(val) & 0x7FFFFFFFu);
+        }
+
+        uint32_t leVal = static_cast<uint32_t>(val);
+        std::memcpy(p, &leVal, 4);
+        visited[off] = true;
+        visited[off + 1] = true;
+        visited[off + 2] = true;
+        visited[off + 3] = true;
+    }
+
+    // 2. Process Branch Nodes (each contains 8 child int32 entries)
+    while (!branchOffsets.empty()) {
+        uint32_t nodeOffset = branchOffsets.back();
+        branchOffsets.pop_back();
+
+        if (static_cast<size_t>(nodeOffset) + 32 > dataSize) {
+            continue;
+        }
+        if (visited[nodeOffset]) {
+            continue;
+        }
+
+        for (uint32_t c = 0; c < 8; ++c) {
+            size_t off = static_cast<size_t>(nodeOffset) + static_cast<size_t>(c) * 4;
+            uint8_t* p = blockData.data() + off;
+            int32_t childVal = static_cast<int32_t>((static_cast<uint32_t>(p[0]) << 24) |
+                                                     (static_cast<uint32_t>(p[1]) << 16) |
+                                                     (static_cast<uint32_t>(p[2]) << 8)  |
+                                                     static_cast<uint32_t>(p[3]));
+
+            if (childVal >= 0) {
+                branchOffsets.push_back(nodeOffset + static_cast<uint32_t>(childVal));
+            } else {
+                leafOffsets.push_back(nodeOffset + (static_cast<uint32_t>(childVal) & 0x7FFFFFFFu));
+            }
+
+            uint32_t leChildVal = static_cast<uint32_t>(childVal);
+            std::memcpy(p, &leChildVal, 4);
+            visited[off] = true;
+            visited[off + 1] = true;
+            visited[off + 2] = true;
+            visited[off + 3] = true;
+        }
+    }
+
+    // 3. Process Leaf Lists (each is an array of uint16 ending with 0x0000)
+    while (!leafOffsets.empty()) {
+        uint32_t leafOffset = leafOffsets.back();
+        leafOffsets.pop_back();
+
+        size_t curr = leafOffset;
+        while (curr + 2 <= dataSize) {
+            if (visited[curr]) {
+                break;
+            }
+            uint8_t* p = blockData.data() + curr;
+            uint16_t prismIdx = static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8) | static_cast<uint16_t>(p[1]));
+
+            uint16_t lePrismIdx = prismIdx;
+            std::memcpy(p, &lePrismIdx, 2);
+            visited[curr] = true;
+            visited[curr + 1] = true;
+            curr += 2;
+
+            if (prismIdx == 0) {
+                break;
+            }
+        }
     }
 }
 
@@ -103,6 +215,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseKcl(
         kcl->spatialBlocks.resize(blockDataSize);
         reader.Seek(kcl->header.blockDataOffset, esfa::stream::SeekOffsetType::Start);
         reader.Read(reinterpret_cast<char*>(kcl->spatialBlocks.data()), static_cast<int32_t>(blockDataSize));
+        SwapSpatialBlocks(kcl->spatialBlocks, kcl->header);
     }
 
     return kcl;

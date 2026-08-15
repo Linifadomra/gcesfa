@@ -628,22 +628,18 @@ void ExportBlo(
             if (!item.resRef.data.empty()) {
                 const uint8_t* ptr = item.resRef.data.data();
                 uint32_t len = static_cast<uint32_t>(item.resRef.data.size());
-                if (len >= 4) {
-                    uint16_t entryNum = static_cast<uint16_t>((ptr[0] << 8) | ptr[1]);
-                    uint16_t pad = static_cast<uint16_t>((ptr[2] << 8) | ptr[3]);
-                    writer.Write(entryNum);
-                    writer.Write(pad);
-                    uint32_t entryBytes = entryNum * 4;
-                    for (uint16_t e = 0; e < entryNum; ++e) {
-                        if (4 + e * 4 + 4 <= len) {
-                            uint16_t hash = static_cast<uint16_t>((ptr[4 + e * 4] << 8) | ptr[4 + e * 4 + 1]);
-                            uint16_t offs = static_cast<uint16_t>((ptr[4 + e * 4 + 2] << 8) | ptr[4 + e * 4 + 3]);
-                            writer.Write(hash);
-                            writer.Write(offs);
+                if (len >= 2) {
+                    uint16_t count = static_cast<uint16_t>((ptr[0] << 8) | ptr[1]);
+                    writer.Write(count);
+                    for (uint16_t i = 0; i < count; ++i) {
+                        if (2 + i * 2 + 2 <= len) {
+                            uint16_t off = static_cast<uint16_t>((ptr[2 + i * 2] << 8) | ptr[2 + i * 2 + 1]);
+                            writer.Write(off);
                         }
                     }
-                    if (len > (4 + entryBytes)) {
-                        WriteBytes(writer, ptr + 4 + entryBytes, len - (4 + entryBytes));
+                    uint32_t headerLen = 2 + count * 2;
+                    if (len > headerLen) {
+                        WriteBytes(writer, ptr + headerLen, len - headerLen);
                     }
                 } else {
                     WriteBytes(writer, ptr, len);

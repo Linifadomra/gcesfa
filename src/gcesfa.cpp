@@ -251,8 +251,7 @@ void SwapAssets(
             cursor.failedOn = relSource;
 
             detail::WriteProgress(output_dir, cursor);
-
-            throw;
+            continue;
         }
         catch (...)
         {
@@ -266,8 +265,7 @@ void SwapAssets(
             cursor.failedOn = relSource;
 
             detail::WriteProgress(output_dir, cursor);
-
-            throw;
+            continue;
         }
 
         cursor.lastSuccess = relSource;

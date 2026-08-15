@@ -114,8 +114,19 @@ void ExportBca(
     gcesfa::utils::WriteFourCC(writer, bca->header.magic2);
     writer.Write(totalFileSize);
     writer.Write(static_cast<uint32_t>(bca->blocks.size()));
-    for (int i = 0; i < 16; ++i) {
+    for (int i = 0; i < 12; ++i) {
         writer.Write(bca->header.svnRevision[i]);
+    }
+    if (swapToLE) {
+        uint32_t someDataOffset = (static_cast<uint32_t>(bca->header.svnRevision[12]) << 24) |
+                                  (static_cast<uint32_t>(bca->header.svnRevision[13]) << 16) |
+                                  (static_cast<uint32_t>(bca->header.svnRevision[14]) << 8)  |
+                                  static_cast<uint32_t>(bca->header.svnRevision[15]);
+        writer.Write(someDataOffset);
+    } else {
+        for (int i = 12; i < 16; ++i) {
+            writer.Write(bca->header.svnRevision[i]);
+        }
     }
 
     // 3. Write Blocks

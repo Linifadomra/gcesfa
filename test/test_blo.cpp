@@ -54,13 +54,12 @@ std::vector<uint8_t> BuildTestBloBytes()
     PushU16BE(buf, 1);          // count = 1
     PushU16BE(buf, 0xFFFF);     // pad
     PushU32BE(buf, 0x10);       // stringBlockOffset
-    PushU16BE(buf, 1);          // ResNTAB entryNum
-    PushU16BE(buf, 0);          // ResNTAB pad
-    PushU16BE(buf, 0x1234);     // hash
-    PushU16BE(buf, 8);          // string offset
+    PushU16BE(buf, 1);          // J2DResReference count = 1
+    PushU16BE(buf, 4);          // string offset = 4 (2 + 1*2 = 4)
+    PushU8(buf, 2);             // type = 2
+    PushU8(buf, 8);             // strlen = 8
     std::string texName = "test.bti";
     for (char c : texName) PushU8(buf, static_cast<uint8_t>(c));
-    PushU8(buf, 0);
     while ((buf.size() - tex1Start) % 4 != 0) PushU8(buf, 0);
     uint32_t tex1Size = static_cast<uint32_t>(buf.size() - tex1Start);
     buf[tex1Start + 4] = static_cast<uint8_t>((tex1Size >> 24) & 0xFF);
@@ -75,13 +74,12 @@ std::vector<uint8_t> BuildTestBloBytes()
     PushU16BE(buf, 1);
     PushU16BE(buf, 0xFFFF);
     PushU32BE(buf, 0x10);
-    PushU16BE(buf, 1);
-    PushU16BE(buf, 0);
-    PushU16BE(buf, 0x5678);
-    PushU16BE(buf, 8);
+    PushU16BE(buf, 1);          // count = 1
+    PushU16BE(buf, 4);          // string offset = 4
+    PushU8(buf, 2);             // type = 2
+    PushU8(buf, 8);             // strlen = 8
     std::string fntName = "test.bfn";
     for (char c : fntName) PushU8(buf, static_cast<uint8_t>(c));
-    PushU8(buf, 0);
     while ((buf.size() - fnt1Start) % 4 != 0) PushU8(buf, 0);
     uint32_t fnt1Size = static_cast<uint32_t>(buf.size() - fnt1Start);
     buf[fnt1Start + 4] = static_cast<uint8_t>((fnt1Size >> 24) & 0xFF);

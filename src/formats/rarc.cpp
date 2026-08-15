@@ -322,6 +322,15 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
 
     rarc->fileLength       = reader.ReadUInt32();
     rarc->headerLength     = reader.ReadUInt32();
+    if (rarc->headerLength == 0x20000000) {
+        // Detected Little-Endian RARC container
+        reader.SetEndianness(esfa::bit::Endianness::Native);
+        auto swap32 = [](uint32_t v) -> uint32_t {
+            return ((v & 0xFF) << 24) | ((v & 0xFF00) << 8) | ((v & 0xFF0000) >> 8) | ((v >> 24) & 0xFF);
+        };
+        rarc->fileLength = swap32(rarc->fileLength);
+        rarc->headerLength = 0x20;
+    }
     rarc->fileDataOffset   = reader.ReadUInt32();
     rarc->fileDataLength   = reader.ReadUInt32();
     rarc->mramSize         = reader.ReadUInt32();
@@ -415,6 +424,13 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
         }
 
         const uint32_t fileAbsOffset = absFileDataBase + entry.dataOffset;
+        if (meta.size > 0 && fileAbsOffset + entry.dataSize > meta.size) {
+            gcesfa::log(
+                gcesfa::LogLevel::Warning,
+                "[GCESFA] File entry '%s' offset %u size %u exceeds archive size %u",
+                entry.name.c_str(), fileAbsOffset, entry.dataSize, meta.size);
+            continue;
+        }
         reader.Seek(fileAbsOffset, esfa::stream::SeekOffsetType::Start);
         entry.data.resize(entry.dataSize);
         reader.Read(reinterpret_cast<char*>(entry.data.data()), static_cast<int32_t>(entry.dataSize));
@@ -435,7 +451,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
         }
     }
 
-    if (registry && reader.GetEndianness() != esfa::bit::Endianness::Native) {
+    if (registry) {
         for (auto& entry : rarc->fileEntries) {
             bool isDirectory = (entry.typeFlags & 0x02) != 0;
             if (isDirectory || entry.data.empty()) {
@@ -493,7 +509,11 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                     // 7a. Parse nested asset from memory in the source endianness
                     auto inStream = std::make_shared<esfa::stream::MemoryStream>(entry.data);
                     esfa::binary::Reader innerReader(inStream);
-                    innerReader.SetEndianness(reader.GetEndianness());
+                    esfa::bit::Endianness innerEndianness = reader.GetEndianness();
+                    if (innerEndianness == esfa::bit::Endianness::Native) {
+                        innerEndianness = esfa::bit::Endianness::Big;
+                    }
+                    innerReader.SetEndianness(innerEndianness);
 
                     esfa::interface::AssetMeta innerMeta;
                     innerMeta.name = ext;

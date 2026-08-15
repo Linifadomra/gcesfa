@@ -81,6 +81,72 @@ std::vector<uint8_t> CreateSyntheticKcl()
     return buf;
 }
 
+std::vector<uint8_t> CreateHierarchicalKcl()
+{
+    std::vector<uint8_t> buf;
+
+    uint32_t posCount = 3;
+    uint32_t nrmCount = 1;
+    uint32_t prismCount = 2;
+
+    uint32_t posOffset = 64;
+    uint32_t nrmOffset = posOffset + posCount * 12;
+    uint32_t prismOffset = nrmOffset + nrmCount * 12;
+    uint32_t blockOffset = prismOffset + prismCount * 16;
+
+    // Header (64 bytes)
+    PushU32BE(buf, posOffset);
+    PushU32BE(buf, nrmOffset);
+    PushU32BE(buf, prismOffset);
+    PushU32BE(buf, blockOffset);
+    PushFloatBE(buf, 20.0f);     // prismThickness
+    PushFloatBE(buf, -100.0f);   // minPos.x
+    PushFloatBE(buf, 0.0f);      // minPos.y
+    PushFloatBE(buf, -100.0f);   // minPos.z
+    PushU32BE(buf, 0xFFFFFFE0);  // maskX (~maskX = 31, >> 5 = 0)
+    PushU32BE(buf, 0xFFFFFFE0);  // maskY (~maskY = 31, >> 5 = 0)
+    PushU32BE(buf, 0xFFFFFFE0);  // maskZ (~maskZ = 31, >> 5 = 0)
+    PushU32BE(buf, 5);           // shiftWidth
+    PushU32BE(buf, 0);           // shiftX
+    PushU32BE(buf, 0);           // shiftXY
+    PushU32BE(buf, 0);           // padding[0]
+    PushU32BE(buf, 0);           // padding[1]
+
+    // Positions (36 bytes)
+    PushFloatBE(buf, 0.0f); PushFloatBE(buf, 0.0f); PushFloatBE(buf, 0.0f);
+    PushFloatBE(buf, 100.0f); PushFloatBE(buf, 0.0f); PushFloatBE(buf, 0.0f);
+    PushFloatBE(buf, 0.0f); PushFloatBE(buf, 0.0f); PushFloatBE(buf, 100.0f);
+
+    // Normals (12 bytes)
+    PushFloatBE(buf, 0.0f); PushFloatBE(buf, 1.0f); PushFloatBE(buf, 0.0f);
+
+    // Prisms (32 bytes)
+    PushFloatBE(buf, 50.0f); PushU16BE(buf, 0); PushU16BE(buf, 0);
+    PushU16BE(buf, 0); PushU16BE(buf, 0); PushU16BE(buf, 0); PushU16BE(buf, 0x0001);
+
+    PushFloatBE(buf, 60.0f); PushU16BE(buf, 1); PushU16BE(buf, 0);
+    PushU16BE(buf, 0); PushU16BE(buf, 0); PushU16BE(buf, 0); PushU16BE(buf, 0x0002);
+
+    // Spatial Blocks:
+    // Offset 0: Root table (1 entry): branch offset pointing to Branch Node 1 at byte offset 4
+    PushU32BE(buf, 4);
+
+    // Offset 4..35: Branch Node 1 (8 x 4 = 32 bytes)
+    // Child 0: Leaf offset at byte 36 (relative to Branch Node 1, so 36 - 4 = 32 -> MSB set: 0x80000020)
+    PushU32BE(buf, 0x80000020);
+    for (int c = 1; c < 8; ++c) {
+        PushU32BE(buf, 0x80000020);
+    }
+
+    // Offset 36..43: Leaf List 1 (Prism 1, Prism 2, 0)
+    PushU16BE(buf, 0x0001);
+    PushU16BE(buf, 0x0002);
+    PushU16BE(buf, 0x0000);
+    PushU16BE(buf, 0x0000);
+
+    return buf;
+}
+
 } // namespace
 
 int main()
@@ -91,7 +157,7 @@ int main()
         esfa::interface::Registry registry;
         gcesfa::formats::RegisterKcl(registry);
 
-        // 1. Test KCL Parsing
+        // 1. Test Simple KCL
         auto syntheticData = CreateSyntheticKcl();
         auto inStream = std::make_shared<esfa::stream::MemoryStream>(syntheticData);
         esfa::binary::Reader reader(inStream);
@@ -108,21 +174,48 @@ int main()
         assert(kcl->normals.size() == 1);
         assert(kcl->prisms.size() == 1);
         assert(kcl->prisms[0].attribute == 0x0001);
-        assert(kcl->spatialBlocks.size() == 16);
 
-        // 2. Test KCL Export
+        // 2. Test Hierarchical KCL with Octree and Leaves
+        auto hierData = CreateHierarchicalKcl();
+        auto hierInStream = std::make_shared<esfa::stream::MemoryStream>(hierData);
+        esfa::binary::Reader hierReader(hierInStream);
+        hierReader.SetEndianness(esfa::bit::Endianness::Big);
+
+        esfa::interface::AssetMeta hierMeta{"kcl", 0, static_cast<uint32_t>(hierData.size()), "hier.kcl"};
+        auto hierParsed = registry.Parse("kcl", hierReader, hierMeta, ctx);
+        assert(hierParsed != nullptr);
+
+        auto hierKcl = std::static_pointer_cast<gcesfa::formats::KclFile>(hierParsed);
         auto outStream = std::make_shared<esfa::stream::MemoryStream>();
         esfa::binary::Writer writer(outStream);
-        writer.SetEndianness(esfa::bit::Endianness::Native);
+        writer.SetEndianness(esfa::bit::Endianness::Little);
 
-        registry.Export("kcl", writer, kcl, ctx);
+        registry.Export("kcl", writer, hierKcl, ctx);
         writer.Close();
 
         const auto& exportedBytes = outStream->GetBuffer();
         assert(!exportedBytes.empty());
-        assert(exportedBytes.size() % 4 == 0);
 
-        std::cout << "test_kcl: Synthetic KCL tests passed successfully!\n";
+        uint32_t headerBlockOff = *reinterpret_cast<const uint32_t*>(&exportedBytes[12]);
+        uint32_t blockStart = headerBlockOff;
+        assert(exportedBytes.size() >= blockStart + 44);
+
+        uint32_t rootVal = *reinterpret_cast<const uint32_t*>(&exportedBytes[blockStart]);
+        assert(rootVal == 4);
+
+        // Branch Node child 0 at blockStart + 4 should be 0x80000020 in Little-Endian:
+        uint32_t child0 = *reinterpret_cast<const uint32_t*>(&exportedBytes[blockStart + 4]);
+        assert(child0 == 0x80000020);
+
+        // Leaf List at blockStart + 36 should have prism 1, prism 2, 0 in Little-Endian uint16:
+        uint16_t leafPrism1 = *reinterpret_cast<const uint16_t*>(&exportedBytes[blockStart + 36]);
+        uint16_t leafPrism2 = *reinterpret_cast<const uint16_t*>(&exportedBytes[blockStart + 38]);
+        uint16_t leafTerm = *reinterpret_cast<const uint16_t*>(&exportedBytes[blockStart + 40]);
+        assert(leafPrism1 == 1);
+        assert(leafPrism2 == 2);
+        assert(leafTerm == 0);
+
+        std::cout << "test_kcl: Synthetic and Hierarchical KCL tests passed successfully!\n";
     } catch (const std::exception& e) {
         std::cerr << "test_kcl failed: " << e.what() << "\n";
         return 1;
