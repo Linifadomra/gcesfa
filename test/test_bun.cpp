@@ -4,7 +4,7 @@
 // The resulting LE file must:
 //  1. Have the same size/layout as the BE file.
 //  2. Preserve all BunArchive field values.
-//  3. Keep item data bytes unchanged.
+//  3. Keep non-BTI item data bytes unchanged.
 //  4. Byte-swap the BTI header in any item with type == 1.
 
 #include <any>
@@ -18,6 +18,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "esfa/interface/registry.hpp"
@@ -196,6 +197,20 @@ void AssertBytesUnchanged(
     }
 }
 
+void AssertBunEqual(
+    const gcesfa::formats::BunArchive& a,
+    const gcesfa::formats::BunArchive& b)
+{
+    assert(a.items.size() == b.items.size());
+    for (std::size_t i = 0; i < a.items.size(); ++i)
+    {
+        assert(a.items[i].type == b.items[i].type);
+        assert(a.items[i].size == b.items[i].size);
+        assert(a.items[i].name == b.items[i].name);
+        assert(a.items[i].data == b.items[i].data);
+    }
+}
+
 std::size_t Item0DataOffset()
 {
     // fileCount(4) + type(4) + size(4) + nameLen(4) + "sound"(5)
@@ -208,6 +223,24 @@ std::size_t Item1DataOffset()
         + sizeof(kData0)
         + 4 + 4 + 4
         + (sizeof(kName1) - 1);
+}
+
+bool RemoveTestFiles(
+    const std::filesystem::path& testFile,
+    const std::filesystem::path& roundtripFile)
+{
+    std::error_code error;
+    std::filesystem::remove(testFile, error);
+    bool cleanupSucceeded = !error;
+    error.clear();
+    const bool testExists = std::filesystem::exists(testFile, error);
+    cleanupSucceeded = cleanupSucceeded && !error && !testExists;
+    error.clear();
+    std::filesystem::remove(roundtripFile, error);
+    cleanupSucceeded = cleanupSucceeded && !error;
+    error.clear();
+    const bool roundtripExists = std::filesystem::exists(roundtripFile, error);
+    return cleanupSucceeded && !error && !roundtripExists;
 }
 
 } // namespace
@@ -363,16 +396,37 @@ int main()
         Assert32Swapped(beFile, leFile, item2HeaderOff + 0x08); // nameLen
         assert(item2HeaderOff + 0x0C == kTotalFileSize); // no name, no data, ends the file
 
-        std::filesystem::remove(testFile);
-        std::filesystem::remove(roundtripFile);
+        auto reparsedFileStream =
+            std::make_shared<esfa::stream::FileStream>(
+                roundtripFile,
+                esfa::stream::FileMode::Read);
+
+        auto reparsedBounded =
+            std::make_shared<esfa::stream::BoundedStream>(
+                reparsedFileStream,
+                0,
+                meta.size);
+
+        esfa::binary::Reader reparsedReader(reparsedBounded);
+        reparsedReader.SetEndianness(esfa::bit::Endianness::Little);
+
+        auto reparsed = registry.Parse("bun", reparsedReader, meta, ctx);
+        auto leArchive =
+            std::static_pointer_cast<gcesfa::formats::BunArchive>(reparsed);
+        AssertBunEqual(*archive, *leArchive);
+
+        fileStream->Close();
+        outFileStream->Close();
+        reparsedFileStream->Close();
+
+        assert(RemoveTestFiles(testFile, roundtripFile));
 
         std::cout << "test_bun: all assertions passed\n";
         return 0;
     }
     catch (...)
     {
-        std::filesystem::remove(testFile);
-        std::filesystem::remove(roundtripFile);
+        (void)RemoveTestFiles(testFile, roundtripFile);
         throw;
     }
 }

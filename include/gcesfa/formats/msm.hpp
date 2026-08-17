@@ -14,7 +14,7 @@
  *
  * Chunk 0 is MSM_INFO; chunk 1 is an MSM_AUXPARAM array.
  * Chunk 4 is the MSM_SE[] table.
- * Chunks 7 and 8 are unknown (never reverse engineered) and preserved as raw blobs.
+ * Chunk 7 contains dummy-song ARR data. Chunk 8 is unknown and preserved as a raw blob.
  */
 
 #include <any>
@@ -33,8 +33,8 @@ namespace gcesfa::formats {
 struct MsmGroupDirEntry
 {
     uint16_t groupId        = 0;
-    uint8_t  stackNo        = 0;       // MSM_GRP_INFO::stackNo, group-stack index (A/B)
-    uint8_t  subGrpId       = 0;       // MSM_GRP_INFO::subGrpId
+    int8_t   stackNo        = 0;       // MSM_GRP_INFO::stackNo, group-stack index (A/B)
+    int8_t   subGrpId       = 0;       // MSM_GRP_INFO::subGrpId
     uint32_t bankOffset     = 0;       // relative to chunk 5 start
     uint32_t bankSize       = 0;       // total size of this group's data in chunk 5
     uint32_t sampDataOffset = 0;       // relative to chunk 6 start
@@ -42,15 +42,16 @@ struct MsmGroupDirEntry
     std::array<uint8_t, 12> padding{}; // preserved verbatim, not swapped (not reverse engineered)
 };
 
-// Chunk 3: sequence (SNG) group directory. 0x10 bytes per entry.
-// The trailing 4 bytes are not reverse engineered (wiki: "??? / padding?")
+// Chunk 3: MSM_MUS sequence directory. 0x10 bytes per entry.
 struct MsmSequenceDirEntry
 {
-    uint16_t sequenceGroupId = 0;
-    uint16_t reserved0       = 0;
-    uint32_t sngOffset       = 0;         // relative to the owning group's .SNG base offset
-    uint32_t sngSize         = 0;
-    std::array<uint8_t, 4> unknownTail{}; // preserved verbatim, not swapped (not reverse engineered)
+    uint16_t soundGroupId    = 0;
+    uint16_t songId          = 0;
+    uint32_t songOffset      = 0; // relative to the selected group SNG or chunk 7
+    uint32_t songSize        = 0;
+    int8_t songGroup         = 0; // group-directory index, or negative for chunk 7
+    int8_t volume            = 0;
+    std::array<uint8_t, 2> padding{};
 };
 
 // Per-group sub-header living at the start of a group's data in chunk 5.
@@ -67,10 +68,10 @@ struct MsmGroupHeader
 // id, ref, sampleOffset, addr, SAMPLE_HEADER(info/length/loop/loopLen), extraData.
 struct MsmSdirEntry
 {
-    uint16_t sampleId     = 0;
-    uint16_t reserved0    = 0;
-    uint32_t sampleOffset = 0; // relative to this group's sample data (chunk 6)
-    uint32_t unknown0     = 0; // runtime addr slot; 0 on disk
+    uint16_t sampleId       = 0;
+    uint16_t referenceCount = 0;
+    uint32_t sampleOffset   = 0; // relative to this group's sample data (chunk 6)
+    uint32_t runtimeAddress = 0; // runtime pointer slot; normally 0 on disk
     uint32_t info         = 0; // SAMPLE_HEADER.info (pitch in high byte, rate in low 16)
     uint32_t numSamplesAndFmt = 0; // low 24 bits = sample count, top 8 = format
     uint32_t loopStartSample  = 0;
@@ -99,6 +100,7 @@ struct MsmGroup
     MsmGroupHeader header;
 
     std::vector<MsmSdirSample> sdirSamples;
+    uint16_t sdirSentinelReferenceCount = 0xFFFF;
 
     // MsmGroupDirEntry::bankSize (the group's total chunk-5 footprint):
     //   poolSize = projOffset - poolOffset
@@ -149,7 +151,7 @@ struct MsmAuxParamReverbHi
 struct MsmAuxParamReverbStd
 {
     uint32_t tempDisableFX = 0;
-    float coloration = 0, mix = 0, time = 0, damping = 0, preDelay = 0;
+    float coloration = 0, mix = 0, time = 0, damping = 0, preDelay = 0, crosstalk = 0;
 };
 
 struct MsmAuxParamChorus
@@ -202,19 +204,23 @@ struct MsmContainer : public esfa::interface::ParsedAsset
     // Chunk 2: group directory (typed)
     std::vector<MsmGroupDirEntry> groupDirectory;
 
-    // Chunk 3: sequence group directory (typed)
+    // Chunk 3: MSM_MUS sequence directory (typed)
     std::vector<MsmSequenceDirEntry> sequenceDirectory;
 
-    // Chunk 4: never reverse engineered. no public tool references it
+    // Chunk 4: raw MSM_SE entries, converted in place.
     std::vector<uint8_t> chunk4Raw;
 
-    // Chunks 5 + 6 combined
+    // Chunks 5 + 6 backing bytes preserve gaps outside the typed group ranges.
+    std::vector<uint8_t> chunk5Backing;
+    std::vector<uint8_t> chunk6Backing;
+
+    // Typed group data overlaid on chunks 5 + 6 during export.
     std::vector<MsmGroup> groups;
 
-    // Chunk 7: never reverse engineered. no public tool references it
+    // Chunk 7: dummy music ARR data, converted in place.
     std::vector<uint8_t> chunk7Raw;
 
-    // Chunk 8: Wiki describes a self-describing count+stride table, but no working parser has ever verified it
+    // Chunk 8 is unmodeled and preserved as raw bytes.
     std::vector<uint8_t> chunk8Raw;
 };
 

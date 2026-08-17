@@ -40,11 +40,11 @@ struct PdtHeader
 struct PdtStream
 {
     int32_t sampleOffset  = 0; // sampleOfs: byte offset into this group's stream sample data
-    int16_t adpcmParamIdx = 0; // index into PdtContainer::adpcmParamsRaw entries
-    uint16_t pad          = 0; // unused, preserved verbatim
+    int16_t adpcmParamIdx = 0; // index into PdtContainer::adpcmParams
+    uint16_t pad          = 0; // unused typed field, endian-normalized
 };
 
-// MSM_STREAM_PACK. 0x20 bytes (6 + 2 + 4 + 4 + 2*8 = 32
+// MSM_STREAM_PACK. 0x20 bytes (6 + 2 + 4 + 4 + 2*8 = 32).
 struct PdtStreamPack
 {
     int8_t flag = 0; // bit0 = stereo, bit1 = loop (MSM_STREAM_FLAG_STEREO/LOOP)
@@ -73,6 +73,7 @@ struct PdtContainer : public esfa::interface::ParsedAsset
 
     PdtHeader header;
 
+    // Absolute file offsets for each stream ID. Zero marks an unused ID.
     std::vector<uint32_t> streamPackList;
 
     // [adpcmParamOfs, streamPackOfs): array of PdtAdpcmInfo (SND_ADPCMSTREAM_INFO).

@@ -17,6 +17,8 @@
 #include <iterator>
 #include <memory>
 #include <stdexcept>
+#include <string>
+#include <system_error>
 #include <vector>
 
 #include "esfa/interface/registry.hpp"
@@ -69,7 +71,7 @@ const std::uint8_t kTestBtiBytes[kTotalFileSize] = {
     0x01, 0x7A, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x28,
 
     // Padding: 0x20 - 0x27
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8,
 
     // Image data: 0x28 - 0x47
     0x03, 0x08, 0x0D, 0x12, 0x17, 0x1C, 0x21, 0x26,
@@ -78,14 +80,14 @@ const std::uint8_t kTestBtiBytes[kTotalFileSize] = {
     0x7B, 0x80, 0x85, 0x8A, 0x8F, 0x94, 0x99, 0x9E,
 
     // Padding: 0x48 - 0x4C
-    0x00, 0x00, 0x00, 0x00, 0x00,
+    0xB1, 0xB2, 0xB3, 0xB4, 0xB5,
 
     // Palette: 0x4D - 0x52
     // 0x1234, 0x5678, 0x9ABC in BE
     0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC
 };
 
-void WriteTestFile(const std::filesystem::path& path)
+void WriteTestFile(const std::filesystem::path& path, std::uint8_t imageFormat = 0x09)
 {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
 
@@ -95,9 +97,10 @@ void WriteTestFile(const std::filesystem::path& path)
             "test setup: failed to create '" + path.string() + "'");
     }
 
+    out.put(static_cast<char>(imageFormat));
     out.write(
-        reinterpret_cast<const char*>(kTestBtiBytes),
-        kTotalFileSize);
+        reinterpret_cast<const char*>(kTestBtiBytes + 1),
+        kTotalFileSize - 1);
 
     if (!out)
     {
@@ -152,6 +155,24 @@ void AssertBytesUnchanged(
     {
         assert(le[offset + i] == be[offset + i]);
     }
+}
+
+bool RemoveTestFiles(
+    const std::filesystem::path& testFile,
+    const std::filesystem::path& roundtripFile)
+{
+    std::error_code error;
+    std::filesystem::remove(testFile, error);
+    bool cleanupSucceeded = !error;
+    error.clear();
+    const bool testExists = std::filesystem::exists(testFile, error);
+    cleanupSucceeded = cleanupSucceeded && !error && !testExists;
+    error.clear();
+    std::filesystem::remove(roundtripFile, error);
+    cleanupSucceeded = cleanupSucceeded && !error;
+    error.clear();
+    const bool roundtripExists = std::filesystem::exists(roundtripFile, error);
+    return cleanupSucceeded && !error && !roundtripExists;
 }
 
 } // namespace
@@ -383,16 +404,45 @@ int main()
         assert(leBti->imageData == beBti->imageData);
         assert(leBti->paletteData == beBti->paletteData);
 
-        std::filesystem::remove(testFile);
-        std::filesystem::remove(roundtripFile);
+        fileStream->Close();
+        outFileStream->Close();
+        reparsedFileStream->Close();
+
+        WriteTestFile(testFile, 0x0F);
+        auto unsupportedFileStream =
+            std::make_shared<esfa::stream::FileStream>(
+                testFile,
+                esfa::stream::FileMode::Read);
+        auto unsupportedBounded =
+            std::make_shared<esfa::stream::BoundedStream>(
+                unsupportedFileStream,
+                0,
+                meta.size);
+        esfa::binary::Reader unsupportedReader(unsupportedBounded);
+        unsupportedReader.SetEndianness(esfa::bit::Endianness::Big);
+
+        bool unsupportedFormatRejected = false;
+        try
+        {
+            (void)registry.Parse("bti", unsupportedReader, meta, ctx);
+        }
+        catch (const std::runtime_error& error)
+        {
+            unsupportedFormatRejected =
+                std::string(error.what()) ==
+                "ParseBti: unknown or unsupported image format 15";
+        }
+        unsupportedFileStream->Close();
+        assert(unsupportedFormatRejected);
+
+        assert(RemoveTestFiles(testFile, roundtripFile));
 
         std::cout << "test_bti: all assertions passed\n";
         return 0;
     }
     catch (...)
     {
-        std::filesystem::remove(testFile);
-        std::filesystem::remove(roundtripFile);
+        (void)RemoveTestFiles(testFile, roundtripFile);
         throw;
     }
 }

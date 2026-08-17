@@ -47,7 +47,7 @@ const BlockInfo* GetBlockInfo(uint8_t imageFormat)
     if (it == table.end())
     {
         throw std::runtime_error(
-            "ParseBti: unknown or unsupported imageFormat 0x" +
+            "ParseBti: unknown or unsupported image format " +
             std::to_string(static_cast<int>(imageFormat)));
     }
     return &it->second;
@@ -76,10 +76,19 @@ std::size_t ComputeImageDataSize(uint16_t width, uint16_t height, uint8_t imageF
 
 std::shared_ptr<esfa::interface::ParsedAsset> ParseBti(
     esfa::binary::Reader& reader,
-    const esfa::interface::AssetMeta& /*meta*/,
+    const esfa::interface::AssetMeta& meta,
     std::any& /*ctx*/)
 {
     auto bti = std::make_shared<gcesfa::formats::BtiImage>();
+
+    bti->fileBacking.resize(meta.size);
+    if (!bti->fileBacking.empty())
+    {
+        reader.Read(
+            reinterpret_cast<char*>(bti->fileBacking.data()),
+            static_cast<int32_t>(bti->fileBacking.size()));
+    }
+    reader.Seek(0, esfa::stream::SeekOffsetType::Start);
 
     bti->imageFormat       = reader.ReadUByte();
     bti->alphaEnabled      = reader.ReadUByte();
@@ -130,6 +139,14 @@ void ExportBti(
     std::any& /*ctx*/)
 {
     auto bti = std::static_pointer_cast<gcesfa::formats::BtiImage>(asset);
+
+    if (!bti->fileBacking.empty())
+    {
+        writer.Write(
+            reinterpret_cast<char*>(bti->fileBacking.data()),
+            bti->fileBacking.size());
+    }
+    writer.Seek(0, esfa::stream::SeekOffsetType::Start);
 
     writer.Write(bti->imageFormat);
     writer.Write(bti->alphaEnabled);

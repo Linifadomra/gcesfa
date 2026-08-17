@@ -50,6 +50,9 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBun(
     std::any& /*ctx*/)
 {
     auto archive = std::make_shared<gcesfa::formats::BunArchive>();
+    const bool swapEmbeddedBti =
+        reader.GetEndianness() == esfa::bit::Endianness::Big &&
+        esfa::bit::Endianness::Big != esfa::bit::Endianness::Native;
     uint32_t fileCount = reader.ReadUInt32();
 
     for (uint32_t i = 0; i < fileCount; i++) {
@@ -68,7 +71,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBun(
             reader.Read(reinterpret_cast<char*>(item.data.data()), static_cast<int32_t>(item.size));
         }
 
-        if (item.type == 1 && item.data.size() >= 32) {
+        if (swapEmbeddedBti && item.type == 1 && item.data.size() >= 32) {
             SwapBtiHeaderData(item.data.data(), item.data.size());
         }
 

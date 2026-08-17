@@ -44,6 +44,8 @@ public:
     int16_t lodBias = 0;
     uint32_t dataOffset = 0;
 
+    // Complete source bytes preserve gaps outside the typed header and data ranges.
+    std::vector<uint8_t> fileBacking;
     std::vector<uint8_t> imageData;
     std::vector<uint16_t> paletteData;
 };

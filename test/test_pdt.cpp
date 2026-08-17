@@ -14,6 +14,7 @@
 #include <iterator>
 #include <memory>
 #include <stdexcept>
+#include <system_error>
 #include <vector>
 
 #include "esfa/interface/registry.hpp"
@@ -146,6 +147,24 @@ std::shared_ptr<PdtContainer> RoundTrip(
     return pdt;
 }
 
+bool RemoveTestFiles(
+    const std::filesystem::path& testFile,
+    const std::filesystem::path& roundtripFile)
+{
+    std::error_code error;
+    std::filesystem::remove(testFile, error);
+    bool cleanupSucceeded = !error;
+    error.clear();
+    const bool testExists = std::filesystem::exists(testFile, error);
+    cleanupSucceeded = cleanupSucceeded && !error && !testExists;
+    error.clear();
+    std::filesystem::remove(roundtripFile, error);
+    cleanupSucceeded = cleanupSucceeded && !error;
+    error.clear();
+    const bool roundtripExists = std::filesystem::exists(roundtripFile, error);
+    return cleanupSucceeded && !error && !roundtripExists;
+}
+
 // Case 1: streamMax == 0. ParsePdt/ExportPdt short-circuit straight to raw sampleData starting at kHeaderSize
 std::vector<std::uint8_t> BuildEmptyStreamsBytes()
 {
@@ -200,14 +219,12 @@ void TestEmptyStreams(esfa::interface::Registry& registry)
             AssertByteUnchanged(beBytes, leBytes, i); // sample data: raw, never swapped
         }
 
-        std::filesystem::remove(testFile);
-        std::filesystem::remove(roundtripFile);
+        assert(RemoveTestFiles(testFile, roundtripFile));
         std::cout << "TestEmptyStreams: passed\n";
     }
     catch (...)
     {
-        std::filesystem::remove(testFile);
-        std::filesystem::remove(roundtripFile);
+        (void)RemoveTestFiles(testFile, roundtripFile);
         throw;
     }
 }
@@ -219,16 +236,16 @@ void TestEmptyStreams(esfa::interface::Registry& registry)
 // Layout (BE on disk):
 //   0x00              header (0x20)
 //   0x20              streamPackList: 2x u32                       (0x08)
-//   0x28              adpcmParams: 1x SND_ADPCMSTREAM_INFO (0x20)   (0x20)
-//   0x48              streamPacks: 1x MSM_STREAM_PACK (0x20)        (0x20)
-//   0x68              sampleData: 8 raw bytes                      (0x08)
-//   0x70              EOF
+//   0x28              adpcmParams: 2x SND_ADPCMSTREAM_INFO (0x20)   (0x40)
+//   0x68              streamPacks: 1x MSM_STREAM_PACK (0x20)        (0x20)
+//   0x88              sampleData: 8 raw bytes                      (0x08)
+//   0x90              EOF
 
 constexpr std::size_t kPopHeaderOfs        = 0x00;
 constexpr std::size_t kPopStreamListOfs    = 0x20;
 constexpr std::size_t kPopAdpcmOfs         = 0x28;
-constexpr std::size_t kPopStreamPackOfs    = 0x48;
-constexpr std::size_t kPopSampleOfs        = 0x68;
+constexpr std::size_t kPopStreamPackOfs    = 0x68;
+constexpr std::size_t kPopSampleOfs        = 0x88;
 constexpr std::size_t kPopSampleDataSize   = 0x08;
 constexpr std::size_t kPopTotalSize        = kPopSampleOfs + kPopSampleDataSize;
 
@@ -248,15 +265,18 @@ std::vector<std::uint8_t> BuildPopulatedStreamsBytes()
     b.U32(static_cast<uint32_t>(kPopSampleOfs));
     assert(b.size() == kHeaderSize);
 
-    // streamPackList: 2x u32
-    b.U32(0x1000);
-    b.U32(0x2000);
+    // streamPackList: absolute file offsets; zero marks an unused stream ID.
+    b.U32(static_cast<uint32_t>(kPopStreamPackOfs));
+    b.U32(0);
     assert(b.size() == kPopAdpcmOfs);
 
-    // adpcmParams: 1x SND_ADPCMSTREAM_INFO (16x int16 coef table)
-    for (int i = 0; i < 16; ++i)
+    // adpcmParams: 2x SND_ADPCMSTREAM_INFO (16x int16 coef table)
+    for (int record = 0; record < 2; ++record)
     {
-        b.I16(static_cast<int16_t>(0x0100 + i));
+        for (int i = 0; i < 16; ++i)
+        {
+            b.I16(static_cast<int16_t>(0x0100 + record * 0x0100 + i));
+        }
     }
     assert(b.size() == kPopStreamPackOfs);
 
@@ -272,12 +292,12 @@ std::vector<std::uint8_t> BuildPopulatedStreamsBytes()
     b.U32(0x00000010);   // loopOfsStart
     // stream[0]
     b.I32(0x00000100);   // sampleOffset
-    b.I16(0);             // adpcmParamIdx -> refers to adpcmParams[0]
-    b.U16(0);             // pad
+    b.I16(1);             // adpcmParamIdx -> refers to adpcmParams[1]
+    b.U16(0x1357);        // pad
     // stream[1]
     b.I32(0x00000200);   // sampleOffset
     b.I16(-1);            // adpcmParamIdx (unused channel sentinel)
-    b.U16(0);             // pad
+    b.U16(0x2468);        // pad
     assert(b.size() == kPopSampleOfs);
 
     // sampleData: raw ADPCM audio, never swapped
@@ -302,16 +322,20 @@ void TestPopulatedStreams(esfa::interface::Registry& registry)
         // Parsed structure sanity
         assert(pdt->header.streamMax == 2);
         assert(pdt->streamPackList.size() == 2);
-        assert(pdt->streamPackList[0] == 0x1000);
-        assert(pdt->streamPackList[1] == 0x2000);
+        assert(pdt->streamPackList[0] == kPopStreamPackOfs);
+        assert(pdt->streamPackList[1] == 0);
 
-        assert(pdt->adpcmParams.size() == 1);
-        for (int i = 0; i < 16; ++i)
+        assert(pdt->adpcmParams.size() == 2);
+        for (int record = 0; record < 2; ++record)
         {
-            assert(pdt->adpcmParams[0].coefTab[i] == static_cast<int16_t>(0x0100 + i));
+            for (int i = 0; i < 16; ++i)
+            {
+                assert(pdt->adpcmParams[record].coefTab[i] ==
+                       static_cast<int16_t>(0x0100 + record * 0x0100 + i));
+            }
         }
 
-        assert(pdt->streamPacks.size() == 1);
+        assert(pdt->streamPacks.size() == 2);
         const auto& pack = pdt->streamPacks[0];
         assert(pack.flag == 0x03);
         assert(pack.vol == 0x40);
@@ -323,9 +347,13 @@ void TestPopulatedStreams(esfa::interface::Registry& registry)
         assert(pack.loopOfsEnd == 0x00004000u);
         assert(pack.loopOfsStart == 0x00000010u);
         assert(pack.stream[0].sampleOffset == 0x00000100);
-        assert(pack.stream[0].adpcmParamIdx == 0);
+        assert(pack.stream[0].adpcmParamIdx == 1);
+        assert(pack.stream[0].pad == 0x1357);
         assert(pack.stream[1].sampleOffset == 0x00000200);
         assert(pack.stream[1].adpcmParamIdx == -1);
+        assert(pack.stream[1].pad == 0x2468);
+        assert(pdt->streamPacks[1].frq == 0);
+        assert(pdt->streamPacks[1].stream[0].sampleOffset == 0);
 
         assert(pdt->sampleData.size() == kPopSampleDataSize);
         for (std::size_t i = 0; i < kPopSampleDataSize; ++i)
@@ -352,8 +380,8 @@ void TestPopulatedStreams(esfa::interface::Registry& registry)
         Assert32Swapped(beBytes, leBytes, kPopStreamListOfs + 0x00);
         Assert32Swapped(beBytes, leBytes, kPopStreamListOfs + 0x04);
 
-        // adpcmParams: 16x int16 coef table
-        for (int i = 0; i < 16; ++i)
+        // adpcmParams: 2 records with 16 int16 coefficients each
+        for (int i = 0; i < 32; ++i)
         {
             Assert16Swapped(beBytes, leBytes, kPopAdpcmOfs + static_cast<std::size_t>(i) * 2);
         }
@@ -383,14 +411,12 @@ void TestPopulatedStreams(esfa::interface::Registry& registry)
             AssertByteUnchanged(beBytes, leBytes, kPopSampleOfs + i);
         }
 
-        std::filesystem::remove(testFile);
-        std::filesystem::remove(roundtripFile);
+        assert(RemoveTestFiles(testFile, roundtripFile));
         std::cout << "TestPopulatedStreams: passed\n";
     }
     catch (...)
     {
-        std::filesystem::remove(testFile);
-        std::filesystem::remove(roundtripFile);
+        (void)RemoveTestFiles(testFile, roundtripFile);
         throw;
     }
 }
