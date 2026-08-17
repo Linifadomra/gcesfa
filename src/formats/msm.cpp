@@ -80,6 +80,14 @@ uint32_t ReadBeU32(const std::vector<uint8_t>& data, size_t offset)
            static_cast<uint32_t>(data[offset + 3]);
 }
 
+uint32_t ReadLeU32(const std::vector<uint8_t>& data, size_t offset)
+{
+    return static_cast<uint32_t>(data[offset + 0]) |
+           (static_cast<uint32_t>(data[offset + 1]) << 8) |
+           (static_cast<uint32_t>(data[offset + 2]) << 16) |
+           (static_cast<uint32_t>(data[offset + 3]) << 24);
+}
+
 void SwapMacroPayload(std::vector<uint8_t>& poolData, size_t payloadStart, size_t payloadEnd)
 {
     // MSTEP is two u32s. Opcode is para[0] & 0x7f
@@ -455,6 +463,10 @@ void SwapArrData(std::vector<uint8_t>& arrData)
     SwapU32At(arrData, 0x54); // tsTab
 
     // tTab: array of u32 track offsets (0 == no track), relative to arr base.
+    //
+    // tTab is always 0x18, which is inside the ARR header region
+    // [0, kArrHeaderSize=0x58). SwapArrData already byte-swapped loopPoint[]
+    // (0x14-0x53) and tsTab (0x54)
     if (tTab != 0)
     {
         std::vector<uint32_t> trackOffs;
@@ -465,13 +477,25 @@ void SwapArrData(std::vector<uint8_t>& arrData)
             {
                 break;
             }
-            uint32_t off = ReadBeU32(arrData, entryPos); // peek, don't swap yet
-            if (off != 0 && off >= arrData.size())
+
+            uint32_t off;
+            if (entryPos < kArrHeaderSize)
             {
-                // Implausible: past this point we're reading beyond the real table into unrelated data
-                break;
+                // Already byte-swapped by the header processing above
+                off = ReadLeU32(arrData, entryPos);
             }
-            SwapU32At(arrData, entryPos);
+            else
+            {
+                // Still raw big-endian
+                off = ReadBeU32(arrData, entryPos);
+                if (off != 0 && off >= arrData.size())
+                {
+                    // Out-of-bounds: sparse/empty slot, keep scanning
+                    trackOffs.push_back(0);
+                    continue;
+                }
+                SwapU32At(arrData, entryPos);
+            }
             trackOffs.push_back(off);
         }
         std::unordered_set<size_t> visitedEntries;
