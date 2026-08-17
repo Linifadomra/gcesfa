@@ -8,8 +8,10 @@
 //  3. Byte-swap endian-sensitive integer fields.
 //  4. Preserve opaque blob/padding/reserved bytes untouched.
 
+#include <any>
 #include <array>
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>

@@ -63,5 +63,6 @@ set_target_properties(gcesfa PROPERTIES
 # == Binary / Tests ==
 
 if(GCESFA_BUILD_TESTS)
+    enable_testing()
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/test)
 endif()

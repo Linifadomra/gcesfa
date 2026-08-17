@@ -17,8 +17,11 @@
  * Chunks 7 and 8 are unknown (never reverse engineered) and preserved as raw blobs.
  */
 
+#include <any>
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "esfa/interface/registry.hpp"
@@ -161,7 +164,7 @@ struct MsmAuxParamDelay
 
 struct MsmAuxParam
 {
-    static constexpr size_t kUnionSize = 0x24;
+    static constexpr std::size_t kUnionSize = 0x24;
 
     int8_t type = 0;
     std::array<uint8_t, 3> pad{};
@@ -179,7 +182,7 @@ struct MsmAuxParam
 
 struct MsmContainer : public esfa::interface::ParsedAsset
 {
-    static constexpr size_t kChunkCount = 9;
+    static constexpr std::size_t kChunkCount = 9;
 
     // Header (0x60 bytes total)
     uint32_t version   = 0; // observed as 2 in every file checked

@@ -22,21 +22,26 @@ class BtiImage : public esfa::interface::ParsedAsset
 {
 public:
     uint8_t imageFormat = 0;
-    uint8_t unknown1 = 0; // disputed: alpha-enable vs unknown
+    uint8_t alphaEnabled = 0;
     uint16_t width = 0;
     uint16_t height = 0;
     uint8_t wrapS = 0;
     uint8_t wrapT = 0;
-    uint16_t paletteFormat = 0;
+    uint8_t paletteEnabled = 0;
+    uint8_t paletteFormat = 0;
     uint16_t paletteNumEntries = 0;
     uint32_t paletteOffset = 0;
-    uint32_t unknown2 = 0;
-    uint8_t magFilter = 0;
+    uint8_t mipmapEnabled = 0;
+    uint8_t edgeLODEnabled = 0;
+    uint8_t biasClampEnabled = 0;
+    uint8_t maxAnisotropy = 0;
     uint8_t minFilter = 0;
-    uint16_t unknown3 = 0;
+    uint8_t magFilter = 0;
+    int8_t minLOD = 0;
+    int8_t maxLOD = 0;
     uint8_t imageCount = 0;
-    uint8_t unknown4 = 0;
-    uint16_t unknown5 = 0;
+    uint8_t unknown = 0;
+    int16_t lodBias = 0;
     uint32_t dataOffset = 0;
 
     std::vector<uint8_t> imageData;

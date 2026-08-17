@@ -7,7 +7,9 @@
 //  3. Keep item data bytes unchanged.
 //  4. Byte-swap the BTI header in any item with type == 1.
 
+#include <any>
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -15,6 +17,7 @@
 #include <iterator>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "esfa/interface/registry.hpp"
@@ -36,7 +39,7 @@ void WriteU32BE(std::vector<uint8_t>& buf, uint32_t v)
     buf.push_back(static_cast<uint8_t>( v        & 0xFF));
 }
 
-void WriteBytes(std::vector<uint8_t>& buf, const uint8_t* data, size_t size)
+void WriteBytes(std::vector<uint8_t>& buf, const uint8_t* data, std::size_t size)
 {
     buf.insert(buf.end(), data, data + size);
 }
@@ -62,40 +65,37 @@ constexpr uint32_t   kType1   = 1;
 // Swapped fields (from bun.cpp SwapBtiHeaderData):
 //   +0x02  u16  width
 //   +0x04  u16  height
-//   +0x08  u16  paletteFormat
 //   +0x0A  u16  paletteNumEntries
 //   +0x0C  u32  paletteOffset
-//   +0x10  u32  unknown2
-//   +0x16  u16  unknown3
-//   +0x1A  u16  unknown5
+//   +0x1A  s16  lodBias
 //   +0x1C  u32  dataOffset
 const uint8_t kBtiHeader[32] = {
     // +00  imageFormat (u8)
     0x09,
-    // +01  paletteType (u8)
-    0x00,
+    // +01  alphaEnabled (u8)
+    0x01,
     // +02  width  = 0x0040
     0x00, 0x40,
     // +04  height = 0x0020
     0x00, 0x20,
-    // +06  reserved
-    0x00, 0x00,
-    // +08  paletteFormat = 0x0001
-    0x00, 0x01,
+    // +06  wrap modes
+    0x01, 0x02,
+    // +08  palette enabled and format
+    0x01, 0x02,
     // +0A  paletteNumEntries = 0x0004
     0x00, 0x04,
     // +0C  paletteOffset = 0x00000060
     0x00, 0x00, 0x00, 0x60,
-    // +10  unknown2 = 0x00000001
-    0x00, 0x00, 0x00, 0x01,
-    // +14  reserved
-    0x00, 0x00,
-    // +16  unknown3 = 0x0002
-    0x00, 0x02,
-    // +18  reserved
-    0x00, 0x00,
-    // +1A  unknown5 = 0x0003
-    0x00, 0x03,
+    // +10  mipmap, edge LOD, bias clamp, max anisotropy
+    0x01, 0x00, 0x01, 0x02,
+    // +14  min filter and mag filter
+    0x01, 0x00,
+    // +16  min LOD and max LOD
+    0xF8, 0x18,
+    // +18  image count and unknown byte
+    0x01, 0x7A,
+    // +1A  lodBias = -256
+    0xFF, 0x00,
     // +1C  dataOffset = 0x00000080
     0x00, 0x00, 0x00, 0x80,
 };
@@ -338,11 +338,8 @@ int main()
         // height
         Assert16Swapped(beFile, leFile, btiOff + 0x04);
 
-        // reserved
-        AssertBytesUnchanged(beFile, leFile, btiOff + 0x06, 2);
-
-        // paletteFormat
-        Assert16Swapped(beFile, leFile, btiOff + 0x08);
+        // Wrap and palette fields are individual bytes.
+        AssertBytesUnchanged(beFile, leFile, btiOff + 0x06, 4);
 
         // paletteNumEntries
         Assert16Swapped(beFile, leFile, btiOff + 0x0A);
@@ -350,19 +347,10 @@ int main()
         // paletteOffset
         Assert32Swapped(beFile, leFile, btiOff + 0x0C);
 
-        // unknown2
-        Assert32Swapped(beFile, leFile, btiOff + 0x10);
+        // Texture state and LOD byte fields are unchanged.
+        AssertBytesUnchanged(beFile, leFile, btiOff + 0x10, 10);
 
-        // reserved
-        AssertBytesUnchanged(beFile, leFile, btiOff + 0x14, 2);
-
-        // unknown3
-        Assert16Swapped(beFile, leFile, btiOff + 0x16);
-
-        // reserved
-        AssertBytesUnchanged(beFile, leFile, btiOff + 0x18, 2);
-
-        // unknown5
+        // LOD bias
         Assert16Swapped(beFile, leFile, btiOff + 0x1A);
 
         // dataOffset

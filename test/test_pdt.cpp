@@ -4,7 +4,9 @@
 // streamMax == 0 (no stream data) short-circuit and the fully populated
 // streamPackList / adpcmParams / streamPacks path.
 
+#include <any>
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>

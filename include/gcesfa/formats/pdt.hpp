@@ -11,8 +11,11 @@
  *  - https://github.com/AxioDL/musyx
  */
 
+#include <any>
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "esfa/interface/registry.hpp"
@@ -64,9 +67,9 @@ struct PdtAdpcmInfo
 
 struct PdtContainer : public esfa::interface::ParsedAsset
 {
-    static constexpr size_t kHeaderSize          = 0x20;
-    static constexpr size_t kStreamPackEntrySize = 0x20;
-    static constexpr size_t kAdpcmInfoEntrySize  = 0x20;
+    static constexpr std::size_t kHeaderSize          = 0x20;
+    static constexpr std::size_t kStreamPackEntrySize = 0x20;
+    static constexpr std::size_t kAdpcmInfoEntrySize  = 0x20;
 
     PdtHeader header;
 

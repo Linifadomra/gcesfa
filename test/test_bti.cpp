@@ -7,7 +7,9 @@
 //  3. Byte-swap endian-sensitive integer fields.
 //  4. Preserve opaque image/padding bytes.
 
+#include <any>
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -31,7 +33,6 @@ namespace {
 constexpr std::uint32_t kDataOffset = 0x28;
 constexpr std::uint32_t kPaletteOffset = 0x4D;
 
-constexpr std::size_t kHeaderSize = 0x20;
 constexpr std::size_t kImageDataSize = 32;
 constexpr std::size_t kPaletteDataSize = 3;
 constexpr std::size_t kTotalFileSize = 83;
@@ -45,20 +46,27 @@ constexpr std::size_t kPalettePaddingSize = 5;
 // Big-endian BTI:
 //
 //   0x00  image format        = 0x09 (C8)
-//   0x01  palette format      = 0x00
+//   0x01  alpha enabled       = 0x01
 //   0x02  width               = 0x0008
 //   0x04  height              = 0x0004
+//   0x08  palette enabled     = 0x01
+//   0x09  palette format      = 0x02
 //   0x0A  palette entries     = 0x0003
 //   0x0C  palette offset      = 0x0000004D
-//   0x18  image count         = 0x00000001
+//   0x14  min filter          = 0x01
+//   0x15  mag filter          = 0x00
+//   0x16  min LOD             = -8
+//   0x17  max LOD             = 24
+//   0x18  image count         = 0x01
+//   0x1A  LOD bias            = -256
 //   0x1C  image data offset   = 0x00000028
 
 const std::uint8_t kTestBtiBytes[kTotalFileSize] = {
     // Header: 0x00 - 0x1F
-    0x09, 0x00, 0x00, 0x08, 0x00, 0x04, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x4D,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x28,
+    0x09, 0x01, 0x00, 0x08, 0x00, 0x04, 0x01, 0x02,
+    0x01, 0x02, 0x00, 0x03, 0x00, 0x00, 0x00, 0x4D,
+    0x01, 0x00, 0x01, 0x02, 0x01, 0x00, 0xF8, 0x18,
+    0x01, 0x7A, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x28,
 
     // Padding: 0x20 - 0x27
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -112,19 +120,6 @@ std::vector<std::uint8_t> ReadFile(const std::filesystem::path& path)
         std::istreambuf_iterator<char>(in),
         std::istreambuf_iterator<char>()
     };
-}
-
-void AssertBytesEqual(
-    const std::vector<std::uint8_t>& actual,
-    const std::uint8_t* expected,
-    std::size_t size)
-{
-    assert(actual.size() == size);
-
-    for (std::size_t i = 0; i < size; ++i)
-    {
-        assert(actual[i] == expected[i]);
-    }
 }
 
 void Assert16Swapped(
@@ -207,9 +202,24 @@ int main()
             std::static_pointer_cast<gcesfa::formats::BtiImage>(parsed);
 
         assert(beBti->imageFormat == 0x09);
+        assert(beBti->alphaEnabled == 0x01);
         assert(beBti->width == 8);
         assert(beBti->height == 4);
+        assert(beBti->wrapS == 0x01);
+        assert(beBti->wrapT == 0x02);
+        assert(beBti->paletteEnabled == 0x01);
+        assert(beBti->paletteFormat == 0x02);
+        assert(beBti->mipmapEnabled == 0x01);
+        assert(beBti->edgeLODEnabled == 0x00);
+        assert(beBti->biasClampEnabled == 0x01);
+        assert(beBti->maxAnisotropy == 0x02);
+        assert(beBti->minFilter == 0x01);
+        assert(beBti->magFilter == 0x00);
+        assert(beBti->minLOD == -8);
+        assert(beBti->maxLOD == 24);
         assert(beBti->imageCount == 1);
+        assert(beBti->unknown == 0x7A);
+        assert(beBti->lodBias == -256);
 
         assert(beBti->dataOffset == kDataOffset);
         assert(beBti->paletteOffset == kPaletteOffset);
@@ -265,9 +275,8 @@ int main()
         assert(beBytes.size() == kTotalFileSize);
         assert(leBytes.size() == kTotalFileSize);
 
-        // Single-byte fields are unchanged.
-        assert(leBytes[0x00] == beBytes[0x00]);
-        assert(leBytes[0x01] == beBytes[0x01]);
+        // Single-byte fields are never endian-swapped.
+        AssertBytesUnchanged(beBytes, leBytes, 0x00, 0x02);
 
         // width: 0x0008 -> 0x0800 on disk
         Assert16Swapped(beBytes, leBytes, 0x02);
@@ -281,30 +290,20 @@ int main()
         // palette offset: 0x0000004D -> 0x4D000000 on disk
         Assert32Swapped(beBytes, leBytes, 0x0C);
 
-        // never swapped, regardless of endianness.
-        assert(leBytes[0x18] == beBytes[0x18]);
+        AssertBytesUnchanged(beBytes, leBytes, 0x10, 0x0A);
 
-        // unknown8 (u8) never swapped.
-        assert(leBytes[0x19] == beBytes[0x19]);
-
-        // unknown9 (u16)
+        // LOD bias: -256 -> 0x00FF on little-endian disk.
         Assert16Swapped(beBytes, leBytes, 0x1A);
 
         // image data offset: 0x00000028 -> 0x28000000 on disk
         Assert32Swapped(beBytes, leBytes, 0x1C);
 
-        // Unknown/reserved header bytes remain unchanged.
+        // Wrap and palette fields are individual bytes.
         AssertBytesUnchanged(
             beBytes,
             leBytes,
             0x06,
             0x04);
-
-        AssertBytesUnchanged(
-            beBytes,
-            leBytes,
-            0x10,
-            0x08);
 
         // Padding must remain in the same locations.
         AssertBytesUnchanged(
@@ -358,9 +357,24 @@ int main()
                 reparsed);
 
         assert(leBti->imageFormat == beBti->imageFormat);
+        assert(leBti->alphaEnabled == beBti->alphaEnabled);
         assert(leBti->width == beBti->width);
         assert(leBti->height == beBti->height);
+        assert(leBti->wrapS == beBti->wrapS);
+        assert(leBti->wrapT == beBti->wrapT);
+        assert(leBti->paletteEnabled == beBti->paletteEnabled);
+        assert(leBti->paletteFormat == beBti->paletteFormat);
+        assert(leBti->mipmapEnabled == beBti->mipmapEnabled);
+        assert(leBti->edgeLODEnabled == beBti->edgeLODEnabled);
+        assert(leBti->biasClampEnabled == beBti->biasClampEnabled);
+        assert(leBti->maxAnisotropy == beBti->maxAnisotropy);
+        assert(leBti->minFilter == beBti->minFilter);
+        assert(leBti->magFilter == beBti->magFilter);
+        assert(leBti->minLOD == beBti->minLOD);
+        assert(leBti->maxLOD == beBti->maxLOD);
         assert(leBti->imageCount == beBti->imageCount);
+        assert(leBti->unknown == beBti->unknown);
+        assert(leBti->lodBias == beBti->lodBias);
 
         assert(leBti->dataOffset == beBti->dataOffset);
         assert(leBti->paletteOffset == beBti->paletteOffset);

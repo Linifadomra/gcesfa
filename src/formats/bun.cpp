@@ -1,5 +1,7 @@
 #include "gcesfa/formats/bun.hpp"
 
+#include <any>
+#include <cstddef>
 #include <cstring>
 #include <memory>
 #include <utility>
@@ -18,16 +20,16 @@ static uint32_t Swap32(uint32_t val) {
     return ((val >> 24) | ((val & 0x00FF0000) >> 8) | ((val & 0x0000FF00) << 8) | (val << 24));
 }
 
-static void SwapBtiHeaderData(uint8_t* data, size_t size) {
+static void SwapBtiHeaderData(uint8_t* data, std::size_t size) {
     if (!data || size < 32) return;
 
-    auto swapU16At = [&](size_t off) {
+    auto swapU16At = [&](std::size_t off) {
         uint16_t v;
         std::memcpy(&v, data + off, 2);
         v = Swap16(v);
         std::memcpy(data + off, &v, 2);
     };
-    auto swapU32At = [&](size_t off) {
+    auto swapU32At = [&](std::size_t off) {
         uint32_t v;
         std::memcpy(&v, data + off, 4);
         v = Swap32(v);
@@ -36,12 +38,9 @@ static void SwapBtiHeaderData(uint8_t* data, size_t size) {
 
     swapU16At(2);  // width
     swapU16At(4);  // height
-    swapU16At(8);  // paletteFormat
     swapU16At(10); // paletteNumEntries
     swapU32At(12); // paletteOffset
-    swapU32At(16); // unknown2
-    swapU16At(22); // unknown3
-    swapU16At(26); // unknown5
+    swapU16At(26); // lodBias
     swapU32At(28); // dataOffset
 }
 
