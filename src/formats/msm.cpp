@@ -364,10 +364,10 @@ void SwapProjData(std::vector<uint8_t>& projData)
             // fx: tableOff (only the first u32 of the union is meaningful)
             SwapU32At(projData, node + 0x1C);
 
-            // tableOff is relative to this node's own address
-            if (unionFirst != 0)
+            // tableOff is relative to the START of projData
+            if (unionFirst != 0 && unionFirst < projData.size())
             {
-                SwapFxData(projData, node + unionFirst);
+                SwapFxData(projData, unionFirst);
             }
         }
 
@@ -406,18 +406,22 @@ void SwapTEntryChain(std::vector<uint8_t>& arrData, size_t start, std::unordered
             break;
         }
 
-        // Read regionIndex to decide sentinel status correctly.
-        int16_t regionIndexBE = static_cast<int16_t>(
+        uint16_t patternBE = static_cast<uint16_t>(
             (static_cast<uint16_t>(arrData[pos + 0x8]) << 8) | arrData[pos + 0x9]);
 
-        SwapU32At(arrData, pos + 0x0); // m_startTick
-        SwapU16At(arrData, pos + 0x8); // m_regionIndex
-        SwapU16At(arrData, pos + 0xA); // m_loopToRegion
+        SwapU32At(arrData, pos + 0x0); // time
+        SwapU16At(arrData, pos + 0x8); // pattern
 
-        if (regionIndexBE < 0)
+        if (patternBE == 0xFFFE)
+        {
+            SwapU16At(arrData, pos + 0xA); // loop target index
+            break;
+        }
+        if (patternBE == 0xFFFF)
         {
             break;
         }
+        // transpose (0xA) and velocityAdd (0xB) are single s8 bytes
         pos += kTEntrySize;
     }
 }
@@ -434,6 +438,40 @@ void SwapMidiSetup(std::vector<uint8_t>& arrData, size_t start)
             break;
         }
         pos += kMidiSetupEntrySize;
+    }
+}
+
+void SwapNoteData(std::vector<uint8_t>& arrData, size_t noteStart)
+{
+    size_t pos = noteStart;
+    while (pos + 4 <= arrData.size())
+    {
+        uint8_t key = arrData[pos + 2];
+        uint8_t vel = arrData[pos + 3];
+
+        SwapU16At(arrData, pos); // time (u16)
+
+        if (key == 0xFF && vel == 0xFF)
+        {
+            // End of pattern marker
+            break;
+        }
+
+        if ((key & 0x80) != 0 || (key | vel) == 0)
+        {
+            // Control change / program change / nop (4 bytes)
+            pos += 4;
+        }
+        else
+        {
+            // Note event (6 bytes): time (2) + key (1) + vel (1) + length (2)
+            if (pos + 6 > arrData.size())
+            {
+                break;
+            }
+            SwapU16At(arrData, pos + 4); // length (u16)
+            pos += 6;
+        }
     }
 }
 
@@ -516,13 +554,9 @@ void SwapArrData(std::vector<uint8_t>& arrData)
         std::unordered_set<uint32_t> visitedPatternOffs;
         uint32_t tableLimit = static_cast<uint32_t>(arrData.size());
 
-        for (size_t i = 0; i < kTrackTabEntryCount; ++i)
+        for (size_t i = 0; pTab + (i + 1) * 4 <= tableLimit; ++i)
         {
             size_t entryPos = pTab + i * 4;
-            if (entryPos + 4 > tableLimit)
-            {
-                break;
-            }
             uint32_t off = ReadBeU32(arrData, entryPos);
             if (off == 0)
             {
@@ -537,10 +571,6 @@ void SwapArrData(std::vector<uint8_t>& arrData)
             {
                 tableLimit = off;
             }
-            if (entryPos + 4 > tableLimit)
-            {
-                break;
-            }
             SwapU32At(arrData, entryPos);
             if (visitedPatternOffs.insert(off).second)
             {
@@ -549,10 +579,13 @@ void SwapArrData(std::vector<uint8_t>& arrData)
         }
         for (uint32_t off : patternOffs)
         {
-            // Note data begins at +0xC; only swap the 3 header words.
-            SwapU32At(arrData, off + 0x0);
-            SwapU32At(arrData, off + 0x4);
-            SwapU32At(arrData, off + 0x8);
+            if (off + 12 <= arrData.size())
+            {
+                SwapU32At(arrData, off + 0x0); // headerLen
+                SwapU32At(arrData, off + 0x4); // pitchBend
+                SwapU32At(arrData, off + 0x8); // modulation
+                SwapNoteData(arrData, off + 0xC);
+            }
         }
     }
 
@@ -715,6 +748,23 @@ MsmGroup ReadGroup(
     uint32_t sampAbsOffset = chunk6Offset + dirEntry.sampDataOffset;
     group.sampData = ReadRawBlob(reader, sampAbsOffset, dirEntry.sampDataSize);
 
+    // Swap PCM16 samples (format == 2 or 6) from Big-Endian to host/LE
+    for (const auto& sample : group.sdirSamples)
+    {
+        uint32_t fmt = sample.entry.numSamplesAndFmt >> 24;
+        if (fmt == 2 || fmt == 6)
+        {
+            uint32_t numSamples = sample.entry.numSamplesAndFmt & 0xFFFFFF;
+            size_t sampleStart = sample.entry.sampleOffset;
+            size_t sampleBytes = static_cast<size_t>(numSamples) * 2;
+            size_t sampleEnd = std::min(sampleStart + sampleBytes, group.sampData.size());
+            for (size_t pos = sampleStart; pos + 2 <= sampleEnd; pos += 2)
+            {
+                SwapU16At(group.sampData, pos);
+            }
+        }
+    }
+
     return group;
 }
 
@@ -860,21 +910,20 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
     }
 
     // Chunk 4: MSM_SE[]
-    // Each entry: gid(u16), fxId(u16), priority(u16), pitchBend(u16),
-    //             vol(u8), pan(u8), unk0A(u16), unk0C(u16), unk0E(u16)
+    // Each entry (0x10 bytes):
+    //   0x0: gid (u16), 0x2: fxId (u16), 0x4: vol (s8), 0x5: pan (s8),
+    //   0x6: pitchBend (s16), 0x8: span (u8), 0x9: reverb (u8),
+    //   0xA: chorus (u8), 0xB: emitterF (s8), 0xC: emiComp (s8), 0xD..0xF: pad[3]
     msm->chunk4Raw = ReadRawBlob(reader, msm->chunkOffsets[4], msm->chunkSizes[4]);
     {
         constexpr size_t kSeEntrySize = 16;
         for (size_t i = 0; i + kSeEntrySize <= msm->chunk4Raw.size(); i += kSeEntrySize)
         {
-            SwapU16At(msm->chunk4Raw, i + 0x0); // gid
-            SwapU16At(msm->chunk4Raw, i + 0x2); // fxId
-            SwapU16At(msm->chunk4Raw, i + 0x4); // priority
-            SwapU16At(msm->chunk4Raw, i + 0x6); // pitchBend
-            // vol/pan at 0x8/0x9 are u8, no swap
-            SwapU16At(msm->chunk4Raw, i + 0xA); // unknown
-            SwapU16At(msm->chunk4Raw, i + 0xC); // unknown
-            SwapU16At(msm->chunk4Raw, i + 0xE); // unknown
+            SwapU16At(msm->chunk4Raw, i + 0x0); // gid (u16)
+            SwapU16At(msm->chunk4Raw, i + 0x2); // fxId (u16)
+            // vol (s8) at 0x4 and pan (s8) at 0x5 are 1-byte fields
+            SwapU16At(msm->chunk4Raw, i + 0x6); // pitchBend (s16)
+            // span(0x8), reverb(0x9), chorus(0xA), emitterF(0xB), emiComp(0xC), pad(0xD..0xF)
         }
     }
     // Chunk 7: unknown structure, appears to be two 80-entry tables (2 x u16 per entry)
