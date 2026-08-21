@@ -39,9 +39,9 @@ static void SwapBtiHeaderData(uint8_t* data, size_t size) {
     swapU16At(8);  // paletteFormat
     swapU16At(10); // paletteNumEntries
     swapU32At(12); // paletteOffset
-    swapU32At(16); // unknown2
-    swapU16At(22); // unknown3
-    swapU16At(26); // unknown5
+    swapU32At(16); // mipmapEnabled
+    swapU16At(22); // lodMinMax
+    swapU16At(26); // lodBias
     swapU32At(28); // dataOffset
 }
 
