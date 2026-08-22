@@ -496,7 +496,6 @@ void AssertMsmEqual(const MsmContainer& a, const MsmContainer& b)
         assert(xa.unionTail == xb.unionTail);
     }
     assert(a.chunk4Raw == b.chunk4Raw);
-    assert(a.chunk7Raw == b.chunk7Raw);
     assert(a.chunk8Raw == b.chunk8Raw);
 
     assert(a.groupDirectory.size() == b.groupDirectory.size());
@@ -552,9 +551,7 @@ void AssertMsmEqual(const MsmContainer& a, const MsmContainer& b)
             assert(sampA.entry.reserved0 == sampB.entry.reserved0);
             assert(sampA.entry.sampleOffset == sampB.entry.sampleOffset);
             assert(sampA.entry.unknown0 == sampB.entry.unknown0);
-            assert(sampA.entry.pitch == sampB.entry.pitch);
-            assert(sampA.entry.reserved1 == sampB.entry.reserved1);
-            assert(sampA.entry.sampleRate == sampB.entry.sampleRate);
+            assert(sampA.entry.info == sampB.entry.info);
             assert(sampA.entry.numSamplesAndFmt == sampB.entry.numSamplesAndFmt);
             assert(sampA.entry.loopStartSample == sampB.entry.loopStartSample);
             assert(sampA.entry.loopLengthSamples == sampB.entry.loopLengthSamples);
@@ -674,7 +671,7 @@ int main()
             }
         }
         assert((beMsm->chunk4Raw == std::vector<std::uint8_t>{0x11, 0x22, 0x33, 0x44}));
-        assert((beMsm->chunk7Raw == std::vector<std::uint8_t>{0x55, 0x66, 0x77, 0x88}));
+        assert((beMsm->chunk7Raw == std::vector<std::uint8_t>{0x66, 0x55, 0x88, 0x77}));
         assert((beMsm->chunk8Raw == std::vector<std::uint8_t>{0x99, 0xA0, 0xB0, 0xC0}));
 
         assert(beMsm->groupDirectory.size() == 1);
@@ -714,9 +711,8 @@ int main()
             assert(grp.sdirSamples.size() == 1);
             const auto& samp = grp.sdirSamples[0];
             assert(samp.entry.sampleId == 1);
-            assert(samp.entry.sampleRate == 0x7D00);
+            assert(samp.entry.info == 0x3C007D00);
             assert(samp.entry.numSamplesAndFmt == 0x05000100);
-            assert(samp.entry.pitch == 60);
             assert(samp.entry.adpcmParmOffset == kAdpcmParmOffsetValue);
             assert(samp.coefs.bytesPerFrame == 8);
             assert(samp.coefs.hist2 == -5);
@@ -810,9 +806,12 @@ int main()
         Assert32Swapped(beBytes, leBytes, kAuxCrosstalkOffset);
         AssertBytesUnchanged(beBytes, leBytes, kAuxUnionTailOffset, kAuxUnionTailSize);
 
-        // Chunk 4/7/8: opaque, never swapped
+        // Chunk 4: raw blob (smaller than 16 bytes)
         AssertBytesUnchanged(beBytes, leBytes, kChunk4Offset, kChunk4Size);
-        AssertBytesUnchanged(beBytes, leBytes, kChunk7Offset, kChunk7Size);
+        // Chunk 7: 2x u16 entries
+        Assert16Swapped(beBytes, leBytes, kChunk7Offset + 0);
+        Assert16Swapped(beBytes, leBytes, kChunk7Offset + 2);
+        // Chunk 8: opaque byte data
         AssertBytesUnchanged(beBytes, leBytes, kChunk8Offset, kChunk8Size);
 
         // Chunk 2: group directory
@@ -847,9 +846,7 @@ int main()
         Assert16Swapped(beBytes, leBytes, kSdirReserved0Offset);
         Assert32Swapped(beBytes, leBytes, kSampleOffsetFieldOffset);
         Assert32Swapped(beBytes, leBytes, kUnknown0Offset);
-        assert(leBytes[kPitchOffset] == beBytes[kPitchOffset]);
-        assert(leBytes[kSdirReserved1Offset] == beBytes[kSdirReserved1Offset]);
-        Assert16Swapped(beBytes, leBytes, kSampleRateOffset);
+        Assert32Swapped(beBytes, leBytes, kPitchOffset); // SAMPLE_HEADER.info (u32)
         Assert32Swapped(beBytes, leBytes, kNumSamplesAndFmtOffset);
         Assert32Swapped(beBytes, leBytes, kLoopStartSampleOffset);
         Assert32Swapped(beBytes, leBytes, kLoopLengthSamplesOffset);

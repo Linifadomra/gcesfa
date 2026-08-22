@@ -78,21 +78,21 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBti(
     auto bti = std::make_shared<gcesfa::formats::BtiImage>();
 
     bti->imageFormat       = reader.ReadUByte();
-    bti->unknown1          = reader.ReadUByte();
+    bti->alphaSetting      = reader.ReadUByte();
     bti->width             = reader.ReadUInt16();
-    bti->height             = reader.ReadUInt16();
+    bti->height            = reader.ReadUInt16();
     bti->wrapS             = reader.ReadUByte();
     bti->wrapT             = reader.ReadUByte();
     bti->paletteFormat     = reader.ReadUInt16();
     bti->paletteNumEntries = reader.ReadUInt16();
     bti->paletteOffset     = reader.ReadUInt32();
-    bti->unknown2          = reader.ReadUInt32();
+    bti->mipmapEnabled     = reader.ReadUInt32();
     bti->magFilter         = reader.ReadUByte();
     bti->minFilter         = reader.ReadUByte();
-    bti->unknown3          = reader.ReadUInt16();
+    bti->lodMinMax         = reader.ReadUInt16();
     bti->imageCount        = reader.ReadUByte();
-    bti->unknown4          = reader.ReadUByte();
-    bti->unknown5          = reader.ReadUInt16();
+    bti->padding           = reader.ReadUByte();
+    bti->lodBias           = reader.ReadUInt16();
     bti->dataOffset        = reader.ReadUInt32();
 
     size_t imageDataSize = ComputeImageDataSize(
@@ -123,7 +123,7 @@ void ExportBti(
     auto bti = std::static_pointer_cast<gcesfa::formats::BtiImage>(asset);
 
     writer.Write(bti->imageFormat);
-    writer.Write(bti->unknown1);
+    writer.Write(bti->alphaSetting);
     writer.Write(bti->width);
     writer.Write(bti->height);
     writer.Write(bti->wrapS);
@@ -131,13 +131,13 @@ void ExportBti(
     writer.Write(bti->paletteFormat);
     writer.Write(bti->paletteNumEntries);
     writer.Write(bti->paletteOffset);
-    writer.Write(bti->unknown2);
+    writer.Write(bti->mipmapEnabled);
     writer.Write(bti->magFilter);
     writer.Write(bti->minFilter);
-    writer.Write(bti->unknown3);
+    writer.Write(bti->lodMinMax);
     writer.Write(bti->imageCount);
-    writer.Write(bti->unknown4);
-    writer.Write(bti->unknown5);
+    writer.Write(bti->padding);
+    writer.Write(bti->lodBias);
     writer.Write(bti->dataOffset);
 
     writer.Seek(static_cast<int64_t>(bti->dataOffset), esfa::stream::SeekOffsetType::Start);
