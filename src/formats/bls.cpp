@@ -46,7 +46,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBls(
     bls->header.magic2 = reader.ReadUInt32();
     bls->header.fileSize = reader.ReadUInt32();
     bls->header.blockNum = reader.ReadUInt32();
-    for (int i = 0; i < 16; ++i) {
+    for (size_t i = 0; i < 16; ++i) {
         bls->header.svnRevision[i] = reader.ReadUByte();
     }
 
@@ -114,7 +114,7 @@ void ExportBls(
     gcesfa::utils::WriteFourCC(writer, bls->header.magic2);
     writer.Write(totalFileSize);
     writer.Write(static_cast<uint32_t>(bls->blocks.size()));
-    for (int i = 0; i < 16; ++i) {
+    for (size_t i = 0; i < 16; ++i) {
         writer.Write(bls->header.svnRevision[i]);
     }
 

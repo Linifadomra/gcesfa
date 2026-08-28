@@ -12,7 +12,6 @@
  */
 
 #include <cstdint>
-#include <memory>
 #include <vector>
 
 #include "esfa/interface/asset.hpp"
@@ -30,97 +29,107 @@ enum class BmgBlockKind {
     Generic,
 };
 
+// Message File Header (0x20 bytes).
 struct BmgHeader {
-    uint64_t magic = 0x4D455347626D6731ULL; // 'MESGbmg1'
-    uint32_t fileSize = 0;
-    uint32_t sectionNum = 0;
-    uint8_t encoding = 1;                   // 1 = CP1252, 2 = UTF-16BE, 3 = Shift-JIS, 4 = UTF-8
-    uint8_t padding[15] = {0};
+    uint64_t magic = 0x4D455347626D6731ULL; ///< Magic identifier 'MESGbmg1' (8 bytes)
+    uint32_t fileSize = 0;                  ///< Total file size in bytes
+    uint32_t sectionNum = 0;                ///< Number of sections in file
+    uint8_t encoding = 1;                   ///< Text encoding (1 = CP1252, 2 = UTF-16BE, 3 = Shift-JIS, 4 = UTF-8)
+    uint8_t padding[15] = {0};              ///< Header padding to 0x20 bytes
 };
 
+// Message Info Entry (0x14 bytes).
 struct BmgInf1Entry {
-    uint32_t stringOffset = 0;
-    uint16_t messageId = 0;
-    uint16_t eventLabelId = 0;
-    uint8_t seSpeaker = 0;
-    uint8_t fukiKind = 0;
-    uint8_t outputType = 0;
-    uint8_t fukiPosType = 0;
-    uint8_t subMsgIndex = 0xFF;             // 0x0C: Sub-message or item variant index (0xFF = none)
-    uint8_t arrange = 0;                    // 0x0D: Text alignment arrangement (0 = left, 1 = center)
-    uint8_t seMood = 0;
-    uint8_t cameraId = 0;
-    uint8_t baseAnmId = 0;
-    uint8_t faceAnmId = 0;
-    uint16_t boxLineCount = 0;              // 0x12: Textbox line count limit (high byte: lines 1, 4, 9)
-    std::vector<uint8_t> extra;
+    uint32_t stringOffset = 0;              ///< Byte offset to message string in DAT1/STR1 data section
+    uint16_t messageId = 0;                 ///< Message ID
+    uint16_t eventLabelId = 0;              ///< Event flow label identifier
+    uint8_t seSpeaker = 0;                  ///< Sound effect speaker ID
+    uint8_t fukiKind = 0;                   ///< Balloon / dialogue window style
+    uint8_t outputType = 0;                 ///< Dialogue output mode
+    uint8_t fukiPosType = 0;                ///< Dialogue balloon placement position
+    uint8_t subMsgIndex = 0xFF;             ///< Sub-message or item variant index (0xFF = none)
+    uint8_t arrange = 0;                    ///< Text alignment arrangement (0 = left, 1 = center)
+    uint8_t seMood = 0;                     ///< Sound effect mood / pitch modulation
+    uint8_t cameraId = 0;                   ///< Camera animation ID
+    uint8_t baseAnmId = 0;                  ///< Speaker base animation ID
+    uint8_t faceAnmId = 0;                  ///< Speaker facial animation ID
+    uint16_t boxLineCount = 0;              ///< Textbox line count limit (high byte: lines 1, 4, 9)
+    std::vector<uint8_t> extra;             ///< Extra entry attributes if entrySize > 0x14
 };
 
+// Message Info Block (0x10 bytes).
 struct BmgInf1Block {
-    uint32_t tag = 0x494E4631;              // 'INF1'
-    uint32_t size = 0;
-    uint16_t entryNum = 0;
-    uint16_t entrySize = 0;
-    uint32_t padding = 0;
-    std::vector<BmgInf1Entry> entries;
-    std::vector<uint8_t> extraPadding;
+    uint32_t tag = 0x494E4631;              ///< FourCC section tag 'INF1'
+    uint32_t size = 0;                      ///< Block size in bytes
+    uint16_t entryNum = 0;                  ///< Number of message entries in section
+    uint16_t entrySize = 0;                 ///< Size of each message info entry in bytes (typically 0x14)
+    uint32_t padding = 0;                   ///< Alignment padding
+    std::vector<BmgInf1Entry> entries;      ///< Message metadata entries
+    std::vector<uint8_t> extraPadding;      ///< Section padding bytes
 };
 
+// Raw Message Data Block (0x08 bytes).
 struct BmgDat1Block {
-    uint32_t tag = 0x44415431;              // 'DAT1'
-    uint32_t size = 0;
-    std::vector<uint8_t> data;
+    uint32_t tag = 0x44415431;              ///< FourCC section tag 'DAT1'
+    uint32_t size = 0;                      ///< Block size in bytes
+    std::vector<uint8_t> data;              ///< Message text string pool payload
 };
 
+// Raw Message String Block (0x08 bytes).
 struct BmgStr1Block {
-    uint32_t tag = 0x53545231;              // 'STR1'
-    uint32_t size = 0;
-    std::vector<uint8_t> data;
+    uint32_t tag = 0x53545231;              ///< FourCC section tag 'STR1'
+    uint32_t size = 0;                      ///< Block size in bytes
+    std::vector<uint8_t> data;              ///< Message text string pool payload
 };
 
+// Message ID List Block (0x10 bytes).
 struct BmgMid1Block {
-    uint32_t tag = 0x4D494431;              // 'MID1'
-    uint32_t size = 0;
-    uint16_t entryNum = 0;
-    uint8_t format = 0;
-    uint8_t padding = 0;
-    uint32_t reserved = 0;
-    std::vector<uint32_t> messageIDs;
-    std::vector<uint8_t> extraPadding;
+    uint32_t tag = 0x4D494431;              ///< FourCC section tag 'MID1'
+    uint32_t size = 0;                      ///< Block size in bytes
+    uint16_t entryNum = 0;                  ///< Number of message ID entries
+    uint8_t format = 0;                     ///< ID entry format
+    uint8_t padding = 0;                    ///< Alignment padding
+    uint32_t reserved = 0;                  ///< Reserved field
+    std::vector<uint32_t> messageIDs;       ///< List of unique message IDs
+    std::vector<uint8_t> extraPadding;      ///< Section padding bytes
 };
 
+// Dialogue Flow Node (0x08 bytes).
 struct BmgFlowNode {
-    uint8_t type = 0;
-    uint8_t field01 = 0;
-    uint16_t msgIndex = 0;
-    uint16_t nextNodeIndex = 0;
-    uint16_t param = 0;
+    uint8_t type = 0;                       ///< Flow node type (0 = branch, 1 = event, 2 = jump)
+    uint8_t field01 = 0;                    ///< Node flags or action index
+    uint16_t msgIndex = 0;                  ///< Message index in INF1 table
+    uint16_t nextNodeIndex = 0;             ///< Default next node index in flow graph
+    uint16_t param = 0;                     ///< Flow condition parameter or branch index
 };
 
+// Dialogue Flow Block (0x10 bytes).
 struct BmgFlw1Block {
-    uint32_t tag = 0x464C5731;              // 'FLW1'
-    uint32_t size = 0;
-    uint16_t nodeNum = 0;
-    uint16_t branchNum = 0;
-    uint32_t padding = 0;
-    std::vector<BmgFlowNode> nodes;
-    std::vector<uint16_t> branches;
-    std::vector<uint8_t> extraPadding;
+    uint32_t tag = 0x464C5731;              ///< FourCC section tag 'FLW1'
+    uint32_t size = 0;                      ///< Block size in bytes
+    uint16_t nodeNum = 0;                   ///< Number of flow nodes in table
+    uint16_t branchNum = 0;                 ///< Number of branch table entries
+    uint32_t padding = 0;                   ///< Alignment padding
+    std::vector<BmgFlowNode> nodes;         ///< Dialogue flow nodes
+    std::vector<uint16_t> branches;         ///< Branch target indices
+    std::vector<uint8_t> extraPadding;      ///< Section padding bytes
 };
 
+// Dialogue Flow Info Block (0x10 bytes).
 struct BmgFli1Block {
-    uint32_t tag = 0x464C4931;              // 'FLI1'
-    uint32_t size = 0;
-    uint16_t entryNum = 0;
-    uint16_t entrySize = 0;
-    uint32_t padding = 0;
-    std::vector<uint8_t> data;
+    uint32_t tag = 0x464C4931;              ///< FourCC section tag 'FLI1'
+    uint32_t size = 0;                      ///< Block size in bytes
+    uint16_t entryNum = 0;                  ///< Number of entries in table
+    uint16_t entrySize = 0;                 ///< Size of each entry in bytes
+    uint32_t padding = 0;                   ///< Alignment padding
+    std::vector<uint8_t> data;              ///< Raw flow info entries payload
 };
 
+// Generic Message Block Header (0x08 bytes).
 struct BmgGenericBlock {
-    uint32_t tag = 0;
-    uint32_t size = 0;
-    std::vector<uint8_t> data;
+    uint32_t tag = 0;                       ///< FourCC section tag
+    uint32_t size = 0;                      ///< Block size in bytes
+    std::vector<uint8_t> data;              ///< Raw block payload
 };
 
 struct BmgBlockItem {
@@ -136,10 +145,11 @@ struct BmgBlockItem {
     BmgGenericBlock generic;
 };
 
+// Top-Level Asset Representation for .bmg files.
 class BmgFile : public esfa::interface::ParsedAsset {
 public:
-    BmgHeader header;
-    std::vector<BmgBlockItem> blocks;
+    BmgHeader header;                       ///< Message file header (0x20 bytes)
+    std::vector<BmgBlockItem> blocks;       ///< Message text and metadata sections
 };
 
 void RegisterBmg(esfa::interface::Registry& registry);

@@ -832,27 +832,27 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
 
     // Chunk 0: MSM_INFO (typed, field-swapped)
     reader.Seek(msm->chunkOffsets[0], esfa::stream::SeekOffsetType::Start);
-    msm->info.voices      = reader.ReadByte();
-    msm->info.music       = reader.ReadByte();
-    msm->info.sfx         = reader.ReadByte();
-    msm->info.grpMax      = reader.ReadByte();
+    msm->info.voices      = reader.ReadUByte();
+    msm->info.music       = reader.ReadUByte();
+    msm->info.sfx         = reader.ReadUByte();
+    msm->info.grpMax      = reader.ReadUByte();
     msm->info.musMax      = reader.ReadUInt16();
     msm->info.seMax       = reader.ReadUInt16();
-    msm->info.musChanMax  = reader.ReadByte();
-    msm->info.stackDepthA = reader.ReadByte();
-    msm->info.stackDepthB = reader.ReadByte();
-    msm->info.surroundF   = reader.ReadByte();
+    msm->info.musChanMax  = reader.ReadUByte();
+    msm->info.stackDepthA = reader.ReadUByte();
+    msm->info.stackDepthB = reader.ReadUByte();
+    msm->info.surroundF   = reader.ReadUByte();
     reader.Read(reinterpret_cast<char*>(msm->info.unkC.data()),
                 static_cast<int32_t>(msm->info.unkC.size()));
-    msm->info.auxParamA  = reader.ReadByte();
-    msm->info.auxParamB  = reader.ReadByte();
+    msm->info.auxParamA  = reader.ReadUByte();
+    msm->info.auxParamB  = reader.ReadUByte();
     msm->info.minMem       = reader.ReadInt32();
     msm->info.aramSize     = reader.ReadInt32();
     msm->info.grpBufSizeA  = reader.ReadInt32();
     msm->info.grpBufSizeB  = reader.ReadInt32();
     msm->info.dummyMusSize = reader.ReadInt32();
     msm->info.unk24        = reader.ReadInt32();
-    msm->info.baseGrpNum  = reader.ReadByte();
+    msm->info.baseGrpNum  = reader.ReadUByte();
     reader.Read(reinterpret_cast<char*>(msm->info.baseGrp.data()),
                 static_cast<int32_t>(msm->info.baseGrp.size()));
 

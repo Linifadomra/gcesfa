@@ -11,7 +11,7 @@ namespace gcesfa {
 struct GcContext
 {
     esfa::interface::Registry* registry = nullptr;
-    // future: GC-specific addressing state, etc.
+    // GC-specific addressing and parsing context state
 };
 
 inline esfa::interface::Registry& GetRegistry(std::any& ctx)

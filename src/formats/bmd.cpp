@@ -44,7 +44,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmd(
     bmd->header.magic2 = reader.ReadUInt32();
     bmd->header.fileSize = reader.ReadUInt32();
     bmd->header.blockNum = reader.ReadUInt32();
-    for (int i = 0; i < 16; ++i) {
+    for (size_t i = 0; i < 16; ++i) {
         bmd->header.svnRevision[i] = reader.ReadUByte();
     }
 
@@ -113,7 +113,7 @@ void ExportBmd(
     gcesfa::utils::WriteFourCC(writer, bmd->header.magic2);
     writer.Write(totalFileSize);
     writer.Write(static_cast<uint32_t>(bmd->blocks.size()));
-    for (int i = 0; i < 16; ++i) {
+    for (size_t i = 0; i < 16; ++i) {
         writer.Write(bmd->header.svnRevision[i]);
     }
 

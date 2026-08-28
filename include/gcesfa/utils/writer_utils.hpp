@@ -34,9 +34,18 @@ inline T Align32(T val) {
     return (val + 31) & ~static_cast<T>(31);
 }
 
+#include <array>
+
 inline void WriteBytes(esfa::binary::Writer& writer, const void* data, size_t size) {
     if (size > 0 && data != nullptr) {
         writer.Write(const_cast<char*>(reinterpret_cast<const char*>(data)), size);
+    }
+}
+
+template <typename T, size_t N>
+inline void WriteBytes(esfa::binary::Writer& writer, const std::array<T, N>& arr, size_t size = N * sizeof(T)) {
+    if (size > 0) {
+        writer.Write(const_cast<char*>(reinterpret_cast<const char*>(arr.data())), size);
     }
 }
 

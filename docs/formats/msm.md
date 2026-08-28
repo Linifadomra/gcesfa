@@ -440,25 +440,3 @@ Group Bank Container. Combines chunk 5 bank metadata and chunk 6 audio samples.
 | - | `vector<u8>` | `sampData` | Raw ADPCM audio sample stream in chunk 6 |
 
 ---
-
-### `MsmContainer` (0x98 bytes)
-
-Top-Level Asset Representation for .msm files.
-
-| Offset | Type | Name | Description |
-|--------|------|------|-------------|
-| 0x00 | `u32` | `version` | Format version number |
-| 0x04 | `u32` | `reserved0` | Reserved alignment field |
-| 0x08 | `u32[9]` | `chunkOffsets` | Absolute file offsets for chunks 0 through 8 |
-| 0x2C | `u32[9]` | `chunkSizes` | Byte sizes for chunks 0 through 8 |
-| 0x50 | `u8[8]` | `headerPadding` | Header alignment padding bytes from 0x58 to 0x60 |
-| 0x58 | `MsmInfo` | `info` | Chunk 0: system audio configuration (MSM_INFO) |
-| - | `vector<MsmAuxParam>` | `auxParams` | Chunk 1: audio effects parameter array (MSM_AUXPARAM) |
-| - | `vector<MsmGroupDirEntry>` | `groupDirectory` | Chunk 2: sound group directory (MSM_GRP_INFO) |
-| - | `vector<MsmSequenceDirEntry>` | `sequenceDirectory` | Chunk 3: music sequence directory (MSM_SONG_INFO) |
-| - | `vector<u8>` | `chunk4Raw` | Chunk 4: sound effect definitions (MSM_SE) |
-| - | `vector<MsmGroup>` | `groups` | Chunks 5 and 6: sound groups containing instrument banks and audio samples |
-| - | `vector<u8>` | `chunk7Raw` | Chunk 7: sequence index lookup table |
-| - | `vector<u8>` | `chunk8Raw` | Chunk 8: auxiliary sequence metadata table |
-
----

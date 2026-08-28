@@ -80,7 +80,7 @@ def parse_type_size(type_str: str, known_structs: Dict[str, int], known_constant
         elem_size, disp_elem = parse_type_size(elem_type, known_structs, known_constants)
         return elem_size * count, f"{disp_elem}[{count}]"
 
-    raw_array_match = re.match(r"([A-Za-z0-9_:]+)\s*\[\s*([A-Za-z0-9_]+)\s*\]", clean_type)
+    raw_array_match = re.search(r"^(.*?)\s*\[\s*([A-Za-z0-9_]+)\s*\]$", clean_type)
     if raw_array_match:
         elem_type = raw_array_match.group(1).strip()
         count_str = raw_array_match.group(2).strip()
@@ -211,13 +211,15 @@ def parse_header_file(file_path: Path) -> HeaderDoc:
     struct_blocks = find_struct_blocks(content)
 
     for struct_name, body, start_idx, struct_desc in struct_blocks:
-        size_from_comment = None
         size_match = re.search(r"(?:0x([0-9a-fA-F]+)|\b(\d+)\b)\s*bytes", struct_desc)
         if size_match:
             if size_match.group(1):
-                size_from_comment = int(size_match.group(1), 16)
+                known_structs[struct_name] = int(size_match.group(1), 16)
             elif size_match.group(2):
-                size_from_comment = int(size_match.group(2))
+                known_structs[struct_name] = int(size_match.group(2))
+
+    for struct_name, body, start_idx, struct_desc in struct_blocks:
+        size_from_comment = known_structs.get(struct_name)
 
         struct_doc = StructDoc(name=struct_name, description=clean_description(struct_desc))
 
@@ -244,7 +246,7 @@ def parse_header_file(file_path: Path) -> HeaderDoc:
             if "=" in decl:
                 decl = decl.split("=", 1)[0].strip()
 
-            m = re.search(r"^(.*?)\s+([A-Za-z0-9_]+)(?:\[(\d+)\])?$", decl)
+            m = re.search(r"^(.*?)\s+([A-Za-z0-9_]+)((?:\[[^\]]+\])+)?$", decl)
             if not m:
                 continue
 
@@ -258,7 +260,7 @@ def parse_header_file(file_path: Path) -> HeaderDoc:
                 continue
 
             if arr_dim:
-                raw_type = f"{raw_type}[{arr_dim}]"
+                raw_type = f"{raw_type}{arr_dim}"
 
             f_size, disp_type = parse_type_size(raw_type, known_structs, known_constants)
 
@@ -275,6 +277,11 @@ def parse_header_file(file_path: Path) -> HeaderDoc:
             )
             if f_size > 0:
                 cur_offset += f_size
+
+        if "ParsedAsset" in content[start_idx:start_idx+100] and struct_name not in ("BtiImage", "RarcArchive"):
+            continue
+        if struct_name.endswith("BlockItem"):
+            continue
 
         struct_doc.size_bytes = size_from_comment if size_from_comment else cur_offset
         known_structs[struct_name] = struct_doc.size_bytes

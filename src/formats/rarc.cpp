@@ -788,6 +788,12 @@ void ExportRarc(
                      rarc->stringTable.size());
     }
 
+    // Pad from end of string table to fileDataOffset
+    if (fileDataOffset > unalignedDataOffset) {
+        std::vector<char> pad(fileDataOffset - unalignedDataOffset, 0);
+        writer.Write(pad.data(), pad.size());
+    }
+
     // 8. Write File Payloads (with 32-byte alignment padding)
     uint32_t currentWrittenOffset = 0;
     for (const auto& entry : rarc->fileEntries) {

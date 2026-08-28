@@ -46,7 +46,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBck(
     bck->header.magic2 = reader.ReadUInt32();
     bck->header.fileSize = reader.ReadUInt32();
     bck->header.blockNum = reader.ReadUInt32();
-    for (int i = 0; i < 16; ++i) {
+    for (size_t i = 0; i < 16; ++i) {
         bck->header.svnRevision[i] = reader.ReadUByte();
     }
 
@@ -114,7 +114,7 @@ void ExportBck(
     gcesfa::utils::WriteFourCC(writer, bck->header.magic2);
     writer.Write(totalFileSize);
     writer.Write(static_cast<uint32_t>(bck->blocks.size()));
-    for (int i = 0; i < 12; ++i) {
+    for (size_t i = 0; i < 12; ++i) {
         writer.Write(bck->header.svnRevision[i]);
     }
     if (swapToLE) {
@@ -124,7 +124,7 @@ void ExportBck(
                                   static_cast<uint32_t>(bck->header.svnRevision[15]);
         writer.Write(someDataOffset);
     } else {
-        for (int i = 12; i < 16; ++i) {
+        for (size_t i = 12; i < 16; ++i) {
             writer.Write(bck->header.svnRevision[i]);
         }
     }

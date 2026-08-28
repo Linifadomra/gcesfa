@@ -46,7 +46,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBva(
     bva->header.magic2 = reader.ReadUInt32();
     bva->header.fileSize = reader.ReadUInt32();
     bva->header.blockNum = reader.ReadUInt32();
-    for (int i = 0; i < 16; ++i) {
+    for (size_t i = 0; i < 16; ++i) {
         bva->header.svnRevision[i] = reader.ReadUByte();
     }
 
@@ -114,7 +114,7 @@ void ExportBva(
     gcesfa::utils::WriteFourCC(writer, bva->header.magic2);
     writer.Write(totalFileSize);
     writer.Write(static_cast<uint32_t>(bva->blocks.size()));
-    for (int i = 0; i < 16; ++i) {
+    for (size_t i = 0; i < 16; ++i) {
         writer.Write(bva->header.svnRevision[i]);
     }
 

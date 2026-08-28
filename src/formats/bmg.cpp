@@ -64,10 +64,10 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
         currentOffset += 8;
 
         char tagStr[5] = {0};
-        tagStr[0] = (tag >> 24) & 0xFF;
-        tagStr[1] = (tag >> 16) & 0xFF;
-        tagStr[2] = (tag >> 8) & 0xFF;
-        tagStr[3] = tag & 0xFF;
+        tagStr[0] = static_cast<char>((tag >> 24) & 0xFF);
+        tagStr[1] = static_cast<char>((tag >> 16) & 0xFF);
+        tagStr[2] = static_cast<char>((tag >> 8) & 0xFF);
+        tagStr[3] = static_cast<char>(tag & 0xFF);
         // printf("Section %s: size=%u, currentOffset=%u, meta.size=%u\n", tagStr, size, currentOffset, meta.size);
 
         gcesfa::formats::BmgBlockItem item;

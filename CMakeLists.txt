@@ -57,6 +57,8 @@ else()
         -Wold-style-cast
         -Wcast-align
         -Wunused
+        -Wunused-macros
+        -Wextra-semi
         -Woverloaded-virtual
         -Wconversion
         -Wsign-conversion
@@ -65,6 +67,12 @@ else()
         -Wformat=2
         -Wimplicit-fallthrough
     )
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|AppleClang")
+        list(APPEND GCESFA_WARNING_FLAGS
+            -Wheader-hygiene
+            -Wunreachable-code-aggressive
+        )
+    endif()
 endif()
 
 # == Includes / Building ==

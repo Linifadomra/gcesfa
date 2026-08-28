@@ -99,7 +99,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseDzb(
         for (uint32_t i = 0; i < dzb->header.treeCount; ++i) {
             dzb->treeNodes[i].flag = reader.ReadUInt16();
             dzb->treeNodes[i].parentId = reader.ReadUInt16();
-            for (int k = 0; k < 8; ++k) {
+            for (size_t k = 0; k < 8; ++k) {
                 dzb->treeNodes[i].id[k] = reader.ReadUInt16();
             }
         }
@@ -249,7 +249,7 @@ void ExportDzb(
     for (const auto& node : dzb->treeNodes) {
         writer.Write(node.flag);
         writer.Write(node.parentId);
-        for (int k = 0; k < 8; ++k) {
+        for (size_t k = 0; k < 8; ++k) {
             writer.Write(node.id[k]);
         }
         written += 20;

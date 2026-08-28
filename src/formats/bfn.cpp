@@ -58,7 +58,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBfn(
     bfn->header.magic = reader.ReadUInt64();
     bfn->header.fileSize = reader.ReadUInt32();
     bfn->header.blockNum = reader.ReadUInt32();
-    for (int i = 0; i < 16; ++i) {
+    for (size_t i = 0; i < bfn->header.padding.size(); ++i) {
         bfn->header.padding[i] = reader.ReadUByte();
     }
     currentOffset += kBfnHeaderSize;
@@ -220,7 +220,7 @@ void ExportBfn(
     WriteEightCC(writer, bfn->header.magic);
     writer.Write(totalFileSize);
     writer.Write(static_cast<uint32_t>(bfn->blocks.size()));
-    WriteBytes(writer, bfn->header.padding, 16);
+    WriteBytes(writer, bfn->header.padding.data(), bfn->header.padding.size());
 
     // 3. Write each block
     for (size_t i = 0; i < bfn->blocks.size(); ++i) {

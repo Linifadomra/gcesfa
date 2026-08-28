@@ -10,9 +10,8 @@
  *  - JSystem J3DGraphLoader (J3DAnmLoader.h, J3DAnmTransformFull)
  */
 
+#include <array>
 #include <cstdint>
-#include <memory>
-#include <string>
 #include <vector>
 
 #include "esfa/interface/asset.hpp"
@@ -20,24 +19,27 @@
 
 namespace gcesfa::formats {
 
+// J3D Animation File Header (0x20 bytes).
 struct BcaFileHeader {
-    uint32_t magic1 = 0;                    // 'J3D1' (0x4A334431)
-    uint32_t magic2 = 0;                    // 'bca1' (0x62636131) or 'bca0'
-    uint32_t fileSize = 0;                  // Total file size in bytes
-    uint32_t blockNum = 0;                  // Number of blocks in file (typically 1: 'ANF1')
-    uint8_t svnRevision[16] = {0};          // 16 bytes SVD revision or padding
+    uint32_t magic1 = 0;                    ///< Magic identifier 'J3D1' (0x4A334431)
+    uint32_t magic2 = 0;                    ///< Sub-type identifier 'bca1' (0x62636131) or 'bca0'
+    uint32_t fileSize = 0;                  ///< Total file size in bytes
+    uint32_t blockNum = 0;                  ///< Number of sections/blocks in file (typically 1: 'ANF1')
+    std::array<uint8_t, 16> svnRevision{};  ///< SVR revision / alignment padding (16 bytes)
 };
 
+// J3D Animation Section Block (0x08 bytes).
 struct BcaBlock {
-    uint32_t tag = 0;                       // FourCC tag (such as 'ANF1')
-    uint32_t size = 0;                      // Block size including 8-byte header (32-byte aligned)
-    std::vector<uint8_t> data;              // Raw block payload excluding 8-byte header
+    uint32_t tag = 0;                       ///< FourCC section tag (such as 'ANF1')
+    uint32_t size = 0;                      ///< Block size including 8-byte header (32-byte aligned)
+    std::vector<uint8_t> data;              ///< Raw block payload excluding 8-byte header
 };
 
+// Top-Level Asset Representation for .bca files.
 class BcaFile : public esfa::interface::ParsedAsset {
 public:
-    BcaFileHeader header;
-    std::vector<BcaBlock> blocks;
+    BcaFileHeader header;                   ///< File header (0x20 bytes)
+    std::vector<BcaBlock> blocks;           ///< Animation data blocks
 };
 
 void RegisterBca(esfa::interface::Registry& registry);
