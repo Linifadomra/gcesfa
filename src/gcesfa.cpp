@@ -273,6 +273,10 @@ void SwapAssets(
                     esfa::bit::Endianness::Big);
             }
 
+            bounded.reset();
+            fileStream->Close();
+            fileStream.reset();
+
             processor.ExportAsset(
                 format,
                 std::move(asset),

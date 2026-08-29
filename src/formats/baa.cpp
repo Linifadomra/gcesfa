@@ -5,6 +5,11 @@
  */
 
 #include "gcesfa/formats/baa.hpp"
+#include "gcesfa/context.hpp"
+#include "gcesfa/gcesfa.hpp"
+#include "gcesfa/formats/bst.hpp"
+#include "gcesfa/formats/ibnk.hpp"
+#include "gcesfa/formats/wsys.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
 
 #include <cstdint>
@@ -75,10 +80,98 @@ std::string TagToString(uint32_t tag)
     return out;
 }
 
+void SwapBaaPayload(gcesfa::formats::BaaFile& baa, std::any& ctx)
+{
+    const uint32_t payloadStart = baa.payloadOffset;
+    const uint32_t payloadEnd = payloadStart + static_cast<uint32_t>(baa.payload.size());
+
+    auto blob = [&](uint32_t offset, const char* what) -> uint8_t* {
+        if (offset < payloadStart || offset >= payloadEnd) {
+            throw std::runtime_error(
+                std::string("ParseBaa: '") + what + "' blob offset " +
+                std::to_string(offset) + " lies outside the payload");
+        }
+        return baa.payload.data() + (offset - payloadStart);
+    };
+
+    auto rest = [&](uint32_t offset) -> size_t {
+        return static_cast<size_t>(payloadEnd - offset);
+    };
+
+    auto span = [&](uint32_t begin, uint32_t end, const char* what) -> size_t {
+        if (end <= begin || end > payloadEnd) {
+            throw std::runtime_error(
+                std::string("ParseBaa: '") + what + "' blob spans " +
+                std::to_string(begin) + ".." + std::to_string(end) +
+                " which is not a valid range inside the payload");
+        }
+        return static_cast<size_t>(end - begin);
+    };
+
+    for (const auto& command : baa.commands) {
+        switch (command.tag) {
+        case FourCC('b', 's', 't', ' '):
+            gcesfa::formats::SwapBstInPlace(
+                blob(command.args[0], "bst "),
+                span(command.args[0], command.args[1], "bst "));
+            break;
+
+        case FourCC('b', 's', 't', 'n'):
+            gcesfa::formats::SwapBstnInPlace(
+                blob(command.args[0], "bstn"),
+                span(command.args[0], command.args[1], "bstn"));
+            break;
+
+        case FourCC('b', 's', 'c', ' '):
+            gcesfa::formats::SwapBscInPlace(
+                blob(command.args[0], "bsc "),
+                span(command.args[0], command.args[1], "bsc "));
+            break;
+
+        case FourCC('w', 's', ' ', ' '):
+            gcesfa::formats::SwapWsysInPlace(
+                blob(command.args[1], "ws  "), rest(command.args[1]));
+            break;
+
+        case FourCC('b', 'n', 'k', ' '):
+            gcesfa::formats::SwapIbnkInPlace(
+                blob(command.args[1], "bnk "), rest(command.args[1]));
+            break;
+
+        case FourCC('b', 'f', 'c', 'a'): {
+            uint8_t* const archive = blob(command.args[0], "bfca");
+            const size_t available = rest(command.args[0]);
+
+            if (available < 8) {
+                throw std::runtime_error("ParseBaa: 'bfca' blob is smaller than a RARC header");
+            }
+
+            const size_t declared =
+                (static_cast<size_t>(archive[4]) << 24) |
+                (static_cast<size_t>(archive[5]) << 16) |
+                (static_cast<size_t>(archive[6]) << 8) |
+                 static_cast<size_t>(archive[7]);
+
+            if (declared < 8 || declared > available) {
+                throw std::runtime_error(
+                    "ParseBaa: 'bfca' RARC declares " + std::to_string(declared) +
+                    " bytes but only " + std::to_string(available) + " are available");
+            }
+
+            gcesfa::InMemorySwap(gcesfa::GetRegistry(ctx), "arc", archive, declared);
+            break;
+        }
+
+        default:
+            break;
+        }
+    }
+}
+
 std::shared_ptr<esfa::interface::ParsedAsset> ParseBaa(
     esfa::binary::Reader& reader,
     const esfa::interface::AssetMeta& meta,
-    std::any& /*ctx*/)
+    std::any& ctx)
 {
     if (meta.size < 8) {
         throw std::runtime_error("ParseBaa: file smaller than header");
@@ -152,6 +245,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBaa(
             reinterpret_cast<char*>(baa->payload.data()),
             static_cast<int32_t>(payloadSize));
     }
+
+    SwapBaaPayload(*baa, ctx);
 
     return baa;
 }
