@@ -1,0 +1,103 @@
+#pragma once
+
+/**
+ * @file ibnk.hpp
+ *
+ * In place byte swapper for the JAudio2 IBNK instrument bank blob, which a .baa archive
+ * carries at a baked in offset, so the swap is size preserving and only changes the byte
+ * order of scalar fields. Only version 1 banks are handled, the version every Twilight
+ * Princess bank uses.
+ *
+ * Chunks follow the header back to back, the next starting at (chunk + 0x0B + size) & ~3,
+ * ending at the blob size or the first zero tag. Banks carry ENVT, OSCT, RAND, SENS, INST,
+ * PMAP, PERC and LIST. INST, PMAP and PERC are containers whose entries are reached through
+ * the LIST offset table or a percussion offset table rather than by walking them.
+ *
+ * The two members the parser reads through a u8 lvalue are left alone, the oscillator target
+ * and the percussion pan, along with the padding after them. Tags are declared as u32 and
+ * compared against multi-character literals, so they are swapped like any other scalar.
+ *
+ * References:
+ *  - JSystem JAudio2 (JASBNKParser.cpp, JASBNKParser.h)
+ *
+ * All multi-byte integers in file streams are big-endian.
+ */
+
+#include <cstddef>
+#include <cstdint>
+
+namespace gcesfa::formats {
+
+constexpr uint32_t kIbnkMagic = 0x49424E4Bu;    ///< Magic identifier 'IBNK' (0x49424E4B)
+constexpr uint32_t kIbnkVersion = 1u;           ///< The only instrument bank version this swapper handles
+
+// IBNK File Header (0x20 bytes).
+struct IbnkFileHeader {
+    uint32_t magic = 0;                     ///< Magic identifier 'IBNK'
+    uint32_t size = 0;                      ///< Blob size in bytes, understated by a few banks
+    uint32_t id = 0;                        ///< Global bank identifier
+    uint32_t version = 0;                   ///< Format version, 1 here
+    uint8_t padding[0x10] = {0};            ///< Header padding, read as bytes and never reordered
+};
+
+// IBNK Chunk Header (0x08 bytes), the first at blob offset 0x20.
+struct IbnkChunk {
+    uint32_t tag = 0;                       ///< Chunk tag, ENVT OSCT RAND SENS INST PMAP PERC or LIST
+    uint32_t size = 0;                      ///< Payload size in bytes
+};
+
+// IBNK Oscillator Record (0x1C bytes), one per entry of the OSCT chunk.
+struct IbnkOscillator {
+    uint32_t magic = 0;                     ///< Magic identifier 'Osci'
+    uint8_t target = 0;                     ///< Modulation target, read as a byte and never reordered, followed by three padding bytes
+    float rate = 0.0f;                      ///< Modulation rate
+    uint32_t attackOffset = 0;              ///< Byte offset of the attack envelope in the ENVT payload
+    uint32_t releaseOffset = 0;             ///< Byte offset of the release envelope in the ENVT payload
+    float scale = 0.0f;                     ///< Output scale
+    float vertex = 0.0f;                    ///< Output vertex
+};
+
+// IBNK Velocity Region (0x10 bytes).
+struct IbnkVelocityMap {
+    uint32_t highVelocity = 0;              ///< Upper velocity bound, carried in the most significant byte
+    uint32_t waveId = 0;                    ///< Wave identifier, carried in the low half of the word
+    float volume = 0.0f;                    ///< Region volume
+    float pitch = 0.0f;                     ///< Region pitch
+};
+
+// IBNK Key Region (0x08 bytes), followed by one velocity region per region.
+struct IbnkKeymap {
+    uint32_t highKey = 0;                   ///< Upper key bound, carried in the most significant byte
+    uint32_t velocityRegionCount = 0;       ///< Number of velocity regions that follow
+};
+
+// IBNK Instrument Record, variable length, reached through the LIST offset table.
+struct IbnkInstrument {
+    uint32_t magic = 0;                     ///< Magic identifier 'Inst'
+    uint32_t oscillatorCount = 0;           ///< Number of OSCT indices that follow, then an effect count and its indices, the key regions, and the volume and pitch
+};
+
+// IBNK Percussion Record, variable length, reached through the LIST offset table.
+struct IbnkPercussion {
+    uint32_t magic = 0;                     ///< Magic identifier 'Perc'
+    uint32_t keyCount = 0;                  ///< Number of key offsets that follow, zero where the key is unused
+};
+
+// IBNK Percussion Key Record, variable length, reached through a percussion offset table.
+struct IbnkPercussionMap {
+    uint32_t magic = 0;                     ///< Magic identifier 'Pmap'
+    float volume = 0.0f;                    ///< Key volume
+    float pitch = 0.0f;                     ///< Key pitch
+    uint8_t pan = 0;                        ///< Stereo pan, read as a byte and never reordered, followed by one padding byte
+    uint16_t release = 0;                   ///< Release time
+    uint32_t oscillatorCount = 0;           ///< Number of OSCT indices that follow, then a velocity region count and its regions
+};
+
+/// Swaps every scalar field of an embedded IBNK blob in place without changing its size.
+/// The size must be the real extent of the blob, such as the distance to whatever the
+/// containing archive stores next, because a few banks understate it in their header.
+/// Throws std::runtime_error on a bad magic, a version other than 1, or any access that
+/// would leave the blob.
+void SwapIbnkInPlace(uint8_t* data, size_t size);
+
+} // namespace gcesfa::formats
