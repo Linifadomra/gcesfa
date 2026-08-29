@@ -10,6 +10,7 @@
 #include "gcesfa/search/search.hpp"
 #include "gcesfa/progress.hpp"
 #include "gcesfa/logger.hpp"
+#include "gcesfa/compression/yaz0.hpp"
 
 #include "gcesfa/formats/bti.hpp"
 #include "gcesfa/formats/msm.hpp"
@@ -219,11 +220,57 @@ void SwapAssets(
 
             std::any ctx = GcContext{ const_cast<esfa::interface::Registry*>(&registry) };
 
-            auto asset = processor.ParseAsset(
-                format,
-                meta,
-                ctx,
-                esfa::bit::Endianness::Big);
+            std::shared_ptr<esfa::interface::ParsedAsset> asset;
+
+            auto fileStream = std::make_shared<esfa::stream::FileStream>(
+                meta.sourceFile, esfa::stream::FileMode::Read);
+            auto bounded = std::make_shared<esfa::stream::BoundedStream>(
+                fileStream, meta.offset, meta.size);
+
+            if (meta.size >= 16)
+            {
+                uint8_t header[16];
+                bounded->Read(reinterpret_cast<char*>(header), sizeof(header));
+                bounded->Seek(0, esfa::stream::SeekOffsetType::Start);
+
+                if (compression::IsYaz0(header, sizeof(header)))
+                {
+                    std::vector<uint8_t> compressed(meta.size);
+                    bounded->Read(reinterpret_cast<char*>(compressed.data()), meta.size);
+
+                    std::vector<uint8_t> decompressed = compression::DecompressYaz0(compressed);
+                    auto memStream = std::make_shared<esfa::stream::MemoryStream>(std::move(decompressed));
+
+                    esfa::interface::AssetMeta decompMeta = meta;
+                    decompMeta.offset = 0;
+                    decompMeta.size = static_cast<uint32_t>(memStream->GetBuffer().size());
+
+                    asset = processor.ParseAsset(
+                        format,
+                        memStream,
+                        decompMeta,
+                        ctx,
+                        esfa::bit::Endianness::Big);
+                }
+                else
+                {
+                    asset = processor.ParseAsset(
+                        format,
+                        bounded,
+                        meta,
+                        ctx,
+                        esfa::bit::Endianness::Big);
+                }
+            }
+            else
+            {
+                asset = processor.ParseAsset(
+                    format,
+                    bounded,
+                    meta,
+                    ctx,
+                    esfa::bit::Endianness::Big);
+            }
 
             processor.ExportAsset(
                 format,

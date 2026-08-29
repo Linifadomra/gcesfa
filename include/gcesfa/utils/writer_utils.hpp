@@ -1,9 +1,21 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include "esfa/processing/binary/writer.hpp"
 
 namespace gcesfa::utils {
+
+inline uint32_t ReadBE32(const uint8_t* p) {
+    return (static_cast<uint32_t>(p[0]) << 24) |
+           (static_cast<uint32_t>(p[1]) << 16) |
+           (static_cast<uint32_t>(p[2]) << 8)  |
+            static_cast<uint32_t>(p[3]);
+}
+
+inline uint16_t ReadBE16(const uint8_t* p) {
+    return static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8) | p[1]);
+}
 
 // NOTE: this is "technically" not correct.
 // The output is not a canonical GameCube asset because we

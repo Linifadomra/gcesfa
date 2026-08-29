@@ -14,6 +14,7 @@ function(add_gcesfa_test name source)
 endfunction()
 
 add_gcesfa_test(test_bti test_bti.cpp)
+add_gcesfa_test(test_yaz0 test_yaz0.cpp)
 add_gcesfa_test(test_msm test_msm.cpp)
 add_gcesfa_test(test_pdt test_pdt.cpp)
 add_gcesfa_test(test_bun test_bun.cpp)

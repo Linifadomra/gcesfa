@@ -85,6 +85,7 @@ set(GCESFA_SOURCES
     ${GCESFA_SRC}/search.cpp
     ${GCESFA_SRC}/logger.cpp
     ${GCESFA_SRC}/progress.cpp
+    ${GCESFA_SRC}/compression/yaz0.cpp
 )
 
 # gcesfa formats

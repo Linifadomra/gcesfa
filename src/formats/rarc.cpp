@@ -13,6 +13,7 @@
 #include <string_view>
 
 #include "gcesfa/formats/rarc.hpp"
+#include "gcesfa/compression/yaz0.hpp"
 #include "gcesfa/context.hpp"
 #include "gcesfa/logger.hpp"
 
@@ -25,69 +26,8 @@
 namespace {
 
 using gcesfa::utils::Align32;
-
-
-static bool IsYaz0(const uint8_t* data, size_t size) {
-    return size >= 16 && data[0] == 'Y' && data[1] == 'a' && data[2] == 'z' && data[3] == '0';
-}
-
-static std::vector<uint8_t> DecompressYaz0(const uint8_t* src, size_t srcSize) {
-    if (!IsYaz0(src, srcSize)) {
-        throw std::runtime_error("DecompressYaz0: Invalid Yaz0 signature");
-    }
-    uint32_t decompSize = (static_cast<uint32_t>(src[4]) << 24) |
-                          (static_cast<uint32_t>(src[5]) << 16) |
-                          (static_cast<uint32_t>(src[6]) << 8)  |
-                          static_cast<uint32_t>(src[7]);
-    if (decompSize > 128 * 1024 * 1024) {
-        throw std::runtime_error("DecompressYaz0: Decompressed size exceeds limit");
-    }
-
-    std::vector<uint8_t> dst(decompSize);
-    size_t srcPos = 16;
-    size_t dstPos = 0;
-    uint32_t validBits = 0;
-    uint8_t currCodeByte = 0;
-
-    while (dstPos < decompSize && srcPos < srcSize) {
-        if (validBits == 0) {
-            currCodeByte = src[srcPos++];
-            validBits = 8;
-        }
-
-        if (currCodeByte & 0x80) {
-            if (srcPos >= srcSize) break;
-            dst[dstPos++] = src[srcPos++];
-        } else {
-            if (srcPos + 1 >= srcSize) break;
-            uint8_t b1 = src[srcPos++];
-            uint8_t b2 = src[srcPos++];
-            uint32_t dist = (static_cast<uint32_t>(b1 & 0x0F) << 8) | static_cast<uint32_t>(b2);
-            uint32_t numBytes = (b1 >> 4);
-
-            if (numBytes == 0) {
-                if (srcPos >= srcSize) break;
-                numBytes = src[srcPos++] + 0x12;
-            } else {
-                numBytes += 2;
-            }
-
-            if (dist + 1 > dstPos) {
-                throw std::runtime_error("DecompressYaz0: Backref distance exceeds current output offset");
-            }
-
-            size_t copySrc = dstPos - (dist + 1);
-            for (uint32_t i = 0; i < numBytes && dstPos < decompSize; ++i) {
-                dst[dstPos++] = dst[copySrc + i];
-            }
-        }
-
-        currCodeByte <<= 1;
-        --validBits;
-    }
-
-    return dst;
-}
+using gcesfa::compression::IsYaz0;
+using gcesfa::compression::DecompressYaz0;
 
 static std::string GetExtension(std::string_view filename) {
     auto dot = filename.rfind('.');
@@ -722,7 +662,7 @@ void ExportRarc(
 
     const uint32_t unalignedDataOffset = stringTableOffset + stringTableSize;
     const uint32_t fileDataOffset = static_cast<uint32_t>(Align32(unalignedDataOffset));
-// 2. Compute File Data Offsets and Total File Data Length
+    // 2. Compute File Data Offsets and Total File Data Length
     uint32_t currentFileDataOffset = 0;
     for (auto& entry : rarc->fileEntries) {
         bool isDirectory = (entry.typeFlags & 0x02) != 0;
