@@ -10,6 +10,7 @@
  *  - JSystem JKRArchive / JKRMemArchive specification
  */
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -89,6 +90,8 @@ public:
     std::vector<uint8_t> stringTable;      ///< String table byte pool
     std::vector<uint8_t> rawPassthrough;   ///< Raw passthrough data payload
 };
+
+void SwapRarcInPlace(uint8_t* data, size_t size);
 
 void RegisterRarc(esfa::interface::Registry& registry);
 

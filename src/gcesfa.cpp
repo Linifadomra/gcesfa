@@ -386,7 +386,9 @@ void InMemorySwap(
 
     std::vector<uint8_t> result = outStream->GetBuffer();
     if (result.size() != size)
-        throw std::runtime_error("InMemorySwap: output size does not match input size");
+        throw std::runtime_error(
+            "InMemorySwap: output size does not match input size (in " +
+            std::to_string(size) + ", out " + std::to_string(result.size()) + ")");
 
     std::memcpy(data, result.data(), result.size());
 }

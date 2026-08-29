@@ -5,9 +5,8 @@
  */
 
 #include "gcesfa/formats/baa.hpp"
-#include "gcesfa/context.hpp"
-#include "gcesfa/gcesfa.hpp"
 #include "gcesfa/formats/bst.hpp"
+#include "gcesfa/formats/rarc.hpp"
 #include "gcesfa/formats/ibnk.hpp"
 #include "gcesfa/formats/wsys.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
@@ -80,7 +79,7 @@ std::string TagToString(uint32_t tag)
     return out;
 }
 
-void SwapBaaPayload(gcesfa::formats::BaaFile& baa, std::any& ctx)
+void SwapBaaPayload(gcesfa::formats::BaaFile& baa)
 {
     const uint32_t payloadStart = baa.payloadOffset;
     const uint32_t payloadEnd = payloadStart + static_cast<uint32_t>(baa.payload.size());
@@ -158,7 +157,7 @@ void SwapBaaPayload(gcesfa::formats::BaaFile& baa, std::any& ctx)
                     " bytes but only " + std::to_string(available) + " are available");
             }
 
-            gcesfa::InMemorySwap(gcesfa::GetRegistry(ctx), "arc", archive, declared);
+            gcesfa::formats::SwapRarcInPlace(archive, declared);
             break;
         }
 
@@ -171,7 +170,7 @@ void SwapBaaPayload(gcesfa::formats::BaaFile& baa, std::any& ctx)
 std::shared_ptr<esfa::interface::ParsedAsset> ParseBaa(
     esfa::binary::Reader& reader,
     const esfa::interface::AssetMeta& meta,
-    std::any& ctx)
+    std::any& /*ctx*/)
 {
     if (meta.size < 8) {
         throw std::runtime_error("ParseBaa: file smaller than header");
@@ -246,7 +245,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBaa(
             static_cast<int32_t>(payloadSize));
     }
 
-    SwapBaaPayload(*baa, ctx);
+    SwapBaaPayload(*baa);
 
     return baa;
 }

@@ -763,6 +763,107 @@ void ExportRarc(
 
 } // anonymous namespace
 
+namespace {
+
+uint32_t LoadBE32(const uint8_t* p)
+{
+    return (static_cast<uint32_t>(p[0]) << 24) | (static_cast<uint32_t>(p[1]) << 16) |
+           (static_cast<uint32_t>(p[2]) << 8) | static_cast<uint32_t>(p[3]);
+}
+
+void SwapAt32(uint8_t* data, size_t size, size_t offset)
+{
+    if (offset + sizeof(uint32_t) > size) {
+        throw std::runtime_error("SwapRarcInPlace: 32 bit field out of bounds");
+    }
+    const uint32_t value = LoadBE32(data + offset);
+    std::memcpy(data + offset, &value, sizeof(value));
+}
+
+void SwapAt16(uint8_t* data, size_t size, size_t offset)
+{
+    if (offset + sizeof(uint16_t) > size) {
+        throw std::runtime_error("SwapRarcInPlace: 16 bit field out of bounds");
+    }
+    const uint16_t value = static_cast<uint16_t>((data[offset] << 8) | data[offset + 1]);
+    std::memcpy(data + offset, &value, sizeof(value));
+}
+
+}
+
+void gcesfa::formats::SwapRarcInPlace(uint8_t* data, size_t size)
+{
+    constexpr size_t kHeader = 0x20;
+    constexpr size_t kInfo = 0x20;
+    constexpr size_t kNodeStride = 0x10;
+    constexpr size_t kFileStride = 0x14;
+
+    if (size < kHeader + kInfo) {
+        throw std::runtime_error("SwapRarcInPlace: buffer smaller than RARC header");
+    }
+
+    const uint32_t magic = LoadBE32(data);
+
+    if (magic == 0x43524152) {
+        return;
+    }
+
+    if (magic != 0x52415243) {
+        throw std::runtime_error("SwapRarcInPlace: bad magic, expected RARC");
+    }
+
+    const uint32_t headerLength = LoadBE32(data + 0x08);
+
+    if (headerLength + kInfo > size) {
+        throw std::runtime_error("SwapRarcInPlace: info block out of bounds");
+    }
+
+    const uint8_t* info = data + headerLength;
+    const uint32_t nodeCount = LoadBE32(info + 0x00);
+    const uint32_t nodeOffset = LoadBE32(info + 0x04);
+    const uint32_t fileCount = LoadBE32(info + 0x08);
+    const uint32_t fileOffset = LoadBE32(info + 0x0C);
+
+    const size_t nodeBase = headerLength + nodeOffset;
+    const size_t fileBase = headerLength + fileOffset;
+
+    if (nodeBase + static_cast<size_t>(nodeCount) * kNodeStride > size) {
+        throw std::runtime_error("SwapRarcInPlace: node table out of bounds");
+    }
+
+    if (fileBase + static_cast<size_t>(fileCount) * kFileStride > size) {
+        throw std::runtime_error("SwapRarcInPlace: file entry table out of bounds");
+    }
+
+    for (size_t offset = 0; offset < kHeader; offset += sizeof(uint32_t)) {
+        SwapAt32(data, size, offset);
+    }
+
+    for (size_t offset = 0; offset < 0x18; offset += sizeof(uint32_t)) {
+        SwapAt32(data, size, headerLength + offset);
+    }
+
+    SwapAt16(data, size, headerLength + 0x18);
+
+    for (uint32_t i = 0; i < nodeCount; ++i) {
+        const size_t node = nodeBase + static_cast<size_t>(i) * kNodeStride;
+        SwapAt32(data, size, node + 0x00);
+        SwapAt32(data, size, node + 0x04);
+        SwapAt16(data, size, node + 0x08);
+        SwapAt16(data, size, node + 0x0A);
+        SwapAt32(data, size, node + 0x0C);
+    }
+
+    for (uint32_t i = 0; i < fileCount; ++i) {
+        const size_t entry = fileBase + static_cast<size_t>(i) * kFileStride;
+        SwapAt16(data, size, entry + 0x00);
+        SwapAt16(data, size, entry + 0x02);
+        SwapAt32(data, size, entry + 0x04);
+        SwapAt32(data, size, entry + 0x08);
+        SwapAt32(data, size, entry + 0x0C);
+    }
+}
+
 void gcesfa::formats::RegisterRarc(esfa::interface::Registry& registry)
 {
     registry.RegisterReader("arc", ParseRarc);
