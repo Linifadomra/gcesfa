@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <bit>
+
 #include "esfa/processing/binary/writer.hpp"
 
 namespace gcesfa::utils {
@@ -22,27 +24,17 @@ namespace gcesfa::utils {
 // updating the affected comparisons.
 
 inline void WriteFourCC(esfa::binary::Writer& writer, uint32_t tag) {
-    char bytes[4] = {
-        static_cast<char>(tag & 0xFF),
-        static_cast<char>((tag >> 8) & 0xFF),
-        static_cast<char>((tag >> 16) & 0xFF),
-        static_cast<char>((tag >> 24) & 0xFF)
-    };
-    writer.Write(bytes, 4);
+    if constexpr (std::endian::native == std::endian::little) {
+        tag = std::byteswap(tag);
+    }
+    writer.Write(reinterpret_cast<char*>(&tag), sizeof(tag));
 }
 
 inline void WriteEightCC(esfa::binary::Writer& writer, uint64_t magic) {
-    char bytes[8] = {
-        static_cast<char>(magic & 0xFF),
-        static_cast<char>((magic >> 8) & 0xFF),
-        static_cast<char>((magic >> 16) & 0xFF),
-        static_cast<char>((magic >> 24) & 0xFF),
-        static_cast<char>((magic >> 32) & 0xFF),
-        static_cast<char>((magic >> 40) & 0xFF),
-        static_cast<char>((magic >> 48) & 0xFF),
-        static_cast<char>((magic >> 56) & 0xFF)
-    };
-    writer.Write(bytes, 8);
+    if constexpr (std::endian::native == std::endian::little) {
+        magic = std::byteswap(magic);
+    }
+    writer.Write(reinterpret_cast<char*>(&magic), sizeof(magic));
 }
 
 template <typename T>
