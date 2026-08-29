@@ -27,11 +27,13 @@ Welcome to the **gcesfa** binary format documentation.
 | **BVA** | `.bva` | J3D visibility keyframe animation | [BVA Specification](formats/bva.md) |
 | **DZB** | `.dzb` | 3D octree collision mesh format | [DZB Specification](formats/dzb.md) |
 | **DZS** | `.dzs`, `.dzr` | Stage / room scene layout and actor placement | [DZS Specification](formats/dzs.md) |
+| **IBNK** | `.ibnk` | JAudio2 instrument bank, embedded in a .baa archive | [IBNK Specification](formats/ibnk.md) |
 | **JPC** | `.jpc`, `.jpa` | JSystem particle effect container and resource | [JPC Specification](formats/jpc.md) |
 | **KCL** | `.kcl` | 3D spatial collision mesh format | [KCL Specification](formats/kcl.md) |
 | **MSM** | `.msm` | MusyX Sound Manager audio container format | [MSM Specification](formats/msm.md) |
 | **PDT** | `.pdt` | Streamed ADPCM audio companion format | [PDT Specification](formats/pdt.md) |
 | **RARC** | `.arc`, `.szs` | Resource archive container (RARC and U8) | [RARC Specification](formats/rarc.md) |
+| **WSYS** | `.wsys` | JAudio2 wave system, embedded in a .baa archive | [WSYS Specification](formats/wsys.md) |
 
 ## Automatic Generation
 
