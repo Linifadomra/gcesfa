@@ -1,0 +1,195 @@
+/**
+ * @file baa.cpp
+ *
+ * Reader/writer for the .baa audio archive format.
+ */
+
+#include "gcesfa/formats/baa.hpp"
+#include "gcesfa/utils/writer_utils.hpp"
+
+#include <cstdint>
+#include <memory>
+#include <stdexcept>
+#include <string>
+
+#include "esfa/interface/asset.hpp"
+#include "esfa/interface/registry.hpp"
+#include "esfa/processing/binary/reader.hpp"
+#include "esfa/processing/binary/writer.hpp"
+
+namespace {
+
+using gcesfa::utils::WriteBytes;
+
+constexpr uint32_t FourCC(char a, char b, char c, char d)
+{
+    return (static_cast<uint32_t>(static_cast<uint8_t>(a)) << 24) |
+           (static_cast<uint32_t>(static_cast<uint8_t>(b)) << 16) |
+           (static_cast<uint32_t>(static_cast<uint8_t>(c)) << 8) |
+            static_cast<uint32_t>(static_cast<uint8_t>(d));
+}
+
+constexpr uint32_t kBaaMagic = FourCC('A', 'A', '_', '<');
+constexpr uint32_t kBaaTerminator = FourCC('>', '_', 'A', 'A');
+
+struct BaaCommandSpec {
+    uint32_t tag;
+    uint32_t argCount;
+    bool byteArguments;
+};
+
+constexpr BaaCommandSpec kBaaCommandSpecs[] = {
+    { FourCC('w', 's', ' ', ' '), 3, false },
+    { FourCC('b', 'n', 'k', ' '), 2, false },
+    { FourCC('b', 'l', '_', '<'), 2, false },
+    { FourCC('>', '_', 'b', 'l'), 0, false },
+    { FourCC('b', 's', 'c', ' '), 2, false },
+    { FourCC('b', 's', 't', ' '), 2, false },
+    { FourCC('b', 's', 't', 'n'), 2, false },
+    { FourCC('b', 'm', 's', ' '), 3, false },
+    { FourCC('b', 'm', 's', 'a'), 1, false },
+    { FourCC('v', 'b', 'n', 'k'), 2, false },
+    { FourCC('d', 's', 'q', 'b'), 1, false },
+    { FourCC('b', 's', 'f', 't'), 1, false },
+    { FourCC('b', 'f', 'c', 'a'), 1, false },
+    { FourCC('s', 'e', 'c', 't'), 4, true  },
+};
+
+const BaaCommandSpec* FindCommandSpec(uint32_t tag)
+{
+    for (const auto& spec : kBaaCommandSpecs) {
+        if (spec.tag == tag) {
+            return &spec;
+        }
+    }
+    return nullptr;
+}
+
+std::string TagToString(uint32_t tag)
+{
+    std::string out;
+    for (int shift = 24; shift >= 0; shift -= 8) {
+        const char ch = static_cast<char>((tag >> shift) & 0xFFu);
+        out.push_back((ch >= 0x20 && ch < 0x7F) ? ch : '?');
+    }
+    return out;
+}
+
+std::shared_ptr<esfa::interface::ParsedAsset> ParseBaa(
+    esfa::binary::Reader& reader,
+    const esfa::interface::AssetMeta& meta,
+    std::any& /*ctx*/)
+{
+    if (meta.size < 8) {
+        throw std::runtime_error("ParseBaa: file smaller than header");
+    }
+
+    reader.SetEndianness(esfa::bit::Endianness::Big);
+
+    auto baa = std::make_shared<gcesfa::formats::BaaFile>();
+    baa->magic = reader.ReadUInt32();
+
+    if (baa->magic != kBaaMagic) {
+        throw std::runtime_error(
+            "ParseBaa: bad magic, expected 'AA_<', found '" + TagToString(baa->magic) + "'");
+    }
+
+    uint32_t position = 4;
+    bool terminated = false;
+
+    while (position + 4 <= meta.size) {
+        const uint32_t tag = reader.ReadUInt32();
+        const uint32_t tagOffset = position;
+        position += 4;
+
+        if (tag == kBaaTerminator) {
+            baa->terminator = tag;
+            terminated = true;
+            break;
+        }
+
+        const BaaCommandSpec* spec = FindCommandSpec(tag);
+
+        if (spec == nullptr) {
+            throw std::runtime_error(
+                "ParseBaa: unknown command '" + TagToString(tag) +
+                "' at offset " + std::to_string(tagOffset));
+        }
+
+        const uint32_t argBytes = spec->byteArguments ? spec->argCount : spec->argCount * 4;
+
+        if (position + argBytes > meta.size) {
+            throw std::runtime_error(
+                "ParseBaa: arguments of '" + TagToString(tag) + "' run past end of file");
+        }
+
+        gcesfa::formats::BaaCommand command;
+        command.tag = spec->tag;
+        command.argCount = spec->argCount;
+        command.byteArguments = spec->byteArguments;
+
+        for (uint32_t i = 0; i < spec->argCount; ++i) {
+            if (spec->byteArguments) {
+                command.byteArgs[i] = reader.ReadUByte();
+            } else {
+                command.args[i] = reader.ReadUInt32();
+            }
+        }
+
+        position += argBytes;
+        baa->commands.push_back(command);
+    }
+
+    if (!terminated) {
+        throw std::runtime_error("ParseBaa: command stream ended without '>_AA'");
+    }
+
+    baa->payloadOffset = position;
+
+    if (const uint32_t payloadSize = meta.size - position; payloadSize > 0) {
+        baa->payload.resize(payloadSize);
+        reader.Read(
+            reinterpret_cast<char*>(baa->payload.data()),
+            static_cast<int32_t>(payloadSize));
+    }
+
+    return baa;
+}
+
+void ExportBaa(
+    esfa::binary::Writer& writer,
+    std::shared_ptr<esfa::interface::ParsedAsset> asset,
+    std::any& /*ctx*/)
+{
+    auto baa = std::static_pointer_cast<gcesfa::formats::BaaFile>(asset);
+
+    writer.Write(baa->magic);
+
+    for (const auto& command : baa->commands) {
+        writer.Write(command.tag);
+
+        for (uint32_t i = 0; i < command.argCount; ++i) {
+            if (command.byteArguments) {
+                writer.Write(command.byteArgs[i]);
+            } else {
+                writer.Write(command.args[i]);
+            }
+        }
+    }
+
+    writer.Write(baa->terminator);
+
+    WriteBytes(writer, baa->payload.data(), baa->payload.size());
+}
+
+} // namespace
+
+namespace gcesfa::formats {
+
+void RegisterBaa(esfa::interface::Registry& registry)
+{
+    registry.RegisterReader("baa", ParseBaa);
+    registry.RegisterWriter("baa", ExportBaa);
+}
+
+} // namespace gcesfa::formats

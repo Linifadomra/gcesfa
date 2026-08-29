@@ -12,6 +12,7 @@
 #include "gcesfa/logger.hpp"
 #include "gcesfa/compression/yaz0.hpp"
 
+#include "gcesfa/formats/baa.hpp"
 #include "gcesfa/formats/bti.hpp"
 #include "gcesfa/formats/msm.hpp"
 #include "gcesfa/formats/pdt.hpp"
@@ -352,6 +353,7 @@ void RegisterDefaultFormats(esfa::interface::Registry& registry)
     formats::RegisterJpc(registry);
     formats::RegisterJpa(registry);
     formats::RegisterBfn(registry);
+    formats::RegisterBaa(registry);
 }
 
 void InMemorySwap(

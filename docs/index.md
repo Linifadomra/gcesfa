@@ -8,6 +8,7 @@ Welcome to the **gcesfa** binary format documentation.
 
 | Format | Extension | Description | Specification |
 |--------|-----------|-------------|---------------|
+| **BAA** | `.baa` | JAudio2 audio archive descriptor format | [BAA Specification](formats/baa.md) |
 | **BCA** | `.bca` | J3D full joint transformation animation | [BCA Specification](formats/bca.md) |
 | **BCK** | `.bck` | J3D joint transformation keyframe animation | [BCK Specification](formats/bck.md) |
 | **BFN** | `.bfn` | JSystem binary font resource format | [BFN Specification](formats/bfn.md) |
