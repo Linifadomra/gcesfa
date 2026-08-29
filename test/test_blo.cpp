@@ -410,8 +410,10 @@ int main()
         assert(blo->blocks[7].tbx2.lineSpace == 4);
         assert(blo->blocks[7].tbx2.fontSizeX == 16);
         assert(blo->blocks[7].tbx2.fontSizeY == 16);
-        assert(blo->blocks[7].tbx2.charColor == 0xFFFFFFFF);
-        assert(blo->blocks[7].tbx2.gradColor == 0xFF0000FF);
+        assert(blo->blocks[7].tbx2.charColor[0] == 0xFF && blo->blocks[7].tbx2.charColor[1] == 0xFF &&
+               blo->blocks[7].tbx2.charColor[2] == 0xFF && blo->blocks[7].tbx2.charColor[3] == 0xFF);
+        assert(blo->blocks[7].tbx2.gradColor[0] == 0xFF && blo->blocks[7].tbx2.gradColor[1] == 0x00 &&
+               blo->blocks[7].tbx2.gradColor[2] == 0x00 && blo->blocks[7].tbx2.gradColor[3] == 0xFF);
         assert(blo->blocks[7].tbx2.connected == 1);
         assert(blo->blocks[7].tbx2.textLength == 11);
 

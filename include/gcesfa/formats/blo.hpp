@@ -194,8 +194,8 @@ struct BloTbx2Block {
     uint16_t fontSizeY = 16;           ///< Glyph rendering height
     uint8_t hBind = 0;                 ///< Horizontal text alignment (0 = left, 1 = center, 2 = right)
     uint8_t vBind = 0;                 ///< Vertical text alignment (0 = top, 1 = center, 2 = bottom)
-    uint32_t charColor = 0xFFFFFFFF;   ///< Primary text color RGBA
-    uint32_t gradColor = 0xFFFFFFFF;   ///< Secondary text gradient color RGBA
+    uint8_t charColor[4] = {255, 255, 255, 255};   ///< Primary text color RGBA
+    uint8_t gradColor[4] = {255, 255, 255, 255};   ///< Secondary text gradient color RGBA
     uint8_t connected = 0;             ///< Connected text box flag
     uint8_t reserved19[3] = {0};       ///< Reserved alignment padding
     uint16_t textLength = 0;           ///< Length of text string in bytes
@@ -220,7 +220,8 @@ struct BloWin2Block {
     uint16_t contentsMaterialIndex = 0xFFFF; ///< Window interior contents material index
     uint16_t reserved26 = 0;                 ///< Reserved alignment field
     uint16_t frameTextureIDs[4] = {0};       ///< Window frame border texture indices
-    uint32_t cornerColors[4] = {0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF}; ///< Window interior corner colors RGBA
+    uint8_t cornerColors[4][4] = {{255, 255, 255, 255}, {255, 255, 255, 255},
+                                  {255, 255, 255, 255}, {255, 255, 255, 255}}; ///< Window interior corner colors RGBA, read as bytes and never reordered
 };
 
 // Generic Layout Block Header (0x08 bytes).

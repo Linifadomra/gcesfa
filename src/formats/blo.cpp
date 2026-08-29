@@ -493,8 +493,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
             item.tbx2.fontSizeY = reader.ReadUInt16();
             item.tbx2.hBind = reader.ReadUByte();
             item.tbx2.vBind = reader.ReadUByte();
-            item.tbx2.charColor = reader.ReadUInt32();
-            item.tbx2.gradColor = reader.ReadUInt32();
+            reader.Read(reinterpret_cast<char*>(item.tbx2.charColor), 4);
+            reader.Read(reinterpret_cast<char*>(item.tbx2.gradColor), 4);
             item.tbx2.connected = reader.ReadUByte();
             reader.Read(reinterpret_cast<char*>(item.tbx2.reserved19), 3);
             item.tbx2.textLength = reader.ReadUInt16();
@@ -525,7 +525,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
             item.win2.contentsMaterialIndex = reader.ReadUInt16();
             item.win2.reserved26 = reader.ReadUInt16();
             for (int i = 0; i < 4; ++i) item.win2.frameTextureIDs[i] = reader.ReadUInt16();
-            for (int i = 0; i < 4; ++i) item.win2.cornerColors[i] = reader.ReadUInt32();
+            for (int i = 0; i < 4; ++i) reader.Read(reinterpret_cast<char*>(item.win2.cornerColors[i]), 4);
             break;
         }
 
@@ -872,8 +872,8 @@ void ExportBlo(
             writer.Write(item.tbx2.fontSizeY);
             writer.Write(item.tbx2.hBind);
             writer.Write(item.tbx2.vBind);
-            writer.Write(item.tbx2.charColor);
-            writer.Write(item.tbx2.gradColor);
+            WriteBytes(writer, item.tbx2.charColor, 4);
+            WriteBytes(writer, item.tbx2.gradColor, 4);
             writer.Write(item.tbx2.connected);
             WriteBytes(writer, item.tbx2.reserved19, 3);
             writer.Write(item.tbx2.textLength);
@@ -900,7 +900,7 @@ void ExportBlo(
             writer.Write(item.win2.contentsMaterialIndex);
             writer.Write(item.win2.reserved26);
             for (int i = 0; i < 4; ++i) writer.Write(item.win2.frameTextureIDs[i]);
-            for (int i = 0; i < 4; ++i) writer.Write(item.win2.cornerColors[i]);
+            for (int i = 0; i < 4; ++i) WriteBytes(writer, item.win2.cornerColors[i], 4);
             break;
         }
 

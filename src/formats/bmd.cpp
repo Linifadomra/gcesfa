@@ -24,6 +24,8 @@
 #include "esfa/processing/binary/writer.hpp"
 #include "esfa/processing/stream/stream.hpp"
 
+#include "gcesfa/formats/j3d.hpp"
+
 namespace {
 
 std::shared_ptr<esfa::interface::ParsedAsset> ParseBmd(
@@ -76,6 +78,10 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmd(
         block.data.resize(payloadSize);
         if (payloadSize > 0) {
             reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
+        }
+
+        if (payloadSize > 0) {
+            gcesfa::formats::SwapJ3DBlockInPlace(block.tag, block.data.data(), payloadSize);
         }
 
         bmd->blocks.push_back(std::move(block));
