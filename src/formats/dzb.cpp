@@ -169,8 +169,6 @@ void ExportDzb(
     std::shared_ptr<esfa::interface::ParsedAsset> asset,
     std::any& /*ctx*/)
 {
-    writer.SetEndianness(esfa::bit::Endianness::Big);
-
     auto dzb = std::static_pointer_cast<gcesfa::formats::DzbFile>(asset);
 
     uint32_t currentPos = 52; // Header size

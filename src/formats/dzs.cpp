@@ -193,8 +193,6 @@ void RebuildTypedChunkData(gcesfa::formats::DzsChunk& chunk)
 {
     auto stream = std::make_shared<esfa::stream::MemoryStream>();
     esfa::binary::Writer writer(stream);
-    writer.SetEndianness(esfa::bit::Endianness::Big);
-
     switch (chunk.kind) {
     case gcesfa::formats::DzsChunkKind::Stag:
         for (const auto& e : chunk.stagEntries) SerializeStagEntry(writer, e);
@@ -294,8 +292,6 @@ void ExportDzs(
     std::shared_ptr<esfa::interface::ParsedAsset> asset,
     std::any& /*ctx*/)
 {
-    writer.SetEndianness(esfa::bit::Endianness::Big);
-
     auto dzs = std::static_pointer_cast<gcesfa::formats::DzsFile>(asset);
 
     for (auto& chunk : dzs->chunks) {

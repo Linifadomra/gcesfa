@@ -123,8 +123,6 @@ void ExportJpc(
 {
     auto jpc = std::static_pointer_cast<gcesfa::formats::JpcFile>(asset);
 
-    writer.SetEndianness(esfa::bit::Endianness::Big);
-
     // 1. Calculate Particle Section Size
     uint32_t particleBytes = 16; // Header size
     for (const auto& res : jpc->particles) {
@@ -236,8 +234,6 @@ void ExportJpa(
 {
     auto jpa = std::static_pointer_cast<gcesfa::formats::JpaFile>(asset);
     const auto& res = jpa->resource;
-
-    writer.SetEndianness(esfa::bit::Endianness::Big);
 
     writer.Write(res.resourceId);
     writer.Write(static_cast<uint16_t>(res.blocks.size()));

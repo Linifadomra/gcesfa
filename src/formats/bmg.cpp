@@ -244,8 +244,6 @@ void ExportBmg(
 {
     auto bmg = std::static_pointer_cast<gcesfa::formats::BmgFile>(asset);
 
-    writer.SetEndianness(esfa::bit::Endianness::Big);
-
     // 1. Calculate File Size aligned to 32 bytes
     uint32_t totalFileSize = 32;
     for (const auto& item : bmg->blocks) {

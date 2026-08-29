@@ -92,8 +92,6 @@ void ExportBmd(
 {
     auto bmd = std::static_pointer_cast<gcesfa::formats::BmdFile>(asset);
 
-    writer.SetEndianness(esfa::bit::Endianness::Big);
-
     // 1. Compute aligned block sizes
     uint32_t totalFileSize = 32;
     std::vector<uint32_t> alignedBlockSizes;
