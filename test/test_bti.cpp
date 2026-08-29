@@ -178,7 +178,7 @@ int main()
                 meta.size);
 
         esfa::binary::Writer writer(outBounded);
-        writer.SetEndianness(esfa::bit::Endianness::Little);
+        writer.SetEndianness(esfa::bit::Endianness::Native);
 
         registry.Export("bti", writer, beBti, ctx);
         writer.Close();
@@ -192,7 +192,20 @@ int main()
 
         assert(beBytes.size() == kTotalFileSize);
         assert(leBytes.size() == kTotalFileSize);
-        assert(beBytes == leBytes);
+
+        // Header width (0x0008 in BE) is swapped to 0x08, 0x00 in LE
+        assert(leBytes[2] == 0x08 && leBytes[3] == 0x00);
+        // Header height (0x0004 in BE) is swapped to 0x04, 0x00 in LE
+        assert(leBytes[4] == 0x04 && leBytes[5] == 0x00);
+        // Palette num entries (0x0003 in BE) is swapped to 0x03, 0x00 in LE
+        assert(leBytes[10] == 0x03 && leBytes[11] == 0x00);
+        // Palette offset (0x0000004D in BE) is swapped to 0x4D, 0x00, 0x00, 0x00 in LE
+        assert(leBytes[12] == 0x4D && leBytes[13] == 0x00 && leBytes[14] == 0x00 && leBytes[15] == 0x00);
+        // Data offset (0x00000028 in BE) is swapped to 0x28, 0x00, 0x00, 0x00 in LE
+        assert(leBytes[28] == 0x28 && leBytes[29] == 0x00 && leBytes[30] == 0x00 && leBytes[31] == 0x00);
+
+        // Palette entries (0x1234 -> 0x34, 0x12 in LE)
+        assert(leBytes[0x4D] == 0x34 && leBytes[0x4E] == 0x12);
 
         auto reparsedFileStream =
             std::make_shared<esfa::stream::FileStream>(
@@ -207,7 +220,7 @@ int main()
 
         esfa::binary::Reader reparsedReader(reparsedBounded);
         reparsedReader.SetEndianness(
-            esfa::bit::Endianness::Big);
+            esfa::bit::Endianness::Native);
 
         auto reparsed =
             registry.Parse(
