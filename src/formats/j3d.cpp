@@ -197,9 +197,6 @@ private:
     {
         const std::vector<uint32_t> offsets = ReadOffsets(0x08, 14, "VTX1 array offset");
 
-        std::vector<uint32_t> fmtType(32, kGxF32);
-        std::vector<bool> fmtKnown(32, false);
-
         if (offsets[0] != 0)
         {
             for (size_t entry = offsets[0]; entry + 16 <= BlockEnd(); entry += 16)
@@ -209,44 +206,11 @@ private:
                 SwapU32(entry + 0, "VTX1 attribute");
                 SwapU32(entry + 4, "VTX1 component count");
                 SwapU32(entry + 8, "VTX1 component type");
+                (void)type;
                 if (attr == kGxVaNull) break;
-                if (attr < 32)
-                {
-                    fmtType[attr] = type;
-                    fmtKnown[attr] = true;
-                }
             }
         }
 
-        for (size_t slot = 1; slot < offsets.size(); ++slot)
-        {
-            const uint32_t offset = offsets[slot];
-            if (offset == 0) continue;
-
-            uint32_t attr = 0;
-            bool isColor = false;
-            if (slot == 1) attr = kGxVaPos;
-            else if (slot == 2 || slot == 3) attr = kGxVaNrm;
-            else if (slot == 4 || slot == 5)
-            {
-                attr = kGxVaClr0 + static_cast<uint32_t>(slot - 4);
-                isColor = true;
-            }
-            else attr = kGxVaTex0 + static_cast<uint32_t>(slot - 6);
-
-            if (attr >= 32 || !fmtKnown[attr]) continue;
-
-            size_t unit = 1;
-            if (isColor)
-            {
-                if (fmtType[attr] == kGxRgb565 || fmtType[attr] == kGxRgba4) unit = 2;
-            }
-            else if (fmtType[attr] == kGxF32) unit = 4;
-            else if (fmtType[attr] == kGxS16 || fmtType[attr] == kGxU16) unit = 2;
-
-            if (unit == 1) continue;
-            SwapSpan(offset, NextOffset(offsets, offset), unit, "VTX1 array data");
-        }
     }
 
     void SwapEnvelope()
