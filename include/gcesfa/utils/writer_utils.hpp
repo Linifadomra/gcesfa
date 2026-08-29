@@ -5,26 +5,42 @@
 
 namespace gcesfa::utils {
 
+// NOTE: this is "technically" not correct.
+// The output is not a canonical GameCube asset because we
+// intentionally flip the byte order of CC fields.
+//
+// As far as we know, all CCs read at runtime are consumed as
+// integer values (u32/u64), rather than via memcmp/strcmp.
+// This lets the PC runtime use the original GameCube code
+// without having to patch TONS of switch statements, etc.
+//
+// If that assumption is ever found to be incorrect, code that
+// expects CCs as literal byte/char sequences will break. In that
+// case, either update those callsites to compare integer values,
+// or stop swapping the CC bytes here and handle the endianness
+// at the affected callsites instead. Either way, this will require
+// updating the affected comparisons.
+
 inline void WriteFourCC(esfa::binary::Writer& writer, uint32_t tag) {
     char bytes[4] = {
-        static_cast<char>((tag >> 24) & 0xFF),
-        static_cast<char>((tag >> 16) & 0xFF),
+        static_cast<char>(tag & 0xFF),
         static_cast<char>((tag >> 8) & 0xFF),
-        static_cast<char>(tag & 0xFF)
+        static_cast<char>((tag >> 16) & 0xFF),
+        static_cast<char>((tag >> 24) & 0xFF)
     };
     writer.Write(bytes, 4);
 }
 
 inline void WriteEightCC(esfa::binary::Writer& writer, uint64_t magic) {
     char bytes[8] = {
-        static_cast<char>((magic >> 56) & 0xFF),
-        static_cast<char>((magic >> 48) & 0xFF),
-        static_cast<char>((magic >> 40) & 0xFF),
-        static_cast<char>((magic >> 32) & 0xFF),
-        static_cast<char>((magic >> 24) & 0xFF),
-        static_cast<char>((magic >> 16) & 0xFF),
+        static_cast<char>(magic & 0xFF),
         static_cast<char>((magic >> 8) & 0xFF),
-        static_cast<char>(magic & 0xFF)
+        static_cast<char>((magic >> 16) & 0xFF),
+        static_cast<char>((magic >> 24) & 0xFF),
+        static_cast<char>((magic >> 32) & 0xFF),
+        static_cast<char>((magic >> 40) & 0xFF),
+        static_cast<char>((magic >> 48) & 0xFF),
+        static_cast<char>((magic >> 56) & 0xFF)
     };
     writer.Write(bytes, 8);
 }
