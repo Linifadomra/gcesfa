@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <limits>
 
 #include "esfa/esfa.hpp"
 #include "esfa/processing/stream/file_stream.hpp"
@@ -9,6 +10,7 @@
 #include "gcesfa/progress.hpp"
 #include "gcesfa/logger.hpp"
 
+#include "gcesfa/formats/rarc.hpp"
 #include "gcesfa/formats/bti.hpp"
 #include "gcesfa/formats/msm.hpp"
 #include "gcesfa/formats/pdt.hpp"
@@ -208,7 +210,7 @@ void SwapAssets(
                 destFile,
                 ctx,
                 esfa::bit::Endianness::Native,
-                meta.maxOutputSize.value_or(meta.size));
+                meta.maxOutputSize.value_or(std::numeric_limits<uint64_t>::max()));
         }
         catch (...)
         {
@@ -234,6 +236,7 @@ void SwapAssets(
 
 void RegisterDefaultFormats(esfa::interface::Registry& registry)
 {
+    formats::RegisterRarc(registry);
     formats::RegisterBti(registry);
     formats::RegisterMsm(registry);
     formats::RegisterPdt(registry);
