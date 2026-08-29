@@ -4,6 +4,7 @@
 #include "esfa/esfa.hpp"
 #include "esfa/processing/stream/file_stream.hpp"
 #include "esfa/processing/stream/bounded_stream.hpp"
+#include "esfa/processing/stream/memory_stream.hpp"
 
 #include "gcesfa/gcesfa.hpp"
 #include "gcesfa/search/search.hpp"
@@ -306,4 +307,35 @@ void RegisterDefaultFormats(esfa::interface::Registry& registry)
     formats::RegisterBfn(registry);
 }
 
+void InMemorySwap(
+    const esfa::interface::Registry& registry,
+    const std::string& format,
+    void* data,
+    std::size_t size)
+{
+    esfa::Processor processor(registry);
+    std::any ctx = GcContext{ const_cast<esfa::interface::Registry*>(&registry) };
+
+    esfa::interface::AssetMeta meta;
+    meta.name = format;
+    meta.size = static_cast<uint32_t>(size);
+
+    std::vector<uint8_t> src(
+        static_cast<uint8_t*>(data),
+        static_cast<uint8_t*>(data) + size);
+    auto inStream = std::make_shared<esfa::stream::MemoryStream>(std::move(src));
+
+    auto asset = processor.ParseAsset(format, inStream, meta, ctx, esfa::bit::Endianness::Big);
+
+    auto outStream = std::make_shared<esfa::stream::MemoryStream>();
+    processor.ExportAsset(format, std::move(asset), outStream, ctx,
+                           esfa::bit::Endianness::Native, size);
+
+    std::vector<uint8_t> result = outStream->GetBuffer();
+    if (result.size() != size)
+        throw std::runtime_error("InMemorySwap: output size does not match input size");
+
+    std::memcpy(data, result.data(), result.size());
+}
+  
 }

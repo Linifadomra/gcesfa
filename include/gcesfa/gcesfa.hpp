@@ -25,4 +25,10 @@ void SwapAssets(
     const std::filesystem::path& out_dir = {}
 );
 
+void InMemorySwap(
+    const esfa::interface::Registry& registry,
+    const std::string& format,
+    void* data,
+    std::size_t size);
+
 }
