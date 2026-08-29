@@ -19,6 +19,7 @@ Welcome to the **gcesfa** binary format documentation.
 | **BMG** | `.bmg` | JSystem text message and flow format | [BMG Specification](formats/bmg.md) |
 | **BPK** | `.bpk` | J3D material color keyframe animation | [BPK Specification](formats/bpk.md) |
 | **BRK** | `.brk` | J3D TEV color register keyframe animation | [BRK Specification](formats/brk.md) |
+| **BST** | `.bst` | JAudio2 sound table, name table and sequence collection | [BST Specification](formats/bst.md) |
 | **BTI** | `.bti` | GX binary texture image format | [BTI Specification](formats/bti.md) |
 | **BTK** | `.btk` | J3D texture SRT keyframe animation | [BTK Specification](formats/btk.md) |
 | **BTP** | `.btp` | J3D texture pattern keyframe animation | [BTP Specification](formats/btp.md) |
