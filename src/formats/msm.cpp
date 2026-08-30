@@ -721,20 +721,26 @@ MsmGroup ReadGroup(
     group.projData = ReadRawBlob(reader, bankAbsOffset + group.header.projOffset, projSize);
     group.sngData  = ReadRawBlob(reader, bankAbsOffset + group.header.sngBaseOffset, sngSize);
 
-    SwapPoolData(group.poolData);
-    SwapProjData(group.projData);
+    bool isSourceBigEndian = (reader.GetEndianness() == esfa::bit::Endianness::Big);
 
-    // Swap each ARR individually based on sequence directory
-    for (const auto& seqEntry : sequenceDirectory)
+    if (isSourceBigEndian)
     {
-        if (seqEntry.sequenceGroupId == dirEntry.groupId &&
-            seqEntry.sngOffset < group.sngData.size() &&
-            seqEntry.sngOffset + 0x58 <= group.sngData.size())
+        SwapPoolData(group.poolData, true);
+        SwapProjData(group.projData, true);
+
+        for (const auto& seqEntry : sequenceDirectory)
         {
-            std::vector<uint8_t> arrView(group.sngData.begin() + seqEntry.sngOffset,
-                                         group.sngData.begin() + seqEntry.sngOffset + std::min(seqEntry.sngSize, static_cast<uint32_t>(group.sngData.size() - seqEntry.sngOffset)));
-            SwapArrData(arrView);
-            std::copy(arrView.begin(), arrView.end(), group.sngData.begin() + seqEntry.sngOffset);
+            if (seqEntry.sequenceGroupId == dirEntry.groupId &&
+                seqEntry.sngOffset < group.sngData.size() &&
+                seqEntry.sngOffset + 0x58 <= group.sngData.size())
+            {
+                std::vector<uint8_t> arrView(
+                    group.sngData.begin() + seqEntry.sngOffset,
+                    group.sngData.begin() + seqEntry.sngOffset +
+                        std::min(seqEntry.sngSize, static_cast<uint32_t>(group.sngData.size() - seqEntry.sngOffset)));
+                SwapArrData(arrView, true);
+                std::copy(arrView.begin(), arrView.end(), group.sngData.begin() + seqEntry.sngOffset);
+            }
         }
     }
 
@@ -743,19 +749,21 @@ MsmGroup ReadGroup(
     uint32_t sampAbsOffset = chunk6Offset + dirEntry.sampDataOffset;
     group.sampData = ReadRawBlob(reader, sampAbsOffset, dirEntry.sampDataSize);
 
-    // Swap PCM16 samples (format == 2 or 6) from Big-Endian to host/LE
-    for (const auto& sample : group.sdirSamples)
+    if (isSourceBigEndian)
     {
-        uint32_t fmt = sample.entry.numSamplesAndFmt >> 24;
-        if (fmt == 2 || fmt == 6)
+        for (const auto& sample : group.sdirSamples)
         {
-            uint32_t numSamples = sample.entry.numSamplesAndFmt & 0xFFFFFF;
-            size_t sampleStart = sample.entry.sampleOffset;
-            size_t sampleBytes = static_cast<size_t>(numSamples) * 2;
-            size_t sampleEnd = std::min(sampleStart + sampleBytes, group.sampData.size());
-            for (size_t pos = sampleStart; pos + 2 <= sampleEnd; pos += 2)
+            uint32_t fmt = sample.entry.numSamplesAndFmt >> 24;
+            if (fmt == 2 || fmt == 6)
             {
-                SwapU16At(group.sampData, pos);
+                uint32_t numSamples = sample.entry.numSamplesAndFmt & 0xFFFFFF;
+                size_t sampleStart = sample.entry.sampleOffset;
+                size_t sampleBytes = static_cast<size_t>(numSamples) * 2;
+                size_t sampleEnd = std::min(sampleStart + sampleBytes, group.sampData.size());
+                for (size_t pos = sampleStart; pos + 2 <= sampleEnd; pos += 2)
+                {
+                    SwapU16At(group.sampData, pos);
+                }
             }
         }
     }
@@ -1503,9 +1511,12 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
         msm->chunk7Entries[i] = reader.ReadUInt16();
     }
     msm->chunk7Raw = ReadRawBlob(reader, msm->chunkOffsets[7], msm->chunkSizes[7]);
-    for (size_t i = 0; i + 2 <= msm->chunk7Raw.size(); i += 2)
+    if (reader.GetEndianness() == esfa::bit::Endianness::Big)
     {
-        SwapU16At(msm->chunk7Raw, i);
+        for (size_t i = 0; i + 2 <= msm->chunk7Raw.size(); i += 2)
+        {
+            SwapU16At(msm->chunk7Raw, i);
+        }
     }
 
     // Chunk 8: unknown structure, appears to be variable-length entries
