@@ -302,21 +302,10 @@ void ExportDzs(
     writer.Write(chunkCount);
 
     uint32_t headerTableSize = 4 + chunkCount * 12;
-    uint32_t currentOffset = headerTableSize;
-
-    // Align the first payload offset to a 4-byte boundary
-    if (currentOffset % 4 != 0) {
-        currentOffset += (4 - (currentOffset % 4));
-    }
-
     std::vector<uint32_t> chunkOffsets(chunkCount, 0);
     for (uint32_t i = 0; i < chunkCount; ++i) {
         if (!dzs->chunks[i].data.empty()) {
-            chunkOffsets[i] = currentOffset;
-            currentOffset += static_cast<uint32_t>(dzs->chunks[i].data.size());
-            if (currentOffset % 4 != 0) {
-                currentOffset += (4 - (currentOffset % 4));
-            }
+            chunkOffsets[i] = dzs->chunks[i].offset;
         }
     }
 
@@ -327,26 +316,25 @@ void ExportDzs(
         writer.Write(chunkOffsets[i]);
     }
 
-    // Pad from header table to the first payload offset
-    uint32_t writtenSoFar = headerTableSize;
-    while (writtenSoFar < chunkOffsets[0] && chunkOffsets[0] != 0) {
-        writer.Write(static_cast<uint8_t>(0));
-        ++writtenSoFar;
-    }
-
-    // Write chunk payloads with 4-byte alignment padding
+    std::vector<uint32_t> order;
+    order.reserve(chunkCount);
     for (uint32_t i = 0; i < chunkCount; ++i) {
-        if (dzs->chunks[i].data.empty()) {
-            continue;
+        if (!dzs->chunks[i].data.empty()) {
+            order.push_back(i);
         }
+    }
+    std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) {
+        return chunkOffsets[a] < chunkOffsets[b];
+    });
 
-        WriteBytes(writer, dzs->chunks[i].data.data(), dzs->chunks[i].data.size());
-        writtenSoFar += static_cast<uint32_t>(dzs->chunks[i].data.size());
-
-        while (writtenSoFar % 4 != 0) {
+    uint32_t writtenSoFar = headerTableSize;
+    for (uint32_t idx : order) {
+        while (writtenSoFar < chunkOffsets[idx]) {
             writer.Write(static_cast<uint8_t>(0));
             ++writtenSoFar;
         }
+        WriteBytes(writer, dzs->chunks[idx].data.data(), dzs->chunks[idx].data.size());
+        writtenSoFar += static_cast<uint32_t>(dzs->chunks[idx].data.size());
     }
 }
 
