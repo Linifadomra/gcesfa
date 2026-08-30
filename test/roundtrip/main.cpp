@@ -19,7 +19,14 @@
 #include <iostream>
 #include <memory>
 #include <vector>
+
+#ifdef _WIN32
+#include <io.h>
+#define isatty _isatty
+#define fileno _fileno
+#else
 #include <unistd.h>
+#endif
 
 #include "gcesfa/gcesfa.hpp"
 #include "gcesfa/context.hpp"
@@ -129,23 +136,14 @@ DiffReport CompareBinary(const std::vector<uint8_t>& original,
 
     size_t minSize = std::min(original.size(), final.size());
     bool foundFirst = false;
-    size_t consecutiveStart = 0;
 
     for (size_t i = 0; i < minSize; ++i) {
         if (original[i] != final[i]) {
             if (!foundFirst) {
                 report.firstDiffOffset = i;
-                consecutiveStart = i;
                 foundFirst = true;
             }
             report.totalDifferences++;
-        } else if (foundFirst && i == consecutiveStart + report.consecutiveDiffBytes) {
-            // Track consecutive diff region
-            continue;
-        }
-
-        if (foundFirst && original[i] != final[i]) {
-            report.consecutiveDiffBytes = i - consecutiveStart + 1;
         }
     }
 
