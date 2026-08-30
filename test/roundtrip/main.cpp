@@ -19,7 +19,6 @@
 #include <iostream>
 #include <memory>
 #include <vector>
-
 #ifdef _WIN32
 #include <io.h>
 #define isatty _isatty
@@ -136,14 +135,23 @@ DiffReport CompareBinary(const std::vector<uint8_t>& original,
 
     size_t minSize = std::min(original.size(), final.size());
     bool foundFirst = false;
+    size_t consecutiveStart = 0;
 
     for (size_t i = 0; i < minSize; ++i) {
         if (original[i] != final[i]) {
             if (!foundFirst) {
                 report.firstDiffOffset = i;
+                consecutiveStart = i;
                 foundFirst = true;
             }
             report.totalDifferences++;
+        } else if (foundFirst && i == consecutiveStart + report.consecutiveDiffBytes) {
+            // Track consecutive diff region
+            continue;
+        }
+
+        if (foundFirst && original[i] != final[i]) {
+            report.consecutiveDiffBytes = i - consecutiveStart + 1;
         }
     }
 
@@ -306,25 +314,24 @@ int main(int argc, char* argv[]) {
         std::cout << "Roundtrip test for format: " << format << "\n";
         std::cout << "Input size: " << inputData.size() << " bytes\n";
 
-        // Step 1: Parse as LE
-        std::cout << "\n[1/5] Parsing BE..." << std::flush;
-        auto parsedBE = ParseFormat(registry, format, inputData, esfa::bit::Endianness::Big);
+        // Step 1: Parse BE → Native
+        std::cout << "\n[1/5] Parsing BE → Native..." << std::flush;
+        auto asset1 = ParseFormat(registry, format, inputData, esfa::bit::Endianness::Big);
         std::cout << " OK\n";
 
-        // Step 2: Export as LE
-        std::cout << "[2/5] Exporting as LE..." << std::flush;
-        auto exportedLE = ExportFormat(registry, format, parsedBE, esfa::bit::Endianness::Little);
+        // Step 2: Export Native → LE
+        std::cout << "[2/5] Exporting Native → LE..." << std::flush;
+        auto nativeLE = ExportFormat(registry, format, asset1, esfa::bit::Endianness::Native);
+        std::cout << " OK (" << nativeLE.size() << " bytes)\n";
 
-        std::cout << " OK (" << exportedLE.size() << " bytes)\n";
-
-        // Step 3: Parse as LE
-        std::cout << "[3/5] Parsing LE..." << std::flush;
-        auto parsedLE = ParseFormat(registry, format, exportedLE, esfa::bit::Endianness::Little);
+        // Step 3: Parse LE → Native
+        std::cout << "[3/5] Parsing LE → Native..." << std::flush;
+        auto asset2 = ParseFormat(registry, format, nativeLE, esfa::bit::Endianness::Native);
         std::cout << " OK\n";
 
-        // Step 4: Export as BE
-        std::cout << "[4/5] Exporting as BE..." << std::flush;
-        auto finalBE = ExportFormat(registry, format, parsedLE, esfa::bit::Endianness::Big);
+        // Step 4: Export Native → BE
+        std::cout << "[4/5] Exporting Native → BE..." << std::flush;
+        auto finalBE = ExportFormat(registry, format, asset2, esfa::bit::Endianness::Big);
         std::cout << " OK (" << finalBE.size() << " bytes)\n";
 
         // Compare
