@@ -306,24 +306,25 @@ int main(int argc, char* argv[]) {
         std::cout << "Roundtrip test for format: " << format << "\n";
         std::cout << "Input size: " << inputData.size() << " bytes\n";
 
-        // Step 1: Parse BE → Native
-        std::cout << "\n[1/5] Parsing BE → Native..." << std::flush;
-        auto asset1 = ParseFormat(registry, format, inputData, esfa::bit::Endianness::Big);
+        // Step 1: Parse as LE
+        std::cout << "\n[1/5] Parsing BE..." << std::flush;
+        auto parsedBE = ParseFormat(registry, format, inputData, esfa::bit::Endianness::Big);
         std::cout << " OK\n";
 
-        // Step 2: Export Native → LE
-        std::cout << "[2/5] Exporting Native → LE..." << std::flush;
-        auto nativeLE = ExportFormat(registry, format, asset1, esfa::bit::Endianness::Native);
-        std::cout << " OK (" << nativeLE.size() << " bytes)\n";
+        // Step 2: Export as LE
+        std::cout << "[2/5] Exporting as LE..." << std::flush;
+        auto exportedLE = ExportFormat(registry, format, parsedBE, esfa::bit::Endianness::Little);
 
-        // Step 3: Parse LE → Native
-        std::cout << "[3/5] Parsing LE → Native..." << std::flush;
-        auto asset2 = ParseFormat(registry, format, nativeLE, esfa::bit::Endianness::Native);
+        std::cout << " OK (" << exportedLE.size() << " bytes)\n";
+
+        // Step 3: Parse as LE
+        std::cout << "[3/5] Parsing LE..." << std::flush;
+        auto parsedLE = ParseFormat(registry, format, exportedLE, esfa::bit::Endianness::Little);
         std::cout << " OK\n";
 
-        // Step 4: Export Native → BE
-        std::cout << "[4/5] Exporting Native → BE..." << std::flush;
-        auto finalBE = ExportFormat(registry, format, asset2, esfa::bit::Endianness::Big);
+        // Step 4: Export as BE
+        std::cout << "[4/5] Exporting as BE..." << std::flush;
+        auto finalBE = ExportFormat(registry, format, parsedLE, esfa::bit::Endianness::Big);
         std::cout << " OK (" << finalBE.size() << " bytes)\n";
 
         // Compare
