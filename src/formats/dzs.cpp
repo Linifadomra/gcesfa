@@ -11,6 +11,9 @@
 
 #include "gcesfa/formats/dzs.hpp"
 
+#include <set>
+#include <string>
+
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -53,6 +56,372 @@ uint32_t EntrySize(gcesfa::formats::DzsChunkKind kind)
     case gcesfa::formats::DzsChunkKind::Sound: return 0x1C;
     default: return 0;
     }
+}
+
+struct DzsFieldSwap {
+    uint32_t offset;
+    uint8_t width;
+};
+
+struct DzsChunkLayout {
+    uint32_t stride;
+    const DzsFieldSwap* fields;
+    size_t fieldCount;
+};
+
+void SwapInPlace(uint8_t* p, uint8_t width)
+{
+    for (uint8_t i = 0; i < width / 2; ++i) {
+        std::swap(p[i], p[width - 1 - i]);
+    }
+}
+
+uint32_t ReadBE32(const uint8_t* p)
+{
+    return (static_cast<uint32_t>(p[0]) << 24) | (static_cast<uint32_t>(p[1]) << 16) |
+           (static_cast<uint32_t>(p[2]) << 8) | static_cast<uint32_t>(p[3]);
+}
+
+void SwapFixedStride(std::vector<uint8_t>& data, uint32_t entryCount, const DzsChunkLayout& layout)
+{
+    if (layout.stride == 0) {
+        return;
+    }
+    for (uint32_t e = 0; e < entryCount; ++e) {
+        const size_t base = static_cast<size_t>(e) * layout.stride;
+        if (base + layout.stride > data.size()) {
+            break;
+        }
+        for (size_t f = 0; f < layout.fieldCount; ++f) {
+            const DzsFieldSwap& fld = layout.fields[f];
+            if (base + fld.offset + fld.width > data.size()) {
+                continue;
+            }
+            SwapInPlace(data.data() + base + fld.offset, fld.width);
+        }
+    }
+}
+
+const DzsFieldSwap kFieldsDPnt[] = { {0x04, 4}, {0x08, 4}, {0x0C, 4} };
+const DzsFieldSwap kFieldsDPath[] = { {0x00, 2}, {0x02, 2}, {0x08, 4} };
+const DzsFieldSwap kFieldsMult[] = { {0x00, 4}, {0x04, 4}, {0x08, 2} };
+const DzsFieldSwap kFieldsMem0[] = { {0x00, 4} };
+const DzsFieldSwap kFieldsActor[] = {
+    {0x08, 4}, {0x0C, 4}, {0x10, 4}, {0x14, 4}, {0x18, 2}, {0x1A, 2}, {0x1C, 2}, {0x1E, 2}
+};
+const DzsFieldSwap kFieldsCamera[] = { {0x14, 2}, {0x16, 2} };
+const DzsFieldSwap kFieldsPlight[] = { {0x00, 4}, {0x04, 4}, {0x08, 4}, {0x0C, 4} };
+const DzsFieldSwap kFieldsLightVec[] = {
+    {0x00, 4}, {0x04, 4}, {0x08, 4}, {0x0C, 4}, {0x10, 4}, {0x14, 4}, {0x18, 4}
+};
+const DzsFieldSwap kFieldsPselect[] = { {0x08, 4} };
+const DzsFieldSwap kFieldsPalette[] = { {0x24, 4}, {0x28, 4} };
+const DzsFieldSwap kFieldsFloor[] = { {0x00, 4} };
+const DzsFieldSwap kFieldsDMap[] = { {0x00, 4}, {0x04, 4}, {0x08, 4}, {0x0C, 4} };
+const DzsFieldSwap kFieldsSound[] = { {0x08, 4}, {0x0C, 4}, {0x10, 4} };
+const DzsFieldSwap kFieldsTresure[] = { {0x04, 4}, {0x08, 4}, {0x0C, 4} };
+const DzsFieldSwap kFieldsFiliA[] = { {0x00, 4}, {0x04, 4}, {0x08, 4}, {0x0C, 4}, {0x1C, 2} };
+const DzsFieldSwap kFieldsFiliB[] = {
+    {0x00, 4}, {0x04, 4}, {0x08, 4}, {0x0C, 4}, {0x14, 4}, {0x18, 4}, {0x1C, 2}
+};
+
+bool IsLayerTag(uint32_t tag, char a, char b, char c)
+{
+    const char c0 = static_cast<char>((tag >> 24) & 0xFF);
+    const char c1 = static_cast<char>((tag >> 16) & 0xFF);
+    const char c2 = static_cast<char>((tag >> 8) & 0xFF);
+    const char c3 = static_cast<char>(tag & 0xFF);
+    if (c0 != a || c1 != b || c2 != c) {
+        return false;
+    }
+    return (c3 >= 0x30 && c3 <= 0x39) || (c3 >= 0x61 && c3 <= 0x65);
+}
+
+void SwapRevt(std::vector<uint8_t>& data, uint32_t entryCount)
+{
+    for (uint32_t e = 0; e < entryCount; ++e) {
+        const size_t base = static_cast<size_t>(e) * 0x1C;
+        if (base + 0x1C > data.size()) {
+            break;
+        }
+        if (data[base] == 0) {
+            SwapInPlace(data.data() + base + 0x14, 2);
+        }
+    }
+}
+
+void SwapRtbl(gcesfa::formats::DzsChunk& chunk)
+{
+    std::vector<uint8_t>& data = chunk.data;
+    const uint32_t chunkStart = chunk.offset;
+    const uint32_t chunkEnd = chunkStart + static_cast<uint32_t>(data.size());
+    std::set<uint32_t> swappedRecords;
+
+    for (uint32_t i = 0; i < chunk.entryCount; ++i) {
+        const size_t slot = static_cast<size_t>(i) * 4;
+        if (slot + 4 > data.size()) {
+            break;
+        }
+        const uint32_t recordOffset = ReadBE32(data.data() + slot);
+        SwapInPlace(data.data() + slot, 4);
+
+        if (recordOffset < chunkStart || recordOffset + 8 > chunkEnd) {
+            continue;
+        }
+        if (!swappedRecords.insert(recordOffset).second) {
+            continue;
+        }
+        SwapInPlace(data.data() + (recordOffset - chunkStart) + 4, 4);
+    }
+}
+
+void SwapMpatIndices(std::vector<uint8_t>& d, uint32_t dataOff, uint8_t dataNum,
+                     uint32_t& maxIndex, bool& sawIndex)
+{
+    const size_t n = d.size();
+    for (uint32_t k = 0; k < dataNum; ++k) {
+        const size_t io = static_cast<size_t>(dataOff) + static_cast<size_t>(k) * 2;
+        if (io + 2 > n) {
+            break;
+        }
+        const uint32_t idx = (static_cast<uint32_t>(d[io]) << 8) | d[io + 1];
+        if (!sawIndex || idx > maxIndex) {
+            maxIndex = idx;
+            sawIndex = true;
+        }
+        SwapInPlace(d.data() + io, 2);
+    }
+}
+
+void SwapMpat(gcesfa::formats::DzsChunk& chunk)
+{
+    std::vector<uint8_t>& d = chunk.data;
+    const size_t n = d.size();
+    if (n < 0x0C) {
+        return;
+    }
+
+    const uint8_t floorNum = d[0x00];
+    const uint32_t floorOff = ReadBE32(d.data() + 0x04);
+    const uint32_t vtxOff = ReadBE32(d.data() + 0x08);
+    SwapInPlace(d.data() + 0x04, 4);
+    SwapInPlace(d.data() + 0x08, 4);
+
+    uint32_t maxIndex = 0;
+    bool sawIndex = false;
+    std::set<uint32_t> seenData;
+
+    for (uint32_t f = 0; f < floorNum; ++f) {
+        const size_t fo = static_cast<size_t>(floorOff) + static_cast<size_t>(f) * 8;
+        if (fo + 8 > n) {
+            break;
+        }
+        const uint8_t groupNum = d[fo + 0x01];
+        const uint32_t groupOff = ReadBE32(d.data() + fo + 0x04);
+        SwapInPlace(d.data() + fo + 0x04, 4);
+
+        for (uint32_t g = 0; g < groupNum; ++g) {
+            const size_t go = static_cast<size_t>(groupOff) + static_cast<size_t>(g) * 0x14;
+            if (go + 0x14 > n) {
+                break;
+            }
+            const uint8_t lineNum = d[go + 0x02];
+            const uint8_t polyNum = d[go + 0x04];
+            const uint32_t lineOff = ReadBE32(d.data() + go + 0x08);
+            const uint32_t polyOff = ReadBE32(d.data() + go + 0x10);
+            SwapInPlace(d.data() + go + 0x08, 4);
+            SwapInPlace(d.data() + go + 0x10, 4);
+
+            for (uint32_t l = 0; l < lineNum; ++l) {
+                const size_t lo = static_cast<size_t>(lineOff) + static_cast<size_t>(l) * 8;
+                if (lo + 8 > n) {
+                    break;
+                }
+                const uint8_t dataNum = d[lo + 0x02];
+                const uint32_t dataOff = ReadBE32(d.data() + lo + 0x04);
+                SwapInPlace(d.data() + lo + 0x04, 4);
+                if (seenData.insert(dataOff).second) {
+                    SwapMpatIndices(d, dataOff, dataNum, maxIndex, sawIndex);
+                }
+            }
+
+            for (uint32_t pi = 0; pi < polyNum; ++pi) {
+                const size_t po = static_cast<size_t>(polyOff) + static_cast<size_t>(pi) * 8;
+                if (po + 8 > n) {
+                    break;
+                }
+                const uint8_t dataNum = d[po + 0x01];
+                const uint32_t dataOff = ReadBE32(d.data() + po + 0x04);
+                SwapInPlace(d.data() + po + 0x04, 4);
+                if (seenData.insert(dataOff).second) {
+                    SwapMpatIndices(d, dataOff, dataNum, maxIndex, sawIndex);
+                }
+            }
+        }
+    }
+
+    if (sawIndex) {
+        const size_t count = (static_cast<size_t>(maxIndex) + 1) * 2;
+        for (size_t v = 0; v < count; ++v) {
+            const size_t vo = static_cast<size_t>(vtxOff) + v * 4;
+            if (vo + 4 > n) {
+                break;
+            }
+            SwapInPlace(d.data() + vo, 4);
+        }
+    }
+}
+
+void SwapUnit(gcesfa::formats::DzsChunk& chunk)
+{
+    std::vector<uint8_t>& d = chunk.data;
+    const size_t n = d.size();
+    if (n < 0x10) {
+        return;
+    }
+
+    const uint32_t groupNum = ReadBE32(d.data() + 0x00);
+    const uint32_t groupOff = ReadBE32(d.data() + 0x04);
+    const uint32_t unkCOff = ReadBE32(d.data() + 0x0C);
+    SwapInPlace(d.data() + 0x00, 4);
+    SwapInPlace(d.data() + 0x04, 4);
+    SwapInPlace(d.data() + 0x08, 4);
+    SwapInPlace(d.data() + 0x0C, 4);
+
+    for (uint32_t g = 0; g < groupNum; ++g) {
+        const size_t go = static_cast<size_t>(groupOff) + static_cast<size_t>(g) * 4;
+        if (go + 4 > n) {
+            break;
+        }
+        SwapInPlace(d.data() + go + 0x02, 2);
+    }
+
+    for (uint32_t e = 0; e < chunk.entryCount; ++e) {
+        const size_t eo = static_cast<size_t>(unkCOff) + static_cast<size_t>(e) * 0x18;
+        if (eo + 0x18 > n) {
+            break;
+        }
+        SwapInPlace(d.data() + eo + 0x06, 2);
+        SwapInPlace(d.data() + eo + 0x08, 4);
+        SwapInPlace(d.data() + eo + 0x0C, 4);
+        SwapInPlace(d.data() + eo + 0x10, 4);
+    }
+}
+
+bool IsRoomNumberedDzsName(const std::string& i_name)
+{
+    size_t slash = i_name.find_last_of("/\\");
+    std::string base = (slash == std::string::npos) ? i_name : i_name.substr(slash + 1);
+    if (base.size() < 9) {
+        return false;
+    }
+    if (base.compare(0, 4, "room") != 0) {
+        return false;
+    }
+    if (base.compare(base.size() - 4, 4, ".dzs") != 0) {
+        return false;
+    }
+    for (size_t i = 4; i + 4 < base.size(); ++i) {
+        if (base[i] < 0x30 || base[i] > 0x39) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool SwapDzsPayloadInPlace(gcesfa::formats::DzsChunk& chunk, bool i_isRoomNumberedDzs)
+{
+    const uint32_t tag = chunk.tag;
+
+    if (tag == 0x5254424C) { SwapRtbl(chunk); return true; }
+    if (tag == 0x4D504154 || IsLayerTag(tag, 0x4D, 0x50, 0x41)) { SwapMpat(chunk); return true; }
+    if (IsLayerTag(tag, 0x55, 0x4E, 0x49)) { SwapUnit(chunk); return true; }
+    if (tag == 0x52455654) { SwapRevt(chunk.data, chunk.entryCount); return true; }
+
+    if (tag == 0x46494C49) {
+        const DzsChunkLayout layout = i_isRoomNumberedDzs
+            ? DzsChunkLayout{0x20, kFieldsFiliB, 7}
+            : DzsChunkLayout{0x20, kFieldsFiliA, 5};
+        SwapFixedStride(chunk.data, chunk.entryCount, layout);
+        return true;
+    }
+
+    if (tag == 0x50504E54 || tag == 0x5250504E) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x10, kFieldsDPnt, 3});
+        return true;
+    }
+    if (tag == 0x50415448 || tag == 0x52504154) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x0C, kFieldsDPath, 3});
+        return true;
+    }
+    if (tag == 0x4D554C54) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x0C, kFieldsMult, 3});
+        return true;
+    }
+    if (tag == 0x4D454D30) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x04, kFieldsMem0, 1});
+        return true;
+    }
+    if (tag == 0x4D454330) {
+        return true;
+    }
+
+    if (tag == 0x54524553 || IsLayerTag(tag, 0x54, 0x52, 0x45)) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x14, kFieldsTresure, 3});
+        return true;
+    }
+
+    if (tag == 0x41435452 || tag == 0x54474F42 || tag == 0x504C5952 ||
+        IsLayerTag(tag, 0x41, 0x43, 0x54)) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x20, kFieldsActor, 8});
+        return true;
+    }
+
+    if (tag == 0x54475343 || tag == 0x53434F42 || tag == 0x54474452 || tag == 0x446F6F72 ||
+        IsLayerTag(tag, 0x53, 0x43, 0x4F) || IsLayerTag(tag, 0x44, 0x6F, 0x6F)) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x24, kFieldsActor, 8});
+        return true;
+    }
+
+    if (tag == 0x43414D52 || tag == 0x5243414D) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x18, kFieldsCamera, 2});
+        return true;
+    }
+    if (tag == 0x4C474854) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x1C, kFieldsPlight, 4});
+        return true;
+    }
+    if (IsLayerTag(tag, 0x4C, 0x47, 0x54)) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x20, kFieldsLightVec, 7});
+        return true;
+    }
+    if (IsLayerTag(tag, 0x43, 0x6F, 0x6C)) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x0C, kFieldsPselect, 1});
+        return true;
+    }
+    if (IsLayerTag(tag, 0x50, 0x41, 0x4C)) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x34, kFieldsPalette, 2});
+        return true;
+    }
+    if (tag == 0x464C4F52) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x14, kFieldsFloor, 1});
+        return true;
+    }
+    if (tag == 0x444D4150) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x10, kFieldsDMap, 4});
+        return true;
+    }
+    if (tag == 0x534F4E44 || IsLayerTag(tag, 0x53, 0x4F, 0x4E)) {
+        SwapFixedStride(chunk.data, chunk.entryCount, {0x1C, kFieldsSound, 3});
+        return true;
+    }
+
+    if (IsLayerTag(tag, 0x45, 0x6E, 0x76) || IsLayerTag(tag, 0x56, 0x52, 0x42) ||
+        tag == 0x56697274 || tag == 0x45564C59 || tag == 0x4C424E4B) {
+        return true;
+    }
+
+    return false;
 }
 
 void ParseTypedChunk(gcesfa::formats::DzsChunk& chunk)
@@ -225,6 +594,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseDzs(
 {
     reader.SetEndianness(esfa::bit::Endianness::Big);
 
+    const bool isRoomNumberedDzs = IsRoomNumberedDzsName(meta.name);
+
     auto dzs = std::make_shared<gcesfa::formats::DzsFile>();
 
     dzs->chunkCount = reader.ReadUInt32();
@@ -281,6 +652,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseDzs(
             reader.Read(reinterpret_cast<char*>(chunk.data.data()), static_cast<int32_t>(chunkDataSize));
 
             ParseTypedChunk(chunk);
+            SwapDzsPayloadInPlace(chunk, isRoomNumberedDzs);
         }
     }
 
