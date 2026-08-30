@@ -341,7 +341,7 @@ struct MsmGroup
 {
     MsmGroupHeader header;                  ///< Group sub-header at start of chunk 5 (0x10 bytes)
     std::vector<MsmSdirSample> sdirSamples; ///< Array of parsed sample headers and coefficients in SDIR
-    std::vector<uint8_t> poolData;          ///< Sound macro, curve, keymap, and layer linked list structures in chunk 5
+    std::vector<uint8_t> poolData;          ///< Sound macro, curve, keymap, and layer structures in chunk 5
     std::vector<uint8_t> projData;          ///< Project sound bank and program mapping structures in chunk 5
     std::vector<uint8_t> sngData;           ///< MusyX sequence ARR track and pattern data in chunk 5
     std::vector<uint8_t> sampData;          ///< Raw ADPCM audio sample stream in chunk 6
@@ -353,6 +353,7 @@ struct MsmContainer : public esfa::interface::ParsedAsset
     static constexpr size_t kChunkCount = 9;
 
     uint32_t version   = 0; ///< Format version number
+    uint32_t fileSize  = 0; ///< Total file size in bytes
     uint32_t reserved0 = 0; ///< Reserved alignment field
 
     std::array<uint32_t, kChunkCount> chunkOffsets{}; ///< Absolute file offsets for chunks 0 through 8
@@ -364,9 +365,11 @@ struct MsmContainer : public esfa::interface::ParsedAsset
     std::vector<MsmAuxParam> auxParams;                ///< Chunk 1: audio effects parameter array (MSM_AUXPARAM)
     std::vector<MsmGroupDirEntry> groupDirectory;      ///< Chunk 2: sound group directory (MSM_GRP_INFO)
     std::vector<MsmSequenceDirEntry> sequenceDirectory;///< Chunk 3: music sequence directory (MSM_SONG_INFO)
-    std::vector<uint8_t> chunk4Raw;                    ///< Chunk 4: sound effect definitions (MSM_SE)
+    std::vector<MsmSeEntry> seEntries;                 ///< Chunk 4: parsed sound effect definitions (MSM_SE)
+    std::vector<uint8_t> chunk4Raw;                    ///< Chunk 4: raw bytes fallback
     std::vector<MsmGroup> groups;                      ///< Chunks 5 and 6: sound groups containing instrument banks and audio samples
-    std::vector<uint8_t> chunk7Raw;                    ///< Chunk 7: sequence index lookup table
+    std::vector<uint16_t> chunk7Entries;               ///< Chunk 7: sequence index lookup table entries
+    std::vector<uint8_t> chunk7Raw;                    ///< Chunk 7: raw bytes fallback
     std::vector<uint8_t> chunk8Raw;                    ///< Chunk 8: auxiliary sequence metadata table
 };
 
