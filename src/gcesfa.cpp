@@ -19,6 +19,7 @@
 #include "gcesfa/formats/rarc.hpp"
 #include "gcesfa/formats/blo.hpp"
 #include "gcesfa/formats/bmg.hpp"
+#include "gcesfa/formats/dat.hpp"
 #include "gcesfa/formats/dzs.hpp"
 #include "gcesfa/formats/dzb.hpp"
 #include "gcesfa/formats/kcl.hpp"
@@ -341,6 +342,7 @@ void RegisterDefaultFormats(esfa::interface::Registry& registry)
     formats::RegisterRarc(registry);
     formats::RegisterBlo(registry);
     formats::RegisterBmg(registry);
+    formats::RegisterDat(registry);
     formats::RegisterDzs(registry);
     formats::RegisterDzb(registry);
     formats::RegisterKcl(registry);
