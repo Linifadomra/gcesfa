@@ -146,7 +146,7 @@ private:
         if (offset == 0) return;
         const uint16_t entries = PeekU16(offset, what);
         SwapU16(offset, what);
-        SwapU16Count(offset + 2, static_cast<size_t>(entries) * 2, what);
+        SwapU16Count(offset + 4, static_cast<size_t>(entries) * 2, what);
     }
 
     std::vector<uint32_t> ReadOffsets(size_t first, size_t count, const char* what)
@@ -284,10 +284,8 @@ private:
             const size_t end = NextOffset(offsets, offsets[3]);
             for (size_t entry = offsets[3]; entry + 8 <= end; entry += 8)
             {
-                const uint32_t attr = PeekU32(entry, "SHP1 vertex descriptor");
                 SwapU32(entry + 0, "SHP1 vertex descriptor attribute");
                 SwapU32(entry + 4, "SHP1 vertex descriptor type");
-                if (attr == kGxVaNull) break;
             }
         }
 
@@ -454,6 +452,17 @@ private:
                 const size_t entry = offsets[1] + i * 0x10;
                 if (entry + 0x10 > BlockEnd()) break;
                 SwapU16Count(entry, 6, "MDL3 patching info");
+            }
+        }
+
+        if (offsets[2] != 0)
+        {
+            for (size_t i = 0; i < materialNum; ++i)
+            {
+                const size_t entry = offsets[2] + i * 8;
+                if (entry + 8 > BlockEnd()) break;
+                SwapU32(entry + 0x00, "MDL3 current matrix index register A");
+                SwapU32(entry + 0x04, "MDL3 current matrix index register B");
             }
         }
 
