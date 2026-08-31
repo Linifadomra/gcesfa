@@ -181,6 +181,28 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
                                node.data[2] == 'z' && node.data[3] == '0')
                     {
                         ext = "arc";
+                    } else if (node.data.size() >= 8 && node.data[0] == 'J' &&
+                               node.data[1] == '3' && node.data[2] == 'D')
+                    {
+                        const std::string magic(
+                            reinterpret_cast<const char*>(node.data.data()) + 4, 4);
+                        if (magic == "bmd3" || magic == "bdl4" || magic == "bdl3") {
+                            ext = "bmd";
+                        } else if (magic == "btk1") {
+                            ext = "btk";
+                        } else if (magic == "bck1") {
+                            ext = "bck";
+                        } else if (magic == "brk1") {
+                            ext = "brk";
+                        } else if (magic == "bpk1") {
+                            ext = "bpk";
+                        } else if (magic == "btp1") {
+                            ext = "btp";
+                        } else if (magic == "bca1") {
+                            ext = "bca";
+                        } else if (magic == "bva1") {
+                            ext = "bva";
+                        }
                     }
                 }
             }
@@ -402,7 +424,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
             if (IsYaz0(entry.data.data(), entry.data.size())) {
                 try {
                     entry.data = DecompressYaz0(entry.data.data(), entry.data.size());
-                    entry.typeFlags &= ~0x80;
+                    entry.typeFlags &= ~0x84;
                     entry.dataSize = static_cast<uint32_t>(entry.data.size());
                 } catch (const std::exception& e) {
                     gcesfa::log(
@@ -437,6 +459,28 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                                entry.data[2] == 'z' && entry.data[3] == '0')
                     {
                         ext = "arc";
+                    } else if (entry.data.size() >= 8 && entry.data[0] == 'J' &&
+                               entry.data[1] == '3' && entry.data[2] == 'D')
+                    {
+                        const std::string magic(
+                            reinterpret_cast<const char*>(entry.data.data()) + 4, 4);
+                        if (magic == "bmd3" || magic == "bdl4" || magic == "bdl3") {
+                            ext = "bmd";
+                        } else if (magic == "btk1") {
+                            ext = "btk";
+                        } else if (magic == "bck1") {
+                            ext = "bck";
+                        } else if (magic == "brk1") {
+                            ext = "brk";
+                        } else if (magic == "bpk1") {
+                            ext = "bpk";
+                        } else if (magic == "btp1") {
+                            ext = "btp";
+                        } else if (magic == "bca1") {
+                            ext = "bca";
+                        } else if (magic == "bva1") {
+                            ext = "bva";
+                        }
                     }
                 }
             }
