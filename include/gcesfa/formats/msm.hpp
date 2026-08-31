@@ -65,7 +65,7 @@ struct MsmInfo
     std::array<int8_t, 23> baseGrp{}; ///< Base group ID list, unused slots are zero
 };
 
-// Chunk 1: MSM_AUXPARAM Reverb Standard parameters (24 bytes).
+// Chunk 1: MSM_AUXPARAM Reverb Standard parameters (28 bytes).
 struct MsmAuxParamReverbStd
 {
     uint32_t tempDisableFX = 0; ///< Temporary disable flag
@@ -74,6 +74,7 @@ struct MsmAuxParamReverbStd
     float    time          = 0; ///< Reverb decay time in seconds
     float    damping       = 0; ///< High-frequency damping factor
     float    preDelay      = 0; ///< Pre-delay time in seconds
+    float    crosstalk     = 0; ///< Channel crosstalk parameter
 };
 
 // Chunk 1: MSM_AUXPARAM Reverb High Quality parameters (28 bytes).
@@ -132,8 +133,8 @@ struct MsmAuxParam
 struct MsmGroupDirEntry
 {
     uint16_t groupId        = 0;  ///< Sound group identifier
-    uint8_t  stackNo        = 0;  ///< Group stack index (0 for stack A, 1 for stack B)
-    uint8_t  subGrpId       = 0;  ///< Sub-group identifier
+    int8_t   stackNo        = 0;  ///< Group stack index (0 for stack A, 1 for stack B)
+    int8_t   subGrpId       = 0;  ///< Sub-group identifier
     uint32_t bankOffset     = 0;  ///< Relative offset to group data in chunk 5
     uint32_t bankSize       = 0;  ///< Total size of group data in chunk 5 (0 if unused slot)
     uint32_t sampDataOffset = 0;  ///< Relative offset to sample audio data in chunk 6
@@ -144,11 +145,13 @@ struct MsmGroupDirEntry
 // Chunk 3: Sequence Directory Entry (0x10 bytes per MSM_SONG_INFO entry).
 struct MsmSequenceDirEntry
 {
-    uint16_t sequenceGroupId = 0; ///< Parent sound group ID for this sequence
-    uint16_t reserved0       = 0; ///< Reserved alignment field, always 0
-    uint32_t sngOffset       = 0; ///< Byte offset relative to group sngBaseOffset in chunk 5
-    uint32_t sngSize         = 0; ///< Size of sequence binary data in bytes
-    std::array<uint8_t, 4> unknownTail{}; ///< Reserved tail bytes
+    uint16_t soundGroupId = 0; ///< Sound group identifier
+    uint16_t songId       = 0; ///< Sequence song identifier
+    uint32_t songOffset   = 0; ///< Relative byte offset in group SNG or chunk 7
+    uint32_t songSize     = 0; ///< Size of sequence binary data in bytes
+    int8_t   songGroup    = 0; ///< Group directory index, or negative for chunk 7
+    int8_t   volume       = 0; ///< Master sequence volume
+    std::array<uint8_t, 2> padding{}; ///< Unused alignment padding
 };
 
 // Chunk 4: MSM_SE Sound Effect Entry (0x10 bytes).
@@ -156,13 +159,15 @@ struct MsmSeEntry
 {
     uint16_t gid       = 0; ///< Group identifier containing the sound effect
     uint16_t fxId      = 0; ///< Sound effect macro index or sample index
-    uint16_t priority  = 0; ///< Sound playback priority value (0 to 255)
-    uint16_t pitchBend = 0; ///< Initial pitch bend offset (0x2000 for center/unaltered pitch)
     uint8_t  vol       = 0; ///< Initial volume level (0 to 127)
     uint8_t  pan       = 0; ///< Initial stereo panning position (0 left, 64 center, 127 right)
-    uint16_t unk0A     = 0; ///< Sound effect routing flags
-    uint16_t unk0C     = 0; ///< Sound effect auxiliary channel send levels
-    uint16_t unk0E     = 0; ///< Reserved sound effect parameter
+    uint16_t pitchBend = 0; ///< Initial pitch bend offset (0x2000 for center/unaltered pitch)
+    uint8_t  span      = 0; ///< Stereo span parameter
+    uint8_t  reverb    = 0; ///< Reverb send level
+    uint8_t  chorus    = 0; ///< Chorus send level
+    uint8_t  emitterF  = 0; ///< 3D emitter flag
+    uint8_t  component = 0; ///< Voice component index
+    std::array<uint8_t, 3> padding{}; ///< Unused padding bytes
 };
 
 // Chunk 5: Group Bank Sub-header (0x10 bytes). Start of group bank data in chunk 5.
@@ -308,9 +313,9 @@ struct MsmNoteData
 struct MsmSdirEntry
 {
     uint16_t sampleId          = 0; ///< Sample identifier
-    uint16_t reserved0         = 0; ///< Reserved alignment field, always 0
+    uint16_t referenceCount    = 0; ///< Reference count
     uint32_t sampleOffset      = 0; ///< Byte offset into group sample audio data in chunk 6
-    uint32_t unknown0          = 0; ///< Runtime memory address slot, must be 0 on disk
+    uint32_t runtimeAddress    = 0; ///< Runtime memory address slot, must be 0 on disk
     uint32_t info              = 0; ///< Sample metadata packed as [baseKey:8][flags:8][sampleRate:16]
     uint32_t numSamplesAndFmt  = 0; ///< Sample count in lower 24 bits, format type in upper 8 bits
     uint32_t loopStartSample   = 0; ///< Loop start position in samples
@@ -341,6 +346,7 @@ struct MsmGroup
 {
     MsmGroupHeader header;                  ///< Group sub-header at start of chunk 5 (0x10 bytes)
     std::vector<MsmSdirSample> sdirSamples; ///< Array of parsed sample headers and coefficients in SDIR
+    uint16_t sdirSentinelReferenceCount = 0xFFFF; ///< Reference count stored in sentinel entry
     std::vector<uint8_t> poolData;          ///< Sound macro, curve, keymap, and layer structures in chunk 5
     std::vector<uint8_t> projData;          ///< Project sound bank and program mapping structures in chunk 5
     std::vector<uint8_t> sngData;           ///< MusyX sequence ARR track and pattern data in chunk 5
@@ -367,9 +373,11 @@ struct MsmContainer : public esfa::interface::ParsedAsset
     std::vector<MsmSequenceDirEntry> sequenceDirectory;///< Chunk 3: music sequence directory (MSM_SONG_INFO)
     std::vector<MsmSeEntry> seEntries;                 ///< Chunk 4: parsed sound effect definitions (MSM_SE)
     std::vector<uint8_t> chunk4Raw;                    ///< Chunk 4: raw bytes fallback
+    std::vector<uint8_t> chunk5Backing;                ///< Chunk 5: raw backing bytes preserving inter-group gaps
+    std::vector<uint8_t> chunk6Backing;                ///< Chunk 6: raw backing bytes preserving sample gaps
     std::vector<MsmGroup> groups;                      ///< Chunks 5 and 6: sound groups containing instrument banks and audio samples
     std::vector<uint16_t> chunk7Entries;               ///< Chunk 7: sequence index lookup table entries
-    std::vector<uint8_t> chunk7Raw;                    ///< Chunk 7: raw bytes fallback
+    std::vector<uint8_t> chunk7Raw;                    ///< Chunk 7: raw bytes fallback / dummy ARR stream
     std::vector<uint8_t> chunk8Raw;                    ///< Chunk 8: auxiliary sequence metadata table
 };
 
