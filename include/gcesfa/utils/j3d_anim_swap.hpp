@@ -332,8 +332,8 @@ inline void SwapTRK1(uint8_t* payload, uint32_t payloadSize) {
     if (cRegTableOff >= 8 && cRegTableOff - 8 < payloadSize) {
         uint8_t* pTable = payload + (cRegTableOff - 8);
         for (uint32_t m = 0; m < cRegMatNum; ++m) {
-            uint8_t* entry = pTable + m * 0x18;
-            for (uint32_t i = 0; i < 9; ++i) {
+            uint8_t* entry = pTable + m * 0x1C;
+            for (uint32_t i = 0; i < 12; ++i) {
                 if (entry + (i + 1) * 2 > payload + payloadSize) break;
                 uint16_t* u = reinterpret_cast<uint16_t*>(entry + i * 2);
                 *u = Swap16(*u);
