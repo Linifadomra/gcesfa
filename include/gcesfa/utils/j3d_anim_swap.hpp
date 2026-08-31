@@ -260,7 +260,7 @@ inline void SwapANK1(uint8_t* payload, uint32_t payloadSize) {
 
     if (tableOff >= 8 && tableOff - 8 < payloadSize) {
         uint8_t* pTable = payload + (tableOff - 8);
-        uint32_t count = jointNum * 3 * 3;
+        uint32_t count = jointNum * 3 * 9;
         for (uint32_t i = 0; i < count; ++i) {
             if ((tableOff - 8) + (i + 1) * 2 > payloadSize) break;
             uint16_t* u = reinterpret_cast<uint16_t*>(pTable + i * 2);
@@ -509,7 +509,7 @@ inline void SwapANF1(uint8_t* payload, uint32_t payloadSize) {
 
     if (tableOff >= 8 && tableOff - 8 < payloadSize) {
         uint8_t* pTable = payload + (tableOff - 8);
-        uint32_t count = jointNum * 3 * 2;
+        uint32_t count = jointNum * 3 * 6;
         for (uint32_t i = 0; i < count; ++i) {
             if ((tableOff - 8) + (i + 1) * 2 > payloadSize) break;
             uint16_t* u = reinterpret_cast<uint16_t*>(pTable + i * 2);
