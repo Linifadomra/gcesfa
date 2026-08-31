@@ -341,7 +341,7 @@ struct MsmSdirSample
     MsmAdpcmCoefs coefs; ///< DSP ADPCM decoding coefficients (0x28 bytes)
 };
 
-// Raw byte blob paired with the source endianness it was read in.
+// @nodoc Raw byte blob paired with the source endianness it was read in.
 struct EndianBlob
 {
     std::vector<uint8_t> bytes;

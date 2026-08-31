@@ -67,9 +67,9 @@ Chunk 0: MSM_INFO (0x40 bytes). System-wide audio configuration.
 
 ---
 
-### `MsmAuxParamReverbStd` (0x18 bytes)
+### `MsmAuxParamReverbStd` (0x1C bytes)
 
-Chunk 1: MSM_AUXPARAM Reverb Standard parameters (24 bytes).
+Chunk 1: MSM_AUXPARAM Reverb Standard parameters (28 bytes).
 
 | Offset | Type | Name | Description |
 |--------|------|------|-------------|
@@ -79,6 +79,7 @@ Chunk 1: MSM_AUXPARAM Reverb Standard parameters (24 bytes).
 | 0x0C | `f32` | `time` | Reverb decay time in seconds |
 | 0x10 | `f32` | `damping` | High-frequency damping factor |
 | 0x14 | `f32` | `preDelay` | Pre-delay time in seconds |
+| 0x18 | `f32` | `crosstalk` | Channel crosstalk parameter |
 
 ---
 
@@ -132,8 +133,8 @@ Chunk 1: MSM_AUXPARAM Entry (0x28 bytes).
 | 0x01 | `u8[3]` | `pad` | Alignment padding |
 | 0x04 | `MsmAuxParamReverbHi` | `revHi` | High quality reverb parameters when type is 0 |
 | 0x20 | `MsmAuxParamReverbStd` | `revStd` | Standard reverb parameters when type is 1 |
-| 0x38 | `MsmAuxParamChorus` | `chorus` | Chorus parameters when type is 2 |
-| 0x44 | `MsmAuxParamDelay` | `delay` | Delay parameters when type is 3 |
+| 0x3C | `MsmAuxParamChorus` | `chorus` | Chorus parameters when type is 2 |
+| 0x48 | `MsmAuxParamDelay` | `delay` | Delay parameters when type is 3 |
 | - | `vector<u8>` | `unionTail` | Unused tail bytes of the 0x24 union region |
 
 ---
@@ -145,8 +146,8 @@ Chunk 2: Group Directory Entry (0x20 bytes per MSM_GRP_INFO entry).
 | Offset | Type | Name | Description |
 |--------|------|------|-------------|
 | 0x00 | `u16` | `groupId` | Sound group identifier |
-| 0x02 | `u8` | `stackNo` | Group stack index (0 for stack A, 1 for stack B) |
-| 0x03 | `u8` | `subGrpId` | Sub-group identifier |
+| 0x02 | `s8` | `stackNo` | Group stack index (0 for stack A, 1 for stack B) |
+| 0x03 | `s8` | `subGrpId` | Sub-group identifier |
 | 0x04 | `u32` | `bankOffset` | Relative offset to group data in chunk 5 |
 | 0x08 | `u32` | `bankSize` | Total size of group data in chunk 5 (0 if unused slot) |
 | 0x0C | `u32` | `sampDataOffset` | Relative offset to sample audio data in chunk 6 |
@@ -161,11 +162,13 @@ Chunk 3: Sequence Directory Entry (0x10 bytes per MSM_SONG_INFO entry).
 
 | Offset | Type | Name | Description |
 |--------|------|------|-------------|
-| 0x00 | `u16` | `sequenceGroupId` | Parent sound group ID for this sequence |
-| 0x02 | `u16` | `reserved0` | Reserved alignment field, always 0 |
-| 0x04 | `u32` | `sngOffset` | Byte offset relative to group sngBaseOffset in chunk 5 |
-| 0x08 | `u32` | `sngSize` | Size of sequence binary data in bytes |
-| 0x0C | `u8[4]` | `unknownTail` | Reserved tail bytes |
+| 0x00 | `u16` | `soundGroupId` | Sound group identifier |
+| 0x02 | `u16` | `songId` | Sequence song identifier |
+| 0x04 | `u32` | `songOffset` | Relative byte offset in group SNG or chunk 7 |
+| 0x08 | `u32` | `songSize` | Size of sequence binary data in bytes |
+| 0x0C | `s8` | `songGroup` | Group directory index, or negative for chunk 7 |
+| 0x0D | `s8` | `volume` | Master sequence volume |
+| 0x0E | `u8[2]` | `padding` | Unused alignment padding |
 
 ---
 
@@ -177,13 +180,15 @@ Chunk 4: MSM_SE Sound Effect Entry (0x10 bytes).
 |--------|------|------|-------------|
 | 0x00 | `u16` | `gid` | Group identifier containing the sound effect |
 | 0x02 | `u16` | `fxId` | Sound effect macro index or sample index |
-| 0x04 | `u16` | `priority` | Sound playback priority value (0 to 255) |
+| 0x04 | `u8` | `vol` | Initial volume level (0 to 127) |
+| 0x05 | `u8` | `pan` | Initial stereo panning position (0 left, 64 center, 127 right) |
 | 0x06 | `u16` | `pitchBend` | Initial pitch bend offset (0x2000 for center/unaltered pitch) |
-| 0x08 | `u8` | `vol` | Initial volume level (0 to 127) |
-| 0x09 | `u8` | `pan` | Initial stereo panning position (0 left, 64 center, 127 right) |
-| 0x0A | `u16` | `unk0A` | Sound effect routing flags |
-| 0x0C | `u16` | `unk0C` | Sound effect auxiliary channel send levels |
-| 0x0E | `u16` | `unk0E` | Reserved sound effect parameter |
+| 0x08 | `u8` | `span` | Stereo span parameter |
+| 0x09 | `u8` | `reverb` | Reverb send level |
+| 0x0A | `u8` | `chorus` | Chorus send level |
+| 0x0B | `u8` | `emitterF` | 3D emitter flag |
+| 0x0C | `u8` | `component` | Voice component index |
+| 0x0D | `u8[3]` | `padding` | Unused padding bytes |
 
 ---
 
@@ -389,9 +394,9 @@ Chunk 5: SDIR Sample Entry (0x20 bytes). Matches MusyX SDIR_DATA_INTER format.
 | Offset | Type | Name | Description |
 |--------|------|------|-------------|
 | 0x00 | `u16` | `sampleId` | Sample identifier |
-| 0x02 | `u16` | `reserved0` | Reserved alignment field, always 0 |
+| 0x02 | `u16` | `referenceCount` | Reference count |
 | 0x04 | `u32` | `sampleOffset` | Byte offset into group sample audio data in chunk 6 |
-| 0x08 | `u32` | `unknown0` | Runtime memory address slot, must be 0 on disk |
+| 0x08 | `u32` | `runtimeAddress` | Runtime memory address slot, must be 0 on disk |
 | 0x0C | `u32` | `info` | Sample metadata packed as [baseKey:8][flags:8][sampleRate:16] |
 | 0x10 | `u32` | `numSamplesAndFmt` | Sample count in lower 24 bits, format type in upper 8 bits |
 | 0x14 | `u32` | `loopStartSample` | Loop start position in samples |
@@ -426,7 +431,7 @@ Chunk 5: Complete Sample Definition with Coefficients (0x48 bytes).
 
 ---
 
-### `MsmGroup` (0x10 bytes)
+### `MsmGroup` (0x12 bytes)
 
 Group Bank Container. Combines chunk 5 bank metadata and chunk 6 audio samples.
 
@@ -434,31 +439,37 @@ Group Bank Container. Combines chunk 5 bank metadata and chunk 6 audio samples.
 |--------|------|------|-------------|
 | 0x00 | `MsmGroupHeader` | `header` | Group sub-header at start of chunk 5 (0x10 bytes) |
 | - | `vector<MsmSdirSample>` | `sdirSamples` | Array of parsed sample headers and coefficients in SDIR |
-| - | `vector<u8>` | `poolData` | Sound macro, curve, keymap, and layer linked list structures in chunk 5 |
+| 0x10 | `u16` | `sdirSentinelReferenceCount` | Reference count stored in sentinel entry |
+| - | `vector<u8>` | `poolData` | Sound macro, curve, keymap, and layer structures in chunk 5 |
 | - | `vector<u8>` | `projData` | Project sound bank and program mapping structures in chunk 5 |
 | - | `vector<u8>` | `sngData` | MusyX sequence ARR track and pattern data in chunk 5 |
 | - | `vector<u8>` | `sampData` | Raw ADPCM audio sample stream in chunk 6 |
 
 ---
 
-### `MsmContainer` (0x98 bytes)
+### `MsmContainer` (0x9C bytes)
 
 Top-Level Asset Representation for .msm files.
 
 | Offset | Type | Name | Description |
 |--------|------|------|-------------|
 | 0x00 | `u32` | `version` | Format version number |
-| 0x04 | `u32` | `reserved0` | Reserved alignment field |
-| 0x08 | `u32[9]` | `chunkOffsets` | Absolute file offsets for chunks 0 through 8 |
-| 0x2C | `u32[9]` | `chunkSizes` | Byte sizes for chunks 0 through 8 |
-| 0x50 | `u8[8]` | `headerPadding` | Header alignment padding bytes from 0x58 to 0x60 |
-| 0x58 | `MsmInfo` | `info` | Chunk 0: system audio configuration (MSM_INFO) |
+| 0x04 | `u32` | `fileSize` | Total file size in bytes |
+| 0x08 | `u32` | `reserved0` | Reserved alignment field |
+| 0x0C | `u32[9]` | `chunkOffsets` | Absolute file offsets for chunks 0 through 8 |
+| 0x30 | `u32[9]` | `chunkSizes` | Byte sizes for chunks 0 through 8 |
+| 0x54 | `u8[8]` | `headerPadding` | Header alignment padding bytes from 0x58 to 0x60 |
+| 0x5C | `MsmInfo` | `info` | Chunk 0: system audio configuration (MSM_INFO) |
 | - | `vector<MsmAuxParam>` | `auxParams` | Chunk 1: audio effects parameter array (MSM_AUXPARAM) |
 | - | `vector<MsmGroupDirEntry>` | `groupDirectory` | Chunk 2: sound group directory (MSM_GRP_INFO) |
 | - | `vector<MsmSequenceDirEntry>` | `sequenceDirectory` | Chunk 3: music sequence directory (MSM_SONG_INFO) |
-| - | `vector<u8>` | `chunk4Raw` | Chunk 4: sound effect definitions (MSM_SE) |
+| - | `vector<MsmSeEntry>` | `seEntries` | Chunk 4: parsed sound effect definitions (MSM_SE) |
+| - | `vector<u8>` | `chunk4Raw` | Chunk 4: raw bytes in source byte order |
+| - | `vector<u8>` | `chunk5Backing` | Chunk 5: raw backing bytes preserving inter-group gaps |
+| - | `vector<u8>` | `chunk6Backing` | Chunk 6: raw backing bytes preserving sample gaps |
 | - | `vector<MsmGroup>` | `groups` | Chunks 5 and 6: sound groups containing instrument banks and audio samples |
-| - | `vector<u8>` | `chunk7Raw` | Chunk 7: sequence index lookup table |
+| - | `vector<u16>` | `chunk7Entries` | Chunk 7: sequence index lookup table entries |
+| - | `vector<u8>` | `chunk7Raw` | Chunk 7: dummy ARR stream in source byte order |
 | - | `vector<u8>` | `chunk8Raw` | Chunk 8: auxiliary sequence metadata table |
 
 ---

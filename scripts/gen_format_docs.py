@@ -97,6 +97,9 @@ def parse_type_size(type_str: str, known_structs: Dict[str, int], known_constant
     if clean_type == "std::string":
         return 0, "string"
 
+    if clean_type == "EndianBlob":
+        return 0, "vector<u8>"
+
     if clean_type in TYPE_SIZES:
         size = TYPE_SIZES[clean_type]
         name_map = {
@@ -219,7 +222,11 @@ def parse_header_file(file_path: Path) -> HeaderDoc:
             elif size_match.group(2):
                 size_from_comment = int(size_match.group(2))
 
-        struct_doc = StructDoc(name=struct_name, description=clean_description(struct_desc))
+        skip_doc = "@nodoc" in struct_desc
+        struct_doc = StructDoc(
+            name=struct_name,
+            description=clean_description(struct_desc.replace("@nodoc", "").strip()),
+        )
 
         cur_offset = 0
         field_lines = body.splitlines()
@@ -278,7 +285,8 @@ def parse_header_file(file_path: Path) -> HeaderDoc:
 
         struct_doc.size_bytes = size_from_comment if size_from_comment else cur_offset
         known_structs[struct_name] = struct_doc.size_bytes
-        doc.structs.append(struct_doc)
+        if not skip_doc:
+            doc.structs.append(struct_doc)
 
     return doc
 
