@@ -72,7 +72,7 @@ std::string TagToString(uint32_t tag)
     return out;
 }
 
-void SwapBaaPayload(gcesfa::formats::BaaFile& baa)
+void SwapBaaPayload(gcesfa::formats::BaaFile& baa, bool dataIsBigEndian)
 {
     const uint32_t payloadStart = baa.payloadOffset;
     const uint32_t payloadEnd = payloadStart + static_cast<uint32_t>(baa.payload.size());
@@ -122,12 +122,12 @@ void SwapBaaPayload(gcesfa::formats::BaaFile& baa)
 
         case MakeFourCC('w', 's', ' ', ' '):
             gcesfa::formats::SwapWsysInPlace(
-                blob(command.args[1], "ws  "), rest(command.args[1]));
+                blob(command.args[1], "ws  "), rest(command.args[1]), dataIsBigEndian);
             break;
 
         case MakeFourCC('b', 'n', 'k', ' '):
             gcesfa::formats::SwapIbnkInPlace(
-                blob(command.args[1], "bnk "), rest(command.args[1]));
+                blob(command.args[1], "bnk "), rest(command.args[1]), dataIsBigEndian);
             break;
 
         case MakeFourCC('b', 'f', 'c', 'a'): {
@@ -138,11 +138,15 @@ void SwapBaaPayload(gcesfa::formats::BaaFile& baa)
                 throw std::runtime_error("ParseBaa: 'bfca' blob is smaller than a RARC header");
             }
 
-            const size_t declared =
-                (static_cast<size_t>(archive[4]) << 24) |
-                (static_cast<size_t>(archive[5]) << 16) |
-                (static_cast<size_t>(archive[6]) << 8) |
-                 static_cast<size_t>(archive[7]);
+            const size_t declared = dataIsBigEndian
+                ? ((static_cast<size_t>(archive[4]) << 24) |
+                   (static_cast<size_t>(archive[5]) << 16) |
+                   (static_cast<size_t>(archive[6]) << 8) |
+                    static_cast<size_t>(archive[7]))
+                : (static_cast<size_t>(archive[4]) |
+                   (static_cast<size_t>(archive[5]) << 8) |
+                   (static_cast<size_t>(archive[6]) << 16) |
+                   (static_cast<size_t>(archive[7]) << 24));
 
             if (declared < 8 || declared > available) {
                 throw std::runtime_error(
@@ -150,7 +154,7 @@ void SwapBaaPayload(gcesfa::formats::BaaFile& baa)
                     " bytes but only " + std::to_string(available) + " are available");
             }
 
-            gcesfa::formats::SwapRarcInPlace(archive, declared);
+            gcesfa::formats::SwapRarcInPlace(archive, declared, dataIsBigEndian);
             break;
         }
 
@@ -169,7 +173,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBaa(
         throw std::runtime_error("ParseBaa: file smaller than header");
     }
 
-    reader.SetEndianness(esfa::bit::Endianness::Big);
+    const bool sourceIsBigEndian = reader.GetEndianness() == esfa::bit::Endianness::Big;
 
     auto baa = std::make_shared<gcesfa::formats::BaaFile>();
     baa->magic = reader.ReadUInt32();
@@ -238,7 +242,9 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBaa(
             static_cast<int32_t>(payloadSize));
     }
 
-    SwapBaaPayload(*baa);
+    if (sourceIsBigEndian) {
+        SwapBaaPayload(*baa, true);
+    }
 
     return baa;
 }
@@ -249,10 +255,15 @@ void ExportBaa(
     std::any& /*ctx*/)
 {
     auto baa = std::static_pointer_cast<gcesfa::formats::BaaFile>(asset);
+    gcesfa::formats::BaaFile exportCopy = *baa;
 
-    writer.Write(baa->magic);
+    if (writer.GetEndianness() == esfa::bit::Endianness::Big) {
+        SwapBaaPayload(exportCopy, false);
+    }
 
-    for (const auto& command : baa->commands) {
+    writer.Write(exportCopy.magic);
+
+    for (const auto& command : exportCopy.commands) {
         writer.Write(command.tag);
 
         for (uint32_t i = 0; i < command.argCount; ++i) {
@@ -264,9 +275,9 @@ void ExportBaa(
         }
     }
 
-    writer.Write(baa->terminator);
+    writer.Write(exportCopy.terminator);
 
-    WriteBytes(writer, baa->payload.data(), baa->payload.size());
+    WriteBytes(writer, exportCopy.payload.data(), exportCopy.payload.size());
 }
 
 } // namespace
