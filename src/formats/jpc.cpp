@@ -29,6 +29,232 @@ namespace {
 using gcesfa::utils::WriteFourCC;
 using gcesfa::utils::Align32;
 
+constexpr size_t kJpaBlockHeaderSize = 0x08;
+constexpr size_t kResTimgSize = 0x20;
+
+constexpr uint32_t kTagBem1 = 0x42454D31u;
+constexpr uint32_t kTagBsp1 = 0x42535031u;
+constexpr uint32_t kTagEsp1 = 0x45535031u;
+constexpr uint32_t kTagSsp1 = 0x53535031u;
+constexpr uint32_t kTagEtx1 = 0x45545831u;
+constexpr uint32_t kTagFld1 = 0x464C4431u;
+constexpr uint32_t kTagKfa1 = 0x4B464131u;
+constexpr uint32_t kTagTdb1 = 0x54444231u;
+
+constexpr uint32_t kBaseShapeTexCrdAnm = 0x01000000u;
+constexpr uint8_t kBaseShapePrmAnm = 0x02u;
+constexpr uint8_t kBaseShapeEnvAnm = 0x08u;
+
+class JpaBlockSwapper
+{
+public:
+    JpaBlockSwapper(uint8_t* payload, size_t payloadSize, uint8_t texIdxNum)
+        : mData(payload), mSize(payloadSize), mTexIdxNum(texIdxNum)
+    {
+    }
+
+    void Run(uint32_t tag)
+    {
+        switch (tag)
+        {
+        case kTagBem1: SwapDynamics(); break;
+        case kTagBsp1: SwapBaseShape(); break;
+        case kTagEsp1: SwapExtraShape(); break;
+        case kTagSsp1: SwapChildShape(); break;
+        case kTagEtx1: SwapExTexShape(); break;
+        case kTagFld1: SwapField(); break;
+        case kTagKfa1: SwapKey(); break;
+        case kTagTdb1: SwapTextureIndex(); break;
+        default: break;
+        }
+    }
+
+private:
+    bool Fits(size_t offset, size_t length) const
+    {
+        if (offset < kJpaBlockHeaderSize) return false;
+        const size_t index = offset - kJpaBlockHeaderSize;
+        if (index > mSize) return false;
+        return length <= mSize - index;
+    }
+
+    uint8_t PeekU8(size_t offset) const
+    {
+        return mData[offset - kJpaBlockHeaderSize];
+    }
+
+    uint16_t PeekU16(size_t offset) const
+    {
+        const size_t i = offset - kJpaBlockHeaderSize;
+        return static_cast<uint16_t>((static_cast<uint32_t>(mData[i]) << 8) | mData[i + 1]);
+    }
+
+    uint32_t PeekU32(size_t offset) const
+    {
+        const size_t i = offset - kJpaBlockHeaderSize;
+        return (static_cast<uint32_t>(mData[i + 0]) << 24) |
+               (static_cast<uint32_t>(mData[i + 1]) << 16) |
+               (static_cast<uint32_t>(mData[i + 2]) << 8) |
+                static_cast<uint32_t>(mData[i + 3]);
+    }
+
+    void SwapU32(size_t offset)
+    {
+        if (!Fits(offset, 4)) return;
+        const size_t i = offset - kJpaBlockHeaderSize;
+        std::swap(mData[i + 0], mData[i + 3]);
+        std::swap(mData[i + 1], mData[i + 2]);
+    }
+
+    void SwapU16(size_t offset)
+    {
+        if (!Fits(offset, 2)) return;
+        const size_t i = offset - kJpaBlockHeaderSize;
+        std::swap(mData[i + 0], mData[i + 1]);
+    }
+
+    void SwapU32Count(size_t offset, size_t count)
+    {
+        for (size_t i = 0; i < count; ++i) SwapU32(offset + i * 4);
+    }
+
+    void SwapU16Count(size_t offset, size_t count)
+    {
+        for (size_t i = 0; i < count; ++i) SwapU16(offset + i * 2);
+    }
+
+    void SwapColorAnimTable(size_t offset, uint8_t keyNum)
+    {
+        if (!Fits(offset, static_cast<size_t>(keyNum) * 6)) return;
+        for (uint8_t i = 0; i < keyNum; ++i) SwapU16(offset + static_cast<size_t>(i) * 6);
+    }
+
+    void SwapDynamics()
+    {
+        if (!Fits(0x08, 0x74)) return;
+
+        SwapU32(0x08);
+        SwapU32(0x0C);
+        SwapU32Count(0x10, 22);
+        SwapU16Count(0x68, 8);
+    }
+
+    void SwapBaseShape()
+    {
+        if (!Fits(0x08, 0x2C)) return;
+
+        const uint32_t flags = PeekU32(0x08);
+        const uint16_t prmAnmOffset = PeekU16(0x0C);
+        const uint16_t envAnmOffset = PeekU16(0x0E);
+        const uint8_t colorFlags = PeekU8(0x21);
+        const uint8_t prmAnmKeyNum = PeekU8(0x22);
+        const uint8_t envAnmKeyNum = PeekU8(0x23);
+
+        SwapU32(0x08);
+        SwapU16(0x0C);
+        SwapU16(0x0E);
+        SwapU32(0x10);
+        SwapU32(0x14);
+        SwapU16(0x18);
+        SwapU16(0x24);
+
+        if ((flags & kBaseShapeTexCrdAnm) != 0)
+        {
+            SwapU32Count(0x34, 10);
+        }
+
+        if ((colorFlags & kBaseShapePrmAnm) != 0)
+        {
+            SwapColorAnimTable(prmAnmOffset, prmAnmKeyNum);
+        }
+
+        if ((colorFlags & kBaseShapeEnvAnm) != 0)
+        {
+            SwapColorAnimTable(envAnmOffset, envAnmKeyNum);
+        }
+    }
+
+    void SwapExtraShape()
+    {
+        if (!Fits(0x08, 0x58)) return;
+
+        SwapU32(0x08);
+        SwapU32Count(0x0C, 7);
+        SwapU16(0x28);
+        SwapU16(0x2A);
+        SwapU32Count(0x2C, 13);
+    }
+
+    void SwapChildShape()
+    {
+        if (!Fits(0x08, 0x40)) return;
+
+        SwapU32(0x08);
+        SwapU32Count(0x0C, 10);
+        SwapU32(0x3C);
+        SwapU16(0x40);
+        SwapU16(0x42);
+        SwapU16(0x46);
+    }
+
+    void SwapExTexShape()
+    {
+        if (!Fits(0x08, 0x20)) return;
+
+        SwapU32(0x08);
+        SwapU32Count(0x0C, 6);
+    }
+
+    void SwapField()
+    {
+        if (!Fits(0x08, 0x3C)) return;
+
+        SwapU32(0x08);
+        SwapU32Count(0x0C, 13);
+    }
+
+    void SwapKey()
+    {
+        if (!Fits(0x08, 0x04)) return;
+
+        const size_t keyCount = static_cast<size_t>(PeekU8(0x09)) * 4;
+        if (!Fits(0x0C, keyCount * 4)) return;
+
+        SwapU32Count(0x0C, keyCount);
+    }
+
+    void SwapTextureIndex()
+    {
+        if (!Fits(0x08, static_cast<size_t>(mTexIdxNum) * 2)) return;
+
+        SwapU16Count(0x08, mTexIdxNum);
+    }
+
+    uint8_t* mData;
+    size_t mSize;
+    uint8_t mTexIdxNum;
+};
+
+void SwapJpaBlockInPlace(uint32_t tag, uint8_t* payload, size_t payloadSize, uint8_t texIdxNum)
+{
+    if (payload == nullptr || payloadSize == 0) return;
+    JpaBlockSwapper(payload, payloadSize, texIdxNum).Run(tag);
+}
+
+void SwapResTimgInPlace(uint8_t* data, size_t size)
+{
+    if (data == nullptr || size < kResTimgSize) return;
+
+    std::swap(data[0x02], data[0x03]);
+    std::swap(data[0x04], data[0x05]);
+    std::swap(data[0x0A], data[0x0B]);
+    std::swap(data[0x0C], data[0x0F]);
+    std::swap(data[0x0D], data[0x0E]);
+    std::swap(data[0x1A], data[0x1B]);
+    std::swap(data[0x1C], data[0x1F]);
+    std::swap(data[0x1D], data[0x1E]);
+}
+
 
 std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
     esfa::binary::Reader& reader,
@@ -75,6 +301,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
             block.data.resize(payloadSize);
             if (payloadSize > 0) {
                 reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
+                SwapJpaBlockInPlace(block.tag, block.data.data(), payloadSize, res.tdb1Num);
             }
             res.blocks.push_back(std::move(block));
         }
@@ -106,6 +333,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
             tex.data.resize(payloadSize);
             if (payloadSize > 0) {
                 reader.Read(reinterpret_cast<char*>(tex.data.data()), static_cast<int32_t>(payloadSize));
+                SwapResTimgInPlace(tex.data.data(), payloadSize);
             }
 
             jpc->textures.push_back(std::move(tex));
@@ -192,6 +420,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpa(
     const esfa::interface::AssetMeta& meta,
     std::any& /*ctx*/)
 {
+    reader.SetEndianness(esfa::bit::Endianness::Big);
+
     if (meta.size < 8) {
         throw std::runtime_error("JPA file size too small for header");
     }
@@ -220,6 +450,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpa(
         block.data.resize(payloadSize);
         if (payloadSize > 0) {
             reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
+            SwapJpaBlockInPlace(block.tag, block.data.data(), payloadSize, res.tdb1Num);
         }
         res.blocks.push_back(std::move(block));
     }
