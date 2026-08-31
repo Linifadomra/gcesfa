@@ -1,0 +1,486 @@
+#include "gcesfa/formats/j3d/j3d.hpp"
+
+#include <algorithm>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+constexpr size_t kBlockHeaderSize = 0x08;
+
+constexpr uint32_t kTagInf1 = 0x494E4631u;
+constexpr uint32_t kTagVtx1 = 0x56545831u;
+constexpr uint32_t kTagEvp1 = 0x45565031u;
+constexpr uint32_t kTagDrw1 = 0x44525731u;
+constexpr uint32_t kTagJnt1 = 0x4A4E5431u;
+constexpr uint32_t kTagShp1 = 0x53485031u;
+constexpr uint32_t kTagMat3 = 0x4D415433u;
+constexpr uint32_t kTagTex1 = 0x54455831u;
+constexpr uint32_t kTagMdl3 = 0x4D444C33u;
+
+constexpr uint32_t kGxVaNull = 0xFFu;
+constexpr uint32_t kGxVaPos = 9u;
+constexpr uint32_t kGxVaNrm = 10u;
+constexpr uint32_t kGxVaClr0 = 11u;
+constexpr uint32_t kGxVaTex0 = 13u;
+
+constexpr uint32_t kGxU16 = 2u;
+constexpr uint32_t kGxS16 = 3u;
+constexpr uint32_t kGxF32 = 4u;
+constexpr uint32_t kGxRgb565 = 0u;
+constexpr uint32_t kGxRgba4 = 3u;
+
+std::string Hex(size_t value)
+{
+    static const char* digits = "0123456789ABCDEF";
+    std::string out = "0x";
+    bool leading = true;
+    for (int shift = 28; shift >= 0; shift -= 4)
+    {
+        const size_t nibble = (value >> shift) & 0xF;
+        if (nibble != 0 || !leading || shift == 0)
+        {
+            out.push_back(digits[nibble]);
+            leading = false;
+        }
+    }
+    return out;
+}
+
+class J3DBlockSwapper
+{
+public:
+    J3DBlockSwapper(uint8_t* payload, size_t payloadSize)
+        : mData(payload), mSize(payloadSize)
+    {
+    }
+
+    void Run(uint32_t tag)
+    {
+        switch (tag)
+        {
+        case kTagInf1: SwapInformation(); break;
+        case kTagVtx1: SwapVertex(); break;
+        case kTagEvp1: SwapEnvelope(); break;
+        case kTagDrw1: SwapDraw(); break;
+        case kTagJnt1: SwapJoint(); break;
+        case kTagShp1: SwapShape(); break;
+        case kTagMat3: SwapMaterial(); break;
+        case kTagTex1: SwapTexture(); break;
+        case kTagMdl3: SwapMaterialDL(); break;
+        default: break;
+        }
+    }
+
+private:
+    size_t BlockEnd() const { return kBlockHeaderSize + mSize; }
+
+    size_t Index(size_t offset, size_t length, const char* what) const
+    {
+        if (offset < kBlockHeaderSize)
+        {
+            throw std::runtime_error(
+                std::string("J3D ") + what + " at offset " + Hex(offset) +
+                " overlaps the block header");
+        }
+        const size_t index = offset - kBlockHeaderSize;
+        if (index > mSize || length > mSize - index)
+        {
+            throw std::runtime_error(
+                std::string("J3D ") + what + " at offset " + Hex(offset) + " needs " +
+                std::to_string(length) + " bytes but the block holds only " +
+                std::to_string(mSize) + " bytes of payload");
+        }
+        return index;
+    }
+
+    uint32_t PeekU32(size_t offset, const char* what) const
+    {
+        const size_t i = Index(offset, 4, what);
+        return (static_cast<uint32_t>(mData[i + 0]) << 24) |
+               (static_cast<uint32_t>(mData[i + 1]) << 16) |
+               (static_cast<uint32_t>(mData[i + 2]) << 8) |
+                static_cast<uint32_t>(mData[i + 3]);
+    }
+
+    uint16_t PeekU16(size_t offset, const char* what) const
+    {
+        const size_t i = Index(offset, 2, what);
+        return static_cast<uint16_t>((static_cast<uint32_t>(mData[i]) << 8) | mData[i + 1]);
+    }
+
+    void SwapU32(size_t offset, const char* what)
+    {
+        const size_t i = Index(offset, 4, what);
+        std::swap(mData[i + 0], mData[i + 3]);
+        std::swap(mData[i + 1], mData[i + 2]);
+    }
+
+    void SwapU16(size_t offset, const char* what)
+    {
+        const size_t i = Index(offset, 2, what);
+        std::swap(mData[i + 0], mData[i + 1]);
+    }
+
+    void SwapU32Count(size_t offset, size_t count, const char* what)
+    {
+        for (size_t i = 0; i < count; ++i) SwapU32(offset + i * 4, what);
+    }
+
+    void SwapU16Count(size_t offset, size_t count, const char* what)
+    {
+        for (size_t i = 0; i < count; ++i) SwapU16(offset + i * 2, what);
+    }
+
+    void SwapSpan(size_t begin, size_t end, size_t unit, const char* what)
+    {
+        if (begin == 0 || end <= begin) return;
+        const size_t count = (end - begin) / unit;
+        if (unit == 4) SwapU32Count(begin, count, what);
+        else if (unit == 2) SwapU16Count(begin, count, what);
+    }
+
+    void SwapNameTable(size_t offset, const char* what)
+    {
+        if (offset == 0) return;
+        const uint16_t entries = PeekU16(offset, what);
+        SwapU16(offset, what);
+        SwapU16Count(offset + 4, static_cast<size_t>(entries) * 2, what);
+    }
+
+    std::vector<uint32_t> ReadOffsets(size_t first, size_t count, const char* what)
+    {
+        std::vector<uint32_t> offsets;
+        offsets.reserve(count);
+        for (size_t i = 0; i < count; ++i)
+        {
+            offsets.push_back(PeekU32(first + i * 4, what));
+        }
+        for (size_t i = 0; i < count; ++i)
+        {
+            SwapU32(first + i * 4, what);
+        }
+        return offsets;
+    }
+
+    size_t NextOffset(const std::vector<uint32_t>& offsets, uint32_t offset) const
+    {
+        size_t end = BlockEnd();
+        for (uint32_t candidate : offsets)
+        {
+            if (candidate > offset && candidate < end) end = candidate;
+        }
+        return end;
+    }
+
+    void SwapInformation()
+    {
+        SwapU16(0x08, "INF1 flags");
+        SwapU16(0x0A, "INF1 padding");
+        SwapU32(0x0C, "INF1 packet count");
+        SwapU32(0x10, "INF1 vertex count");
+        const uint32_t hierarchy = PeekU32(0x14, "INF1 hierarchy offset");
+        SwapU32(0x14, "INF1 hierarchy offset");
+        if (hierarchy == 0) return;
+
+        for (size_t entry = hierarchy; entry + 4 <= BlockEnd(); entry += 4)
+        {
+            const uint16_t type = PeekU16(entry, "INF1 hierarchy type");
+            SwapU16(entry, "INF1 hierarchy type");
+            SwapU16(entry + 2, "INF1 hierarchy value");
+            if (type == 0) break;
+        }
+    }
+
+    void SwapVertex()
+    {
+        const std::vector<uint32_t> offsets = ReadOffsets(0x08, 14, "VTX1 array offset");
+
+        if (offsets[0] != 0)
+        {
+            for (size_t entry = offsets[0]; entry + 16 <= BlockEnd(); entry += 16)
+            {
+                const uint32_t attr = PeekU32(entry, "VTX1 attribute");
+                const uint32_t type = PeekU32(entry + 8, "VTX1 component type");
+                SwapU32(entry + 0, "VTX1 attribute");
+                SwapU32(entry + 4, "VTX1 component count");
+                SwapU32(entry + 8, "VTX1 component type");
+                (void)type;
+                if (attr == kGxVaNull) break;
+            }
+        }
+
+    }
+
+    void SwapEnvelope()
+    {
+        SwapU16(0x08, "EVP1 matrix count");
+        SwapU16(0x0A, "EVP1 padding");
+        const std::vector<uint32_t> offsets = ReadOffsets(0x0C, 4, "EVP1 array offset");
+
+        SwapSpan(offsets[1], NextOffset(offsets, offsets[1]), 2, "EVP1 mix index");
+        SwapSpan(offsets[2], NextOffset(offsets, offsets[2]), 4, "EVP1 mix weight");
+        SwapSpan(offsets[3], NextOffset(offsets, offsets[3]), 4, "EVP1 inverse joint matrix");
+    }
+
+    void SwapDraw()
+    {
+        SwapU16(0x08, "DRW1 matrix count");
+        SwapU16(0x0A, "DRW1 padding");
+        const std::vector<uint32_t> offsets = ReadOffsets(0x0C, 2, "DRW1 array offset");
+
+        SwapSpan(offsets[1], NextOffset(offsets, offsets[1]), 2, "DRW1 matrix index");
+    }
+
+    void SwapJoint()
+    {
+        SwapU16(0x08, "JNT1 joint count");
+        SwapU16(0x0A, "JNT1 padding");
+        const std::vector<uint32_t> offsets = ReadOffsets(0x0C, 3, "JNT1 array offset");
+
+        if (offsets[0] != 0)
+        {
+            const size_t end = NextOffset(offsets, offsets[0]);
+            for (size_t entry = offsets[0]; entry + 0x40 <= end; entry += 0x40)
+            {
+                SwapU16(entry + 0x00, "JNT1 kind");
+                SwapU32Count(entry + 0x04, 3, "JNT1 scale");
+                SwapU16Count(entry + 0x10, 4, "JNT1 rotation");
+                SwapU32Count(entry + 0x18, 3, "JNT1 translation");
+                SwapU32(entry + 0x24, "JNT1 radius");
+                SwapU32Count(entry + 0x28, 3, "JNT1 bounding minimum");
+                SwapU32Count(entry + 0x34, 3, "JNT1 bounding maximum");
+            }
+        }
+
+        SwapSpan(offsets[1], NextOffset(offsets, offsets[1]), 2, "JNT1 index table");
+        SwapNameTable(offsets[2], "JNT1 name table");
+    }
+
+    void SwapShape()
+    {
+        SwapU16(0x08, "SHP1 shape count");
+        SwapU16(0x0A, "SHP1 padding");
+        const std::vector<uint32_t> offsets = ReadOffsets(0x0C, 8, "SHP1 array offset");
+
+        if (offsets[0] != 0)
+        {
+            const size_t end = NextOffset(offsets, offsets[0]);
+            for (size_t entry = offsets[0]; entry + 0x28 <= end; entry += 0x28)
+            {
+                SwapU16Count(entry + 0x02, 4, "SHP1 shape index");
+                SwapU32(entry + 0x0C, "SHP1 radius");
+                SwapU32Count(entry + 0x10, 3, "SHP1 bounding minimum");
+                SwapU32Count(entry + 0x1C, 3, "SHP1 bounding maximum");
+            }
+        }
+
+        SwapSpan(offsets[1], NextOffset(offsets, offsets[1]), 2, "SHP1 index table");
+        SwapNameTable(offsets[2], "SHP1 name table");
+
+        if (offsets[3] != 0)
+        {
+            const size_t end = NextOffset(offsets, offsets[3]);
+            for (size_t entry = offsets[3]; entry + 8 <= end; entry += 8)
+            {
+                SwapU32(entry + 0, "SHP1 vertex descriptor attribute");
+                SwapU32(entry + 4, "SHP1 vertex descriptor type");
+            }
+        }
+
+        SwapSpan(offsets[4], NextOffset(offsets, offsets[4]), 2, "SHP1 matrix table");
+
+        if (offsets[6] != 0)
+        {
+            const size_t end = NextOffset(offsets, offsets[6]);
+            for (size_t entry = offsets[6]; entry + 8 <= end; entry += 8)
+            {
+                SwapU16(entry + 0x00, "SHP1 matrix use index");
+                SwapU16(entry + 0x02, "SHP1 matrix use count");
+                SwapU32(entry + 0x04, "SHP1 first matrix index");
+            }
+        }
+
+        if (offsets[7] != 0)
+        {
+            const size_t end = NextOffset(offsets, offsets[7]);
+            for (size_t entry = offsets[7]; entry + 8 <= end; entry += 8)
+            {
+                SwapU32(entry + 0x00, "SHP1 display list size");
+                SwapU32(entry + 0x04, "SHP1 display list index");
+            }
+        }
+    }
+
+    void SwapTexMtxInfo(size_t entry)
+    {
+        SwapU32Count(entry + 0x04, 3, "MAT3 texture matrix centre");
+        SwapU32Count(entry + 0x10, 2, "MAT3 texture matrix scale");
+        SwapU16Count(entry + 0x18, 2, "MAT3 texture matrix rotation");
+        SwapU32Count(entry + 0x1C, 2, "MAT3 texture matrix translation");
+        SwapU32Count(entry + 0x24, 16, "MAT3 texture effect matrix");
+    }
+
+    void SwapMaterial()
+    {
+        SwapU16(0x08, "MAT3 material count");
+        SwapU16(0x0A, "MAT3 padding");
+        const std::vector<uint32_t> offsets = ReadOffsets(0x0C, 30, "MAT3 array offset");
+
+        if (offsets[0] != 0)
+        {
+            const size_t end = NextOffset(offsets, offsets[0]);
+            for (size_t entry = offsets[0]; entry + 0x14C <= end; entry += 0x14C)
+            {
+                SwapSpan(entry + 0x008, entry + 0x09C, 2, "MAT3 material index");
+                SwapSpan(entry + 0x0BC, entry + 0x14C, 2, "MAT3 material index");
+            }
+        }
+
+        SwapSpan(offsets[1], NextOffset(offsets, offsets[1]), 2, "MAT3 material id");
+        SwapNameTable(offsets[2], "MAT3 name table");
+
+        if (offsets[3] != 0)
+        {
+            const size_t end = NextOffset(offsets, offsets[3]);
+            for (size_t entry = offsets[3]; entry + 0x138 <= end; entry += 0x138)
+            {
+                for (size_t mtx = 0; mtx < 3; ++mtx)
+                {
+                    SwapU32Count(entry + 0x014 + mtx * 0x1C, 6, "MAT3 indirect matrix");
+                }
+            }
+        }
+
+        SwapSpan(offsets[4], NextOffset(offsets, offsets[4]), 4, "MAT3 cull mode");
+
+        if (offsets[9] != 0)
+        {
+            const size_t end = NextOffset(offsets, offsets[9]);
+            for (size_t entry = offsets[9]; entry + 0x34 <= end; entry += 0x34)
+            {
+                SwapU32Count(entry + 0x00, 3, "MAT3 light position");
+                SwapU32Count(entry + 0x0C, 3, "MAT3 light direction");
+                SwapU32Count(entry + 0x1C, 3, "MAT3 light cosine attenuation");
+                SwapU32Count(entry + 0x28, 3, "MAT3 light distance attenuation");
+            }
+        }
+
+        for (size_t slot = 13; slot <= 14; ++slot)
+        {
+            if (offsets[slot] == 0) continue;
+            const size_t end = NextOffset(offsets, offsets[slot]);
+            for (size_t entry = offsets[slot]; entry + 0x64 <= end; entry += 0x64)
+            {
+                SwapTexMtxInfo(entry);
+            }
+        }
+
+        SwapSpan(offsets[15], NextOffset(offsets, offsets[15]), 2, "MAT3 texture number");
+        SwapSpan(offsets[17], NextOffset(offsets, offsets[17]), 2, "MAT3 tev colour");
+
+        if (offsets[23] != 0)
+        {
+            const size_t end = NextOffset(offsets, offsets[23]);
+            for (size_t entry = offsets[23]; entry + 0x2C <= end; entry += 0x2C)
+            {
+                SwapU16(entry + 0x02, "MAT3 fog centre");
+                SwapU32Count(entry + 0x04, 4, "MAT3 fog range");
+                SwapU16Count(entry + 0x18, 10, "MAT3 fog adjustment table");
+            }
+        }
+
+        if (offsets[29] != 0)
+        {
+            const size_t end = NextOffset(offsets, offsets[29]);
+            for (size_t entry = offsets[29]; entry + 0x10 <= end; entry += 0x10)
+            {
+                SwapU32Count(entry + 0x04, 3, "MAT3 NBT scale");
+            }
+        }
+    }
+
+    void SwapTexture()
+    {
+        const uint16_t textureNum = PeekU16(0x08, "TEX1 texture count");
+        SwapU16(0x08, "TEX1 texture count");
+        SwapU16(0x0A, "TEX1 padding");
+        const std::vector<uint32_t> offsets = ReadOffsets(0x0C, 2, "TEX1 array offset");
+
+        if (offsets[0] != 0)
+        {
+            for (size_t i = 0; i < textureNum; ++i)
+            {
+                const size_t entry = offsets[0] + i * 0x20;
+                if (entry + 0x20 > BlockEnd()) break;
+
+                SwapU16(entry + 0x02, "TEX1 width");
+                SwapU16(entry + 0x04, "TEX1 height");
+                SwapU16(entry + 0x0A, "TEX1 palette entry count");
+                SwapU32(entry + 0x0C, "TEX1 palette offset");
+                SwapU16(entry + 0x1A, "TEX1 level of detail bias");
+                SwapU32(entry + 0x1C, "TEX1 image data offset");
+            }
+        }
+
+        SwapNameTable(offsets[1], "TEX1 name table");
+    }
+
+    void SwapMaterialDL()
+    {
+        const uint16_t materialNum = PeekU16(0x08, "MDL3 material count");
+        SwapU16(0x08, "MDL3 material count");
+        SwapU16(0x0A, "MDL3 padding");
+        const std::vector<uint32_t> offsets = ReadOffsets(0x0C, 6, "MDL3 array offset");
+
+        if (offsets[0] != 0)
+        {
+            for (size_t i = 0; i < materialNum; ++i)
+            {
+                const size_t entry = offsets[0] + i * 8;
+                if (entry + 8 > BlockEnd()) break;
+                SwapU32(entry + 0x00, "MDL3 display list offset");
+                SwapU32(entry + 0x04, "MDL3 display list size");
+            }
+        }
+
+        if (offsets[1] != 0)
+        {
+            for (size_t i = 0; i < materialNum; ++i)
+            {
+                const size_t entry = offsets[1] + i * 0x10;
+                if (entry + 0x10 > BlockEnd()) break;
+                SwapU16Count(entry, 6, "MDL3 patching info");
+            }
+        }
+
+        if (offsets[2] != 0)
+        {
+            for (size_t i = 0; i < materialNum; ++i)
+            {
+                const size_t entry = offsets[2] + i * 8;
+                if (entry + 8 > BlockEnd()) break;
+                SwapU32(entry + 0x00, "MDL3 current matrix index register A");
+                SwapU32(entry + 0x04, "MDL3 current matrix index register B");
+            }
+        }
+
+        SwapNameTable(offsets[5], "MDL3 name table");
+    }
+
+    uint8_t* mData;
+    size_t mSize;
+};
+
+} // namespace
+
+namespace gcesfa::formats {
+
+void SwapJ3DBlockInPlace(uint32_t tag, uint8_t* payload, size_t payloadSize)
+{
+    if (payload == nullptr || payloadSize == 0) return;
+    J3DBlockSwapper(payload, payloadSize).Run(tag);
+}
+
+} // namespace gcesfa::formats

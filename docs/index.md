@@ -39,4 +39,4 @@ Welcome to the **gcesfa** binary format documentation.
 
 ## Automatic Generation
 
-The format specification tables in this documentation are **automatically extracted** directly from the C++ headers in `include/gcesfa/formats/` using `scripts/gen_format_docs.py`.
+The format specification tables in this documentation are **automatically extracted** directly from the C++ headers under `include/gcesfa/formats/` (grouped by domain: `j3d/`, `j2d/`, `audio/`, `archives/`, `scene/`, `jstudio/`, `effects/`) using `scripts/gen_format_docs.py`. Output is flattened into `docs/formats/`. Headers marked `@nodoc` or without wire-level structs are skipped.

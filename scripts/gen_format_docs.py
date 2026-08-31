@@ -327,6 +327,18 @@ def generate_markdown(doc: HeaderDoc) -> str:
     return "\n".join(md)
 
 
+def has_documented_structs(doc: HeaderDoc) -> bool:
+    return any(s.fields for s in doc.structs)
+
+
+def should_skip_header(content: str, file_path: Path) -> bool:
+    if file_path.name == "formats.hpp":
+        return True
+    if re.search(r"@nodoc", content):
+        return True
+    return False
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate format documentation from C++ headers.")
     parser.add_argument(
@@ -349,17 +361,38 @@ def main() -> int:
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
-    hpp_files = sorted(args.include_dir.glob("*.hpp"))
+    hpp_files = sorted(p for p in args.include_dir.rglob("*.hpp") if p.is_file())
     if not hpp_files:
         print(f"No .hpp files found in '{args.include_dir}'", file=sys.stderr)
         return 1
 
+    written: set[str] = set()
     for hpp in hpp_files:
+        content = hpp.read_text(encoding="utf-8")
+        if should_skip_header(content, hpp):
+            print(f"Skipped {hpp} (@nodoc or aggregator)")
+            continue
+
         doc = parse_header_file(hpp)
+        if not has_documented_structs(doc):
+            stale = args.out_dir / f"{hpp.stem}.md"
+            if stale.exists():
+                stale.unlink()
+                print(f"Removed empty doc {stale}")
+            else:
+                print(f"Skipped {hpp} (no documented structs)")
+            continue
+
         md_content = generate_markdown(doc)
         out_file = args.out_dir / f"{hpp.stem}.md"
         out_file.write_text(md_content, encoding="utf-8")
+        written.add(out_file.name)
         print(f"Wrote {out_file} ({len(doc.structs)} structs)")
+
+    for existing in args.out_dir.glob("*.md"):
+        if existing.name not in written:
+            existing.unlink()
+            print(f"Removed stale doc {existing}")
 
     return 0
 

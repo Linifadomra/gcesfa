@@ -23,7 +23,7 @@
 #include "esfa/processing/stream/bounded_stream.hpp"
 #include "esfa/processing/stream/file_stream.hpp"
 
-#include "gcesfa/formats/bti.hpp"
+#include "gcesfa/formats/j2d/bti.hpp"
 #include "gcesfa/gcesfa.hpp"
 #include "test_utils.hpp"
 

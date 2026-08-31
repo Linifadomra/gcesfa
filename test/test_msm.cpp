@@ -27,7 +27,7 @@
 #include "esfa/processing/stream/bounded_stream.hpp"
 #include "esfa/processing/stream/file_stream.hpp"
 
-#include "gcesfa/formats/msm.hpp"
+#include "gcesfa/formats/audio/msm.hpp"
 #include "gcesfa/gcesfa.hpp"
 #include "test_utils.hpp"
 

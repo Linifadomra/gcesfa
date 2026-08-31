@@ -23,7 +23,7 @@
 #include "esfa/processing/stream/bounded_stream.hpp"
 #include "esfa/processing/stream/file_stream.hpp"
 
-#include "gcesfa/formats/bun.hpp"
+#include "gcesfa/formats/archives/bun.hpp"
 #include "gcesfa/gcesfa.hpp"
 #include "test_utils.hpp"
 

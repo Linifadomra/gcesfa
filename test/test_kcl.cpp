@@ -16,7 +16,7 @@
 #include "esfa/processing/binary/reader.hpp"
 #include "esfa/processing/binary/writer.hpp"
 #include "esfa/processing/stream/memory_stream.hpp"
-#include "gcesfa/formats/kcl.hpp"
+#include "gcesfa/formats/scene/kcl.hpp"
 #include "test_utils.hpp"
 
 namespace {

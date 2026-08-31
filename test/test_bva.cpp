@@ -16,7 +16,7 @@
 #include "esfa/processing/binary/reader.hpp"
 #include "esfa/processing/binary/writer.hpp"
 #include "esfa/processing/stream/memory_stream.hpp"
-#include "gcesfa/formats/bva.hpp"
+#include "gcesfa/formats/j3d/bva.hpp"
 #include "test_utils.hpp"
 
 namespace {

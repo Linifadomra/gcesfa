@@ -12,31 +12,7 @@
 #include "gcesfa/logger.hpp"
 #include "gcesfa/compression/yaz0.hpp"
 
-#include "gcesfa/formats/baa.hpp"
-#include "gcesfa/formats/bti.hpp"
-#include "gcesfa/formats/msm.hpp"
-#include "gcesfa/formats/pdt.hpp"
-#include "gcesfa/formats/rarc.hpp"
-#include "gcesfa/formats/blo.hpp"
-#include "gcesfa/formats/bmg.hpp"
-#include "gcesfa/formats/dat.hpp"
-#include "gcesfa/formats/plc.hpp"
-#include "gcesfa/formats/dzs.hpp"
-#include "gcesfa/formats/dzb.hpp"
-#include "gcesfa/formats/kcl.hpp"
-#include "gcesfa/formats/bmd.hpp"
-#include "gcesfa/formats/bck.hpp"
-#include "gcesfa/formats/btk.hpp"
-#include "gcesfa/formats/btp.hpp"
-#include "gcesfa/formats/brk.hpp"
-#include "gcesfa/formats/bpk.hpp"
-#include "gcesfa/formats/blk.hpp"
-#include "gcesfa/formats/bca.hpp"
-#include "gcesfa/formats/bva.hpp"
-#include "gcesfa/formats/bls.hpp"
-#include "gcesfa/formats/jpc.hpp"
-#include "gcesfa/formats/bfn.hpp"
-#include "gcesfa/formats/stb.hpp"
+#include "gcesfa/formats/formats.hpp"
 #include "gcesfa/context.hpp"
 
 #include "_progress_writer.hpp"
@@ -338,32 +314,7 @@ void SwapAssets(
 
 void RegisterDefaultFormats(esfa::interface::Registry& registry)
 {
-    formats::RegisterBti(registry);
-    formats::RegisterMsm(registry);
-    formats::RegisterPdt(registry);
-    formats::RegisterRarc(registry);
-    formats::RegisterBlo(registry);
-    formats::RegisterBmg(registry);
-    formats::RegisterDat(registry);
-    formats::RegisterDzs(registry);
-    formats::RegisterDzb(registry);
-    formats::RegisterKcl(registry);
-    formats::RegisterPlc(registry);
-    formats::RegisterBmd(registry);
-    formats::RegisterBck(registry);
-    formats::RegisterBtk(registry);
-    formats::RegisterBtp(registry);
-    formats::RegisterBrk(registry);
-    formats::RegisterBpk(registry);
-    formats::RegisterBlk(registry);
-    formats::RegisterBca(registry);
-    formats::RegisterBva(registry);
-    formats::RegisterBls(registry);
-    formats::RegisterJpc(registry);
-    formats::RegisterJpa(registry);
-    formats::RegisterBfn(registry);
-    formats::RegisterBaa(registry);
-    formats::RegisterStb(registry);
+    formats::RegisterAll(registry);
 }
 
 void InMemorySwap(

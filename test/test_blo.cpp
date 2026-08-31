@@ -20,7 +20,7 @@
 #include "esfa/processing/stream/bounded_stream.hpp"
 #include "esfa/processing/stream/file_stream.hpp"
 #include "esfa/processing/stream/memory_stream.hpp"
-#include "gcesfa/formats/blo.hpp"
+#include "gcesfa/formats/j2d/blo.hpp"
 #include "test_utils.hpp"
 
 namespace {
