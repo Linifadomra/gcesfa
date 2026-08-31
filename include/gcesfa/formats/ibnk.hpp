@@ -98,6 +98,6 @@ struct IbnkPercussionMap {
 /// containing archive stores next, because a few banks understate it in their header.
 /// Throws std::runtime_error on a bad magic, a version other than 1, or any access that
 /// would leave the blob.
-void SwapIbnkInPlace(uint8_t* data, size_t size);
+void SwapIbnkInPlace(uint8_t* data, size_t size, bool dataIsBigEndian = true);
 
 } // namespace gcesfa::formats

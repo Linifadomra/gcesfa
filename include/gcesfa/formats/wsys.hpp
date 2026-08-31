@@ -91,6 +91,6 @@ struct WsysCtrlWave {
 
 /// Swaps every scalar field of an embedded WSYS blob in place without changing its size.
 /// Throws std::runtime_error on a bad magic or any access that would leave the blob.
-void SwapWsysInPlace(uint8_t* data, size_t size);
+void SwapWsysInPlace(uint8_t* data, size_t size, bool dataIsBigEndian = true);
 
 } // namespace gcesfa::formats

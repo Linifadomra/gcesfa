@@ -815,6 +815,18 @@ uint32_t LoadBE32(const uint8_t* p)
            (static_cast<uint32_t>(p[2]) << 8) | static_cast<uint32_t>(p[3]);
 }
 
+uint32_t LoadHost32(const uint8_t* p)
+{
+    uint32_t value = 0;
+    std::memcpy(&value, p, sizeof(value));
+    return value;
+}
+
+uint32_t LoadU32(const uint8_t* data, bool dataIsBigEndian)
+{
+    return dataIsBigEndian ? LoadBE32(data) : LoadHost32(data);
+}
+
 void SwapAt32(uint8_t* data, size_t size, size_t offset)
 {
     if (offset + sizeof(uint32_t) > size) {
@@ -835,7 +847,7 @@ void SwapAt16(uint8_t* data, size_t size, size_t offset)
 
 }
 
-void gcesfa::formats::SwapRarcInPlace(uint8_t* data, size_t size)
+void gcesfa::formats::SwapRarcInPlace(uint8_t* data, size_t size, bool dataIsBigEndian)
 {
     constexpr size_t kHeader = 0x20;
     constexpr size_t kInfo = 0x20;
@@ -846,27 +858,27 @@ void gcesfa::formats::SwapRarcInPlace(uint8_t* data, size_t size)
         throw std::runtime_error("SwapRarcInPlace: buffer smaller than RARC header");
     }
 
-    const uint32_t magic = LoadBE32(data);
+    const uint32_t magic = LoadU32(data, dataIsBigEndian);
 
-    if (magic == 0x43524152) {
+    if (dataIsBigEndian && magic == 0x43524152) {
         return;
     }
 
-    if (magic != 0x52415243) {
+    if (dataIsBigEndian && magic != 0x52415243) {
         throw std::runtime_error("SwapRarcInPlace: bad magic, expected RARC");
     }
 
-    const uint32_t headerLength = LoadBE32(data + 0x08);
+    const uint32_t headerLength = LoadU32(data + 0x08, dataIsBigEndian);
 
     if (headerLength + kInfo > size) {
         throw std::runtime_error("SwapRarcInPlace: info block out of bounds");
     }
 
     const uint8_t* info = data + headerLength;
-    const uint32_t nodeCount = LoadBE32(info + 0x00);
-    const uint32_t nodeOffset = LoadBE32(info + 0x04);
-    const uint32_t fileCount = LoadBE32(info + 0x08);
-    const uint32_t fileOffset = LoadBE32(info + 0x0C);
+    const uint32_t nodeCount = LoadU32(info + 0x00, dataIsBigEndian);
+    const uint32_t nodeOffset = LoadU32(info + 0x04, dataIsBigEndian);
+    const uint32_t fileCount = LoadU32(info + 0x08, dataIsBigEndian);
+    const uint32_t fileOffset = LoadU32(info + 0x0C, dataIsBigEndian);
 
     const size_t nodeBase = headerLength + nodeOffset;
     const size_t fileBase = headerLength + fileOffset;

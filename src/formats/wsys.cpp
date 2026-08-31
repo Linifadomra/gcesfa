@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
@@ -91,9 +92,10 @@ std::string TagToString(uint32_t tag)
 class WsysSwapper
 {
 public:
-    WsysSwapper(uint8_t* data, size_t size)
+    WsysSwapper(uint8_t* data, size_t size, bool dataIsBigEndian)
         : mData(data)
         , mSize(size)
+        , mBigEndian(dataIsBigEndian)
     {
     }
 
@@ -101,7 +103,7 @@ public:
     {
         RequireRange(0, kHeaderSize, "header");
 
-        const uint32_t magic = ReadBeU32(kHeaderMagicOffset, "header magic");
+        const uint32_t magic = ReadU32(kHeaderMagicOffset, "header magic");
 
         if (magic != gcesfa::formats::kWsysMagic)
         {
@@ -109,8 +111,8 @@ public:
                 "WSYS magic mismatch: expected 'WSYS', found '" + TagToString(magic) + "'");
         }
 
-        const uint32_t archiveBankOffset = ReadBeU32(kHeaderArchiveBankPtr, "archive bank offset");
-        const uint32_t ctrlGroupOffset   = ReadBeU32(kHeaderCtrlGroupPtr, "control group offset");
+        const uint32_t archiveBankOffset = ReadU32(kHeaderArchiveBankPtr, "archive bank offset");
+        const uint32_t ctrlGroupOffset   = ReadU32(kHeaderCtrlGroupPtr, "control group offset");
 
         SwapU32(kHeaderMagicOffset, "header magic");
         SwapU32(kHeaderSizeOffset, "header blob size");
@@ -155,13 +157,19 @@ private:
         return static_cast<size_t>(count) * stride;
     }
 
-    uint32_t ReadBeU32(size_t offset, const char* what) const
+    uint32_t ReadU32(size_t offset, const char* what) const
     {
         RequireRange(offset, 4, what);
-        return (static_cast<uint32_t>(mData[offset + 0]) << 24) |
-               (static_cast<uint32_t>(mData[offset + 1]) << 16) |
-               (static_cast<uint32_t>(mData[offset + 2]) << 8) |
-                static_cast<uint32_t>(mData[offset + 3]);
+        if (mBigEndian) {
+            return (static_cast<uint32_t>(mData[offset + 0]) << 24) |
+                   (static_cast<uint32_t>(mData[offset + 1]) << 16) |
+                   (static_cast<uint32_t>(mData[offset + 2]) << 8) |
+                    static_cast<uint32_t>(mData[offset + 3]);
+        }
+
+        uint32_t value = 0;
+        std::memcpy(&value, mData + offset, sizeof(value));
+        return value;
     }
 
     void SwapU32(size_t offset, const char* what)
@@ -181,7 +189,7 @@ private:
     {
         RequireRange(bank, kArchiveBankHeaderSize, "wave archive bank");
 
-        const uint32_t archiveCount = ReadBeU32(bank + kArchiveBankCount, "wave archive count");
+        const uint32_t archiveCount = ReadU32(bank + kArchiveBankCount, "wave archive count");
         const size_t offsetsBase    = bank + kArchiveBankOffsets;
 
         ArrayBytes(offsetsBase, archiveCount, kOffsetSize, "wave archive offset table");
@@ -192,7 +200,7 @@ private:
         for (uint32_t i = 0; i < archiveCount; ++i)
         {
             const size_t slot        = offsetsBase + static_cast<size_t>(i) * kOffsetSize;
-            const uint32_t archive   = ReadBeU32(slot, "wave archive offset");
+            const uint32_t archive   = ReadU32(slot, "wave archive offset");
             SwapU32(slot, "wave archive offset");
             SwapWaveArchive(archive);
         }
@@ -207,7 +215,7 @@ private:
 
         RequireRange(archive, kArchiveHeaderSize, "wave archive");
 
-        const uint32_t waveCount = ReadBeU32(archive + kArchiveWaveCount, "wave count");
+        const uint32_t waveCount = ReadU32(archive + kArchiveWaveCount, "wave count");
         const size_t offsetsBase = archive + kArchiveWaveOffsets;
 
         ArrayBytes(offsetsBase, waveCount, kOffsetSize, "wave offset table");
@@ -217,7 +225,7 @@ private:
         for (uint32_t i = 0; i < waveCount; ++i)
         {
             const size_t slot   = offsetsBase + static_cast<size_t>(i) * kOffsetSize;
-            const uint32_t wave = ReadBeU32(slot, "wave offset");
+            const uint32_t wave = ReadU32(slot, "wave offset");
             SwapU32(slot, "wave offset");
             SwapWave(wave);
         }
@@ -247,7 +255,7 @@ private:
     {
         RequireRange(group, kCtrlGroupHeaderSize, "control group");
 
-        const uint32_t groupCount = ReadBeU32(group + kCtrlGroupCount, "control group count");
+        const uint32_t groupCount = ReadU32(group + kCtrlGroupCount, "control group count");
         const size_t offsetsBase  = group + kCtrlGroupSceneOffsets;
 
         ArrayBytes(offsetsBase, groupCount, kOffsetSize, "control scene offset table");
@@ -259,7 +267,7 @@ private:
         for (uint32_t i = 0; i < groupCount; ++i)
         {
             const size_t slot    = offsetsBase + static_cast<size_t>(i) * kOffsetSize;
-            const uint32_t scene = ReadBeU32(slot, "control scene offset");
+            const uint32_t scene = ReadU32(slot, "control scene offset");
             SwapU32(slot, "control scene offset");
             SwapCtrlScene(scene);
         }
@@ -274,7 +282,7 @@ private:
 
         RequireRange(scene, kCtrlSceneSize, "control scene");
 
-        const uint32_t ctrl = ReadBeU32(scene + kCtrlSceneCtrlPtr, "control offset");
+        const uint32_t ctrl = ReadU32(scene + kCtrlSceneCtrlPtr, "control offset");
         SwapU32(scene + kCtrlSceneCtrlPtr, "control offset");
         SwapCtrl(ctrl);
     }
@@ -288,7 +296,7 @@ private:
 
         RequireRange(ctrl, kCtrlHeaderSize, "control");
 
-        const uint32_t waveCount = ReadBeU32(ctrl + kCtrlWaveCount, "control wave count");
+        const uint32_t waveCount = ReadU32(ctrl + kCtrlWaveCount, "control wave count");
         const size_t offsetsBase = ctrl + kCtrlWaveOffsets;
 
         ArrayBytes(offsetsBase, waveCount, kOffsetSize, "control wave offset table");
@@ -298,7 +306,7 @@ private:
         for (uint32_t i = 0; i < waveCount; ++i)
         {
             const size_t slot        = offsetsBase + static_cast<size_t>(i) * kOffsetSize;
-            const uint32_t ctrlWave  = ReadBeU32(slot, "control wave offset");
+            const uint32_t ctrlWave  = ReadU32(slot, "control wave offset");
             SwapU32(slot, "control wave offset");
             SwapCtrlWave(ctrlWave);
         }
@@ -318,6 +326,7 @@ private:
 
     uint8_t* mData;
     size_t mSize;
+    bool mBigEndian;
     std::unordered_set<size_t> mVisitedArchives;
     std::unordered_set<size_t> mVisitedWaves;
     std::unordered_set<size_t> mVisitedScenes;
@@ -329,14 +338,14 @@ private:
 
 namespace gcesfa::formats {
 
-void SwapWsysInPlace(uint8_t* data, size_t size)
+void SwapWsysInPlace(uint8_t* data, size_t size, bool dataIsBigEndian)
 {
     if (data == nullptr)
     {
         throw std::runtime_error("WSYS swap called with a null data pointer");
     }
 
-    WsysSwapper(data, size).Run();
+    WsysSwapper(data, size, dataIsBigEndian).Run();
 }
 
 } // namespace gcesfa::formats

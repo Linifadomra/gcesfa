@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
@@ -99,9 +100,10 @@ std::string TagToString(uint32_t tag)
 class IbnkSwapper
 {
 public:
-    IbnkSwapper(uint8_t* data, size_t size)
+    IbnkSwapper(uint8_t* data, size_t size, bool dataIsBigEndian)
         : mData(data)
         , mSize(size)
+        , mBigEndian(dataIsBigEndian)
     {
     }
 
@@ -109,14 +111,7 @@ public:
     {
         RequireRange(0, kFileHeaderSize, "file header");
 
-        const uint32_t magic = ReadBeU32(kHeaderMagicOffset, "file header magic");
-
-        if (magic == kIbnkMagicReversed)
-        {
-            throw std::runtime_error(
-                "IBNK magic mismatch: found 'KNBI', which is an 'IBNK' blob that has "
-                "already been swapped to little-endian");
-        }
+        const uint32_t magic = ReadU32(kHeaderMagicOffset, "file header magic");
 
         if (magic != gcesfa::formats::kIbnkMagic)
         {
@@ -124,8 +119,8 @@ public:
                 "IBNK magic mismatch: expected 'IBNK', found '" + TagToString(magic) + "'");
         }
 
-        const uint32_t declaredSize = ReadBeU32(kHeaderSizeOffset, "file header blob size");
-        const uint32_t version      = ReadBeU32(kHeaderVersionOffset, "file header version");
+        const uint32_t declaredSize = ReadU32(kHeaderSizeOffset, "file header blob size");
+        const uint32_t version      = ReadU32(kHeaderVersionOffset, "file header version");
 
         if (version != gcesfa::formats::kIbnkVersion)
         {
@@ -182,13 +177,19 @@ private:
         return static_cast<size_t>(count) * stride;
     }
 
-    uint32_t ReadBeU32(size_t offset, const char* what) const
+    uint32_t ReadU32(size_t offset, const char* what) const
     {
         RequireRange(offset, 4, what);
-        return (static_cast<uint32_t>(mData[offset + 0]) << 24) |
-               (static_cast<uint32_t>(mData[offset + 1]) << 16) |
-               (static_cast<uint32_t>(mData[offset + 2]) << 8) |
-                static_cast<uint32_t>(mData[offset + 3]);
+        if (mBigEndian) {
+            return (static_cast<uint32_t>(mData[offset + 0]) << 24) |
+                   (static_cast<uint32_t>(mData[offset + 1]) << 16) |
+                   (static_cast<uint32_t>(mData[offset + 2]) << 8) |
+                    static_cast<uint32_t>(mData[offset + 3]);
+        }
+
+        uint32_t value = 0;
+        std::memcpy(&value, mData + offset, sizeof(value));
+        return value;
     }
 
     void SwapU32(size_t offset, const char* what)
@@ -206,7 +207,7 @@ private:
 
     uint32_t SwapCount(size_t offset, const char* what)
     {
-        const uint32_t count = ReadBeU32(offset, what);
+        const uint32_t count = ReadU32(offset, what);
         SwapU32(offset, what);
         return count;
     }
@@ -225,14 +226,14 @@ private:
 
         while (offset + kChunkHeaderSize <= declaredSize)
         {
-            const uint32_t tag = ReadBeU32(offset + kChunkTagOffset, "chunk tag");
+            const uint32_t tag = ReadU32(offset + kChunkTagOffset, "chunk tag");
 
             if (tag == 0)
             {
                 break;
             }
 
-            const uint32_t chunkSize = ReadBeU32(offset + kChunkSizeOffset, "chunk size");
+            const uint32_t chunkSize = ReadU32(offset + kChunkSizeOffset, "chunk size");
 
             RequireRange(offset, kChunkHeaderSize + chunkSize, "chunk payload");
 
@@ -294,7 +295,7 @@ private:
 
     void SwapOscillatorTable(size_t payload)
     {
-        const uint32_t oscCount = ReadBeU32(payload, "oscillator count");
+        const uint32_t oscCount = ReadU32(payload, "oscillator count");
         const size_t tableBase  = payload + kCountSize;
 
         ArrayBytes(tableBase, oscCount, kOscSize, "oscillator table");
@@ -304,7 +305,7 @@ private:
         for (uint32_t i = 0; i < oscCount; ++i)
         {
             const size_t osc     = tableBase + static_cast<size_t>(i) * kOscSize;
-            const uint32_t magic = ReadBeU32(osc + kOscMagicOffset, "oscillator magic");
+            const uint32_t magic = ReadU32(osc + kOscMagicOffset, "oscillator magic");
 
             if (magic != kOsciMagic)
             {
@@ -324,7 +325,7 @@ private:
 
     void SwapProgramList(size_t payload)
     {
-        const uint32_t programCount = ReadBeU32(payload, "program count");
+        const uint32_t programCount = ReadU32(payload, "program count");
         const size_t tableBase      = payload + kCountSize;
 
         ArrayBytes(tableBase, programCount, kOffsetSize, "program offset table");
@@ -334,7 +335,7 @@ private:
         for (uint32_t i = 0; i < programCount; ++i)
         {
             const size_t slot      = tableBase + static_cast<size_t>(i) * kOffsetSize;
-            const uint32_t program = ReadBeU32(slot, "program offset");
+            const uint32_t program = ReadU32(slot, "program offset");
 
             SwapU32(slot, "program offset");
 
@@ -354,7 +355,7 @@ private:
             return;
         }
 
-        const uint32_t magic = ReadBeU32(program, "program magic");
+        const uint32_t magic = ReadU32(program, "program magic");
 
         if (magic == kInstMagic)
         {
@@ -380,14 +381,14 @@ private:
 
         size_t cursor = inst + kCountSize;
 
-        const uint32_t oscCount = ReadBeU32(cursor, "instrument oscillator count");
+        const uint32_t oscCount = ReadU32(cursor, "instrument oscillator count");
         ArrayBytes(cursor + kCountSize, oscCount, kOffsetSize, "instrument oscillator index table");
         SwapU32(cursor, "instrument oscillator count");
         cursor += kCountSize;
         SwapIndexTable(cursor, oscCount, "instrument oscillator index");
         cursor += static_cast<size_t>(oscCount) * kOffsetSize;
 
-        const uint32_t effectCount = ReadBeU32(cursor, "instrument effect count");
+        const uint32_t effectCount = ReadU32(cursor, "instrument effect count");
         ArrayBytes(cursor + kCountSize, effectCount, kOffsetSize, "instrument effect index table");
         SwapU32(cursor, "instrument effect count");
         cursor += kCountSize;
@@ -411,7 +412,7 @@ private:
         RequireRange(keymap, kKeymapHeaderSize, "key region header");
 
         const uint32_t velocityCount =
-            ReadBeU32(keymap + kCountSize, "key region velocity region count");
+            ReadU32(keymap + kCountSize, "key region velocity region count");
 
         ArrayBytes(keymap + kKeymapHeaderSize, velocityCount, kVmapSize, "velocity region table");
 
@@ -439,7 +440,7 @@ private:
     {
         RequireRange(perc, kPercHeaderSize, "percussion header");
 
-        const uint32_t keyCount = ReadBeU32(perc + kPercCountOffset, "percussion key count");
+        const uint32_t keyCount = ReadU32(perc + kPercCountOffset, "percussion key count");
         const size_t tableBase  = perc + kPercOffsetsOffset;
 
         ArrayBytes(tableBase, keyCount, kOffsetSize, "percussion key offset table");
@@ -450,7 +451,7 @@ private:
         for (uint32_t i = 0; i < keyCount; ++i)
         {
             const size_t slot   = tableBase + static_cast<size_t>(i) * kOffsetSize;
-            const uint32_t pmap = ReadBeU32(slot, "percussion key offset");
+            const uint32_t pmap = ReadU32(slot, "percussion key offset");
 
             SwapU32(slot, "percussion key offset");
 
@@ -472,7 +473,7 @@ private:
 
         RequireRange(pmap, kPmapHeaderSize, "percussion map header");
 
-        const uint32_t magic = ReadBeU32(pmap, "percussion map magic");
+        const uint32_t magic = ReadU32(pmap, "percussion map magic");
 
         if (magic != kPmapMagic)
         {
@@ -488,7 +489,7 @@ private:
 
         size_t cursor = pmap + kPmapOscCountOffset;
 
-        const uint32_t oscCount = ReadBeU32(cursor, "percussion map oscillator count");
+        const uint32_t oscCount = ReadU32(cursor, "percussion map oscillator count");
         ArrayBytes(cursor + kCountSize, oscCount, kOffsetSize,
                    "percussion map oscillator index table");
         SwapU32(cursor, "percussion map oscillator count");
@@ -497,7 +498,7 @@ private:
         cursor += static_cast<size_t>(oscCount) * kOffsetSize;
 
         const uint32_t velocityCount =
-            ReadBeU32(cursor, "percussion map velocity region count");
+            ReadU32(cursor, "percussion map velocity region count");
         ArrayBytes(cursor + kCountSize, velocityCount, kVmapSize,
                    "percussion map velocity region table");
         SwapU32(cursor, "percussion map velocity region count");
@@ -508,6 +509,7 @@ private:
 
     uint8_t* mData;
     size_t mSize;
+    bool mBigEndian;
     std::unordered_set<size_t> mVisitedPrograms;
     std::unordered_set<size_t> mVisitedPercussionMaps;
 };
@@ -516,14 +518,14 @@ private:
 
 namespace gcesfa::formats {
 
-void SwapIbnkInPlace(uint8_t* data, size_t size)
+void SwapIbnkInPlace(uint8_t* data, size_t size, bool dataIsBigEndian)
 {
     if (data == nullptr)
     {
         throw std::runtime_error("IBNK swap called with a null data pointer");
     }
 
-    IbnkSwapper(data, size).Run();
+    IbnkSwapper(data, size, dataIsBigEndian).Run();
 }
 
 } // namespace gcesfa::formats

@@ -91,7 +91,7 @@ public:
     std::vector<uint8_t> rawPassthrough;   ///< Raw passthrough data payload
 };
 
-void SwapRarcInPlace(uint8_t* data, size_t size);
+void SwapRarcInPlace(uint8_t* data, size_t size, bool dataIsBigEndian = true);
 
 void RegisterRarc(esfa::interface::Registry& registry);
 
