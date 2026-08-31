@@ -212,8 +212,8 @@ Text Box Pane Block (0x70 bytes).
 | 0x5C | `u16` | `fontSizeY` | Glyph rendering height |
 | 0x5E | `u8` | `hBind` | Horizontal text alignment (0 = left, 1 = center, 2 = right) |
 | 0x5F | `u8` | `vBind` | Vertical text alignment (0 = top, 1 = center, 2 = bottom) |
-| 0x60 | `u32` | `charColor` | Primary text color RGBA |
-| 0x64 | `u32` | `gradColor` | Secondary text gradient color RGBA |
+| 0x60 | `u8[4]` | `charColor` | Primary text color RGBA |
+| 0x64 | `u8[4]` | `gradColor` | Secondary text gradient color RGBA |
 | 0x68 | `u8` | `connected` | Connected text box flag |
 | 0x69 | `u8[3]` | `reserved19` | Reserved alignment padding |
 | 0x6C | `u16` | `textLength` | Length of text string in bytes |
@@ -243,7 +243,7 @@ Window Pane Block (0x90 bytes).
 | 0x74 | `u16` | `contentsMaterialIndex` | Window interior contents material index |
 | 0x76 | `u16` | `reserved26` | Reserved alignment field |
 | 0x78 | `u16[4]` | `frameTextureIDs` | Window frame border texture indices |
-| 0x80 | `u32[4]` | `cornerColors` | Window interior corner colors RGBA |
+| 0x80 | `u8[4][4]` | `cornerColors` | - |
 
 ---
 
