@@ -5,6 +5,7 @@
  */
 
 #include <cstring>
+#include <functional>
 #include <unordered_set>
 
 #include "gcesfa/formats/msm.hpp"
@@ -702,7 +703,8 @@ int32_t GetSongGroupIndex(const MsmSequenceDirEntry& entry)
 void SwapArrEntry(
     std::vector<uint8_t>& sngData,
     const MsmSequenceDirEntry& entry,
-    std::unordered_set<uint64_t>& swappedRanges)
+    std::unordered_set<uint64_t>& swappedRanges,
+    bool isSourceBigEndian = true)
 {
     if (entry.songOffset >= sngData.size() || entry.songOffset + kArrHeaderSize > sngData.size())
     {
@@ -719,8 +721,51 @@ void SwapArrEntry(
     std::vector<uint8_t> arrView(
         sngData.begin() + entry.songOffset,
         sngData.begin() + entry.songOffset + clampedSize);
-    SwapArrData(arrView, true);
+    SwapArrData(arrView, isSourceBigEndian);
     std::copy(arrView.begin(), arrView.end(), sngData.begin() + entry.songOffset);
+}
+
+bool WriterIsBigEndian(esfa::binary::Writer& writer)
+{
+    return writer.GetEndianness() == esfa::bit::Endianness::Big;
+}
+
+void WriteEndianBlob(
+    esfa::binary::Writer& writer,
+    uint32_t absOffset,
+    const EndianBlob& blob,
+    const std::function<void(std::vector<uint8_t>&, bool)>& swapFn)
+{
+    if (blob.bytes.empty())
+    {
+        return;
+    }
+
+    std::vector<uint8_t> out = blob.bytes;
+    if (blob.isBigEndian != WriterIsBigEndian(writer))
+    {
+        swapFn(out, blob.isBigEndian);
+    }
+    WriteRawBlob(writer, absOffset, out);
+}
+
+void SwapSampDataPcm(std::vector<uint8_t>& sampData, const std::vector<MsmSdirSample>& sdirSamples)
+{
+    for (const auto& sample : sdirSamples)
+    {
+        uint32_t fmt = sample.entry.numSamplesAndFmt >> 24;
+        if (fmt == 2 || fmt == 6)
+        {
+            uint32_t numSamples = sample.entry.numSamplesAndFmt & 0xFFFFFF;
+            size_t sampleStart = sample.entry.sampleOffset;
+            size_t sampleBytes = static_cast<size_t>(numSamples) * 2;
+            size_t sampleEnd = std::min(sampleStart + sampleBytes, sampData.size());
+            for (size_t pos = sampleStart; pos + 2 <= sampleEnd; pos += 2)
+            {
+                SwapU16At(sampData, pos);
+            }
+        }
+    }
 }
 
 MsmGroup ReadGroup(
@@ -745,635 +790,78 @@ MsmGroup ReadGroup(
     uint32_t projSize = group.header.sdirOffset - group.header.projOffset;
     uint32_t sngSize  = dirEntry.bankSize - group.header.sngBaseOffset;
 
-    group.poolData = ReadRawBlob(reader, bankAbsOffset + group.header.poolOffset, poolSize);
-    group.projData = ReadRawBlob(reader, bankAbsOffset + group.header.projOffset, projSize);
-    group.sngData  = ReadRawBlob(reader, bankAbsOffset + group.header.sngBaseOffset, sngSize);
+    bool isBigEndian = (reader.GetEndianness() == esfa::bit::Endianness::Big);
 
-    bool isSourceBigEndian = (reader.GetEndianness() == esfa::bit::Endianness::Big);
-
-    if (isSourceBigEndian)
-    {
-        SwapPoolData(group.poolData, true);
-        SwapProjData(group.projData, true);
-
-        std::unordered_set<uint64_t> swappedRanges;
-        for (const auto& seqEntry : sequenceDirectory)
-        {
-            if (GetSongGroupIndex(seqEntry) == static_cast<int32_t>(groupIndex))
-            {
-                SwapArrEntry(group.sngData, seqEntry, swappedRanges);
-            }
-        }
-    }
+    group.poolData = {ReadRawBlob(reader, bankAbsOffset + group.header.poolOffset, poolSize), isBigEndian};
+    group.projData = {ReadRawBlob(reader, bankAbsOffset + group.header.projOffset, projSize), isBigEndian};
+    group.sngData  = {ReadRawBlob(reader, bankAbsOffset + group.header.sngBaseOffset, sngSize), isBigEndian};
 
     group.sdirSamples = ReadSdirEntries(reader, bankAbsOffset + group.header.sdirOffset, group.sdirSentinelReferenceCount);
 
     uint32_t sampAbsOffset = chunk6Offset + dirEntry.sampDataOffset;
-    group.sampData = ReadRawBlob(reader, sampAbsOffset, dirEntry.sampDataSize);
-
-    if (isSourceBigEndian)
-    {
-        for (const auto& sample : group.sdirSamples)
-        {
-            uint32_t fmt = sample.entry.numSamplesAndFmt >> 24;
-            if (fmt == 2 || fmt == 6)
-            {
-                uint32_t numSamples = sample.entry.numSamplesAndFmt & 0xFFFFFF;
-                size_t sampleStart = sample.entry.sampleOffset;
-                size_t sampleBytes = static_cast<size_t>(numSamples) * 2;
-                size_t sampleEnd = std::min(sampleStart + sampleBytes, group.sampData.size());
-                for (size_t pos = sampleStart; pos + 2 <= sampleEnd; pos += 2)
-                {
-                    SwapU16At(group.sampData, pos);
-                }
-            }
-        }
-    }
+    group.sampData = {ReadRawBlob(reader, sampAbsOffset, dirEntry.sampDataSize), isBigEndian};
 
     return group;
 }
 
-void WriteMacroPayload(esfa::binary::Writer& writer, uint32_t absOffset, const std::vector<uint8_t>& poolData, size_t payloadStart, size_t payloadEnd)
+void WritePoolData(esfa::binary::Writer& writer, uint32_t absOffset, const EndianBlob& pool)
 {
-    size_t pos = payloadStart;
-    while (pos + kMstepSize <= payloadEnd && pos + kMstepSize <= poolData.size())
-    {
-        uint32_t para0 = ReadU32At(poolData, pos, false);
-        uint32_t para1 = ReadU32At(poolData, pos + 4, false);
-        writer.Seek(static_cast<int64_t>(absOffset + pos), esfa::stream::SeekOffsetType::Start);
-        writer.Write(para0);
-        writer.Write(para1);
-        if ((para0 & 0x7fu) == 0)
-        {
-            break;
-        }
-        pos += kMstepSize;
-    }
+    WriteEndianBlob(writer, absOffset, pool, [](std::vector<uint8_t>& data, bool isSourceBigEndian) {
+        SwapPoolData(data, isSourceBigEndian);
+    });
 }
 
-void WriteKeymapPayload(esfa::binary::Writer& writer, uint32_t absOffset, const std::vector<uint8_t>& poolData, size_t payloadStart, size_t payloadEnd)
+void WriteProjData(esfa::binary::Writer& writer, uint32_t absOffset, const EndianBlob& proj)
 {
-    size_t pos = payloadStart;
-    while (pos + kKeymapEntrySize <= payloadEnd && pos + kKeymapEntrySize <= poolData.size())
-    {
-        uint16_t id = ReadU16At(poolData, pos + 0x0, false);
-        int16_t prioOffset = static_cast<int16_t>(ReadU16At(poolData, pos + 0x4, false));
-        writer.Seek(static_cast<int64_t>(absOffset + pos + 0x0), esfa::stream::SeekOffsetType::Start);
-        writer.Write(id);
-        writer.Seek(static_cast<int64_t>(absOffset + pos + 0x4), esfa::stream::SeekOffsetType::Start);
-        writer.Write(prioOffset);
-        pos += kKeymapEntrySize;
-    }
-}
-
-void WriteLayerPayload(esfa::binary::Writer& writer, uint32_t absOffset, const std::vector<uint8_t>& poolData, size_t payloadStart, size_t payloadEnd)
-{
-    if (payloadStart + 4 > poolData.size() || payloadStart + 4 > payloadEnd)
-    {
-        return;
-    }
-
-    uint32_t num = ReadU32At(poolData, payloadStart, false);
-    writer.Seek(static_cast<int64_t>(absOffset + payloadStart), esfa::stream::SeekOffsetType::Start);
-    writer.Write(num);
-
-    size_t pos = payloadStart + 4;
-    for (uint32_t i = 0; i < num && pos + kLayerEntrySize <= payloadEnd &&
-                         pos + kLayerEntrySize <= poolData.size();
-         ++i)
-    {
-        uint16_t id = ReadU16At(poolData, pos + 0x0, false);
-        int16_t prioOffset = static_cast<int16_t>(ReadU16At(poolData, pos + 0x6, false));
-        writer.Seek(static_cast<int64_t>(absOffset + pos + 0x0), esfa::stream::SeekOffsetType::Start);
-        writer.Write(id);
-        writer.Seek(static_cast<int64_t>(absOffset + pos + 0x6), esfa::stream::SeekOffsetType::Start);
-        writer.Write(prioOffset);
-        pos += kLayerEntrySize;
-    }
-}
-
-void WriteMemDataChain(esfa::binary::Writer& writer, uint32_t absOffset, const std::vector<uint8_t>& poolData, size_t chainStart, PoolChainKind kind)
-{
-    size_t node = chainStart;
-    uint32_t guard = 0;
-
-    while (node + 4 <= poolData.size() && guard++ < 4096)
-    {
-        uint32_t nextOff = ReadU32At(poolData, node + 0x0, false);
-        writer.Seek(static_cast<int64_t>(absOffset + node + 0x0), esfa::stream::SeekOffsetType::Start);
-        writer.Write(nextOff);
-
-        if (nextOff == 0xFFFFFFFF)
-        {
-            break;
-        }
-
-        if (node + kMemDataHeaderSize > poolData.size())
-        {
-            break;
-        }
-
-        uint16_t id = ReadU16At(poolData, node + 0x4, false);
-        writer.Seek(static_cast<int64_t>(absOffset + node + 0x4), esfa::stream::SeekOffsetType::Start);
-        writer.Write(id);
-
-        size_t payloadStart = node + kMemDataHeaderSize;
-        size_t payloadEnd   = node + nextOff;
-        if (payloadEnd > poolData.size())
-        {
-            payloadEnd = poolData.size();
-        }
-
-        switch (kind)
-        {
-        case PoolChainKind::Macro:
-            WriteMacroPayload(writer, absOffset, poolData, payloadStart, payloadEnd);
-            break;
-        case PoolChainKind::Keymap:
-            WriteKeymapPayload(writer, absOffset, poolData, payloadStart, payloadEnd);
-            break;
-        case PoolChainKind::Layer:
-            WriteLayerPayload(writer, absOffset, poolData, payloadStart, payloadEnd);
-            break;
-        case PoolChainKind::Curve:
-            break;
-        }
-
-        node += nextOff;
-    }
-}
-
-void WritePoolData(esfa::binary::Writer& writer, uint32_t absOffset, const std::vector<uint8_t>& poolData)
-{
-    if (poolData.empty())
-    {
-        return;
-    }
-
-    WriteRawBlob(writer, absOffset, poolData);
-
-    if (poolData.size() < kPoolDataHeaderSize)
-    {
-        return;
-    }
-
-    uint32_t macroOff  = ReadU32At(poolData, 0x0, false);
-    uint32_t curveOff  = ReadU32At(poolData, 0x4, false);
-    uint32_t keymapOff = ReadU32At(poolData, 0x8, false);
-    uint32_t layerOff  = ReadU32At(poolData, 0xC, false);
-
-    writer.Seek(static_cast<int64_t>(absOffset + 0x0), esfa::stream::SeekOffsetType::Start);
-    writer.Write(macroOff);
-    writer.Write(curveOff);
-    writer.Write(keymapOff);
-    writer.Write(layerOff);
-
-    if (macroOff != 0 && macroOff < poolData.size())
-    {
-        WriteMemDataChain(writer, absOffset, poolData, macroOff, PoolChainKind::Macro);
-    }
-    if (curveOff != 0 && curveOff < poolData.size())
-    {
-        WriteMemDataChain(writer, absOffset, poolData, curveOff, PoolChainKind::Curve);
-    }
-    if (keymapOff != 0 && keymapOff < poolData.size())
-    {
-        WriteMemDataChain(writer, absOffset, poolData, keymapOff, PoolChainKind::Keymap);
-    }
-    if (layerOff != 0 && layerOff < poolData.size())
-    {
-        WriteMemDataChain(writer, absOffset, poolData, layerOff, PoolChainKind::Layer);
-    }
-}
-
-void WriteIdRefList(esfa::binary::Writer& writer, uint32_t absOffset, const std::vector<uint8_t>& data, size_t listStart)
-{
-    size_t pos = listStart;
-    uint32_t guard = 0;
-
-    while (pos + 2 <= data.size() && guard++ < 65536)
-    {
-        uint16_t entry = ReadU16At(data, pos, false);
-        writer.Seek(static_cast<int64_t>(absOffset + pos), esfa::stream::SeekOffsetType::Start);
-        writer.Write(entry);
-
-        if (entry == 0xFFFF)
-        {
-            break;
-        }
-
-        bool isRange = (entry & 0x8000) != 0;
-        pos += 2;
-
-        if (isRange)
-        {
-            if (pos + 2 > data.size())
-            {
-                break;
-            }
-            uint16_t rangeEnd = ReadU16At(data, pos, false);
-            writer.Seek(static_cast<int64_t>(absOffset + pos), esfa::stream::SeekOffsetType::Start);
-            writer.Write(rangeEnd);
-            pos += 2;
-        }
-    }
-}
-
-void WriteFxData(esfa::binary::Writer& writer, uint32_t absOffset, const std::vector<uint8_t>& projData, size_t fxDataOffset)
-{
-    if (fxDataOffset + kFxDataHeaderSize > projData.size())
-    {
-        return;
-    }
-
-    uint16_t num = ReadU16At(projData, fxDataOffset, false);
-    writer.Seek(static_cast<int64_t>(absOffset + fxDataOffset + 0x0), esfa::stream::SeekOffsetType::Start);
-    writer.Write(num);
-
-    size_t tab = fxDataOffset + kFxDataHeaderSize;
-    for (uint16_t i = 0; i < num && tab + kFxTabEntrySize <= projData.size(); ++i)
-    {
-        uint16_t id = ReadU16At(projData, tab + 0x0, false);
-        uint16_t macro = ReadU16At(projData, tab + 0x2, false);
-        writer.Seek(static_cast<int64_t>(absOffset + tab + 0x0), esfa::stream::SeekOffsetType::Start);
-        writer.Write(id);
-        writer.Write(macro);
-        tab += kFxTabEntrySize;
-    }
-}
-
-void WriteProjMidiSetup(esfa::binary::Writer& writer, uint32_t absOffset, const std::vector<uint8_t>& projData, size_t start)
-{
-    size_t pos = start;
-    while (pos + kMidiSetupHeaderSize <= projData.size())
-    {
-        uint16_t songId = ReadU16At(projData, pos, false);
-        writer.Seek(static_cast<int64_t>(absOffset + pos), esfa::stream::SeekOffsetType::Start);
-        writer.Write(songId);
-        if (songId == 0xFFFF)
-        {
-            break;
-        }
-        pos += kMidiSetupEntrySize;
-    }
-}
-
-void WritePageTable(esfa::binary::Writer& writer, uint32_t absOffset, const std::vector<uint8_t>& projData, size_t pageOff)
-{
-    if (pageOff == 0 || pageOff >= projData.size())
-    {
-        return;
-    }
-
-    size_t pos = pageOff;
-    uint32_t guard = 0;
-    while (pos + 6 <= projData.size() && guard++ < 256)
-    {
-        if (projData[pos + 4] == 0xFF)
-        {
-            break;
-        }
-        uint16_t macro = ReadU16At(projData, pos, false);
-        writer.Seek(static_cast<int64_t>(absOffset + pos), esfa::stream::SeekOffsetType::Start);
-        writer.Write(macro);
-        pos += 6;
-    }
-}
-
-void WriteProjData(esfa::binary::Writer& writer, uint32_t absOffset, const std::vector<uint8_t>& projData)
-{
-    if (projData.empty())
-    {
-        return;
-    }
-
-    WriteRawBlob(writer, absOffset, projData);
-
-    size_t node = 0;
-    uint32_t guard = 0;
-
-    auto readU32 = [&](size_t offset) {
-        return ReadU32At(projData, offset, false);
-    };
-
-    while (node + kGroupDataNodeSize <= projData.size() && guard++ < 4096)
-    {
-        uint32_t nextOff    = readU32(node + 0x0);
-        uint16_t id         = ReadU16At(projData, node + 0x4, false);
-        uint16_t type       = ReadU16At(projData, node + 0x6, false);
-        uint32_t macroOff   = readU32(node + 0x8);
-        uint32_t sampleOff  = readU32(node + 0xC);
-        uint32_t curveOff   = readU32(node + 0x10);
-        uint32_t keymapOff  = readU32(node + 0x14);
-        uint32_t layerOff   = readU32(node + 0x18);
-        uint32_t unionFirst = readU32(node + 0x1C);
-
-        writer.Seek(static_cast<int64_t>(absOffset + node + 0x0), esfa::stream::SeekOffsetType::Start);
-        writer.Write(nextOff);
-        writer.Write(id);
-        writer.Write(type);
-        writer.Write(macroOff);
-        writer.Write(sampleOff);
-        writer.Write(curveOff);
-        writer.Write(keymapOff);
-        writer.Write(layerOff);
-
-        if (type == 0)
-        {
-            uint32_t normpageOff  = unionFirst;
-            uint32_t drumpageOff  = readU32(node + 0x20);
-            uint32_t midiSetupOff = readU32(node + 0x24);
-
-            writer.Write(normpageOff);
-            writer.Write(drumpageOff);
-            writer.Write(midiSetupOff);
-
-            if (midiSetupOff != 0 && midiSetupOff < projData.size())
-            {
-                WriteProjMidiSetup(writer, absOffset, projData, midiSetupOff);
-            }
-            if (normpageOff != 0 && normpageOff < projData.size())
-            {
-                WritePageTable(writer, absOffset, projData, normpageOff);
-            }
-            if (drumpageOff != 0 && drumpageOff < projData.size())
-            {
-                WritePageTable(writer, absOffset, projData, drumpageOff);
-            }
-        }
-        else
-        {
-            writer.Write(unionFirst);
-            if (unionFirst != 0 && unionFirst < projData.size())
-            {
-                WriteFxData(writer, absOffset, projData, unionFirst);
-            }
-        }
-
-        for (uint32_t off : {macroOff, sampleOff, curveOff, keymapOff, layerOff})
-        {
-            if (off != 0)
-            {
-                WriteIdRefList(writer, absOffset, projData, off);
-            }
-        }
-
-        if (nextOff == 0xFFFFFFFF)
-        {
-            break;
-        }
-        node = nextOff;
-    }
-}
-
-void WriteTEntryChain(esfa::binary::Writer& writer, uint32_t absOffset, const std::vector<uint8_t>& arrData, size_t start, std::unordered_set<size_t>& visited)
-{
-    size_t pos = start;
-    while (pos + kTEntrySize <= arrData.size())
-    {
-        if (!visited.insert(pos).second)
-        {
-            break;
-        }
-
-        uint32_t time = ReadU32At(arrData, pos + 0x0, false);
-        uint16_t pattern = ReadU16At(arrData, pos + 0x8, false);
-
-        writer.Seek(static_cast<int64_t>(absOffset + pos + 0x0), esfa::stream::SeekOffsetType::Start);
-        writer.Write(time);
-        writer.Seek(static_cast<int64_t>(absOffset + pos + 0x8), esfa::stream::SeekOffsetType::Start);
-        writer.Write(pattern);
-
-        if (pattern == 0xFFFE)
-        {
-            uint16_t loopTarget = ReadU16At(arrData, pos + 0xA, false);
-            writer.Write(loopTarget);
-            break;
-        }
-        if (pattern == 0xFFFF)
-        {
-            break;
-        }
-        pos += kTEntrySize;
-    }
-}
-
-void WriteNoteData(esfa::binary::Writer& writer, uint32_t absOffset, const std::vector<uint8_t>& arrData, size_t noteStart)
-{
-    size_t pos = noteStart;
-    while (pos + 4 <= arrData.size())
-    {
-        uint16_t time = ReadU16At(arrData, pos, false);
-        uint8_t key = arrData[pos + 2];
-        uint8_t vel = arrData[pos + 3];
-
-        writer.Seek(static_cast<int64_t>(absOffset + pos), esfa::stream::SeekOffsetType::Start);
-        writer.Write(time);
-
-        if (key == 0xFF && vel == 0xFF)
-        {
-            break;
-        }
-
-        if ((key & 0x80) != 0 || (key | vel) == 0)
-        {
-            pos += 4;
-        }
-        else
-        {
-            if (pos + 6 > arrData.size())
-            {
-                break;
-            }
-            uint16_t length = ReadU16At(arrData, pos + 4, false);
-            writer.Seek(static_cast<int64_t>(absOffset + pos + 4), esfa::stream::SeekOffsetType::Start);
-            writer.Write(length);
-            pos += 6;
-        }
-    }
-}
-
-void WriteSingleArr(esfa::binary::Writer& writer, uint32_t absOffset, const std::vector<uint8_t>& sngData, size_t sngOffset, size_t sngSize)
-{
-    if (sngOffset + kArrHeaderSize > sngData.size())
-    {
-        return;
-    }
-
-    size_t arrSize = std::min(sngSize, sngData.size() - sngOffset);
-    std::vector<uint8_t> arrData(sngData.begin() + sngOffset, sngData.begin() + sngOffset + arrSize);
-
-    auto readU32 = [&](size_t offset) {
-        return ReadU32At(arrData, offset, false);
-    };
-
-    uint32_t tTab   = readU32(0x0);
-    uint32_t pTab   = readU32(0x4);
-    uint32_t tmTab  = readU32(0x8);
-    uint32_t mTrack = readU32(0xC);
-    uint32_t info   = readU32(0x10);
-
-    uint32_t arrAbs = absOffset + static_cast<uint32_t>(sngOffset);
-    writer.Seek(static_cast<int64_t>(arrAbs), esfa::stream::SeekOffsetType::Start);
-    writer.Write(tTab);
-    writer.Write(pTab);
-    writer.Write(tmTab);
-    writer.Write(mTrack);
-    writer.Write(info);
-
-    for (size_t i = 0; i < 16; ++i)
-    {
-        uint32_t loopPt = readU32(0x14 + i * 4);
-        writer.Write(loopPt);
-    }
-
-    uint32_t tsTab = readU32(0x54);
-    writer.Write(tsTab);
-
-    if (tTab != 0)
-    {
-        std::vector<uint32_t> trackOffs;
-        for (size_t i = 0; i < kTrackTabEntryCount; ++i)
-        {
-            size_t entryPos = tTab + i * 4;
-            if (entryPos + 4 > arrData.size())
-            {
-                break;
-            }
-
-            uint32_t off = readU32(entryPos);
-            writer.Seek(static_cast<int64_t>(arrAbs + entryPos), esfa::stream::SeekOffsetType::Start);
-            writer.Write(off);
-            trackOffs.push_back(off);
-        }
-        std::unordered_set<size_t> visitedEntries;
-        for (uint32_t off : trackOffs)
-        {
-            if (off != 0 && off < arrData.size())
-            {
-                WriteTEntryChain(writer, arrAbs, arrData, off, visitedEntries);
-            }
-        }
-    }
-
-    if (pTab != 0)
-    {
-        std::vector<uint32_t> patternOffs;
-        std::unordered_set<uint32_t> visitedPatternOffs;
-        uint32_t tableLimit = static_cast<uint32_t>(arrData.size());
-
-        for (size_t i = 0; pTab + (i + 1) * 4 <= tableLimit; ++i)
-        {
-            size_t entryPos = pTab + i * 4;
-            uint32_t off = readU32(entryPos);
-            writer.Seek(static_cast<int64_t>(arrAbs + entryPos), esfa::stream::SeekOffsetType::Start);
-            writer.Write(off);
-
-            if (off == 0)
-            {
-                continue;
-            }
-            if (off < entryPos + 4 || off + 12 > arrData.size())
-            {
-                break;
-            }
-            if (off < tableLimit)
-            {
-                tableLimit = off;
-            }
-            if (visitedPatternOffs.insert(off).second)
-            {
-                patternOffs.push_back(off);
-            }
-        }
-        for (uint32_t off : patternOffs)
-        {
-            if (off + 12 <= arrData.size())
-            {
-                uint32_t headerLen  = readU32(off + 0x0);
-                uint32_t pitchBend  = readU32(off + 0x4);
-                uint32_t modulation = readU32(off + 0x8);
-                writer.Seek(static_cast<int64_t>(arrAbs + off + 0x0), esfa::stream::SeekOffsetType::Start);
-                writer.Write(headerLen);
-                writer.Write(pitchBend);
-                writer.Write(modulation);
-                WriteNoteData(writer, arrAbs, arrData, off + 0xC);
-            }
-        }
-    }
-
-    (void)tmTab;
-
-    if (mTrack != 0 && mTrack < arrData.size())
-    {
-        size_t mEnd = (pTab != 0 && pTab > mTrack && pTab <= arrData.size()) ? pTab : arrData.size();
-        for (size_t pos = mTrack; pos + 8 <= mEnd; pos += 8)
-        {
-            uint32_t m0 = readU32(pos + 0x0);
-            uint32_t m1 = readU32(pos + 0x4);
-            writer.Seek(static_cast<int64_t>(arrAbs + pos + 0x0), esfa::stream::SeekOffsetType::Start);
-            writer.Write(m0);
-            writer.Write(m1);
-        }
-    }
+    WriteEndianBlob(writer, absOffset, proj, [](std::vector<uint8_t>& data, bool isSourceBigEndian) {
+        SwapProjData(data, isSourceBigEndian);
+    });
 }
 
 void WriteArrData(
     esfa::binary::Writer& writer,
     uint32_t absOffset,
-    const std::vector<uint8_t>& sngData,
+    const EndianBlob& sng,
     const std::vector<MsmSequenceDirEntry>& sequenceDirectory,
     size_t groupIndex)
 {
-    if (sngData.empty())
+    if (sng.bytes.empty())
     {
         return;
     }
 
-    WriteRawBlob(writer, absOffset, sngData);
-
-    std::unordered_set<uint64_t> writtenRanges;
-    for (const auto& seqEntry : sequenceDirectory)
+    std::vector<uint8_t> out = sng.bytes;
+    if (sng.isBigEndian != WriterIsBigEndian(writer))
     {
-        if (GetSongGroupIndex(seqEntry) == static_cast<int32_t>(groupIndex) &&
-            seqEntry.songOffset < sngData.size() &&
-            seqEntry.songOffset + kArrHeaderSize <= sngData.size())
+        std::unordered_set<uint64_t> swappedRanges;
+        for (const auto& seqEntry : sequenceDirectory)
         {
-            uint64_t rangeKey = (static_cast<uint64_t>(seqEntry.songOffset) << 32) | static_cast<uint64_t>(seqEntry.songSize);
-            if (writtenRanges.insert(rangeKey).second)
+            if (GetSongGroupIndex(seqEntry) == static_cast<int32_t>(groupIndex))
             {
-                WriteSingleArr(writer, absOffset, sngData, seqEntry.songOffset, seqEntry.songSize);
+                SwapArrEntry(out, seqEntry, swappedRanges, sng.isBigEndian);
             }
         }
     }
+    WriteRawBlob(writer, absOffset, out);
 }
 
-void WriteSampData(esfa::binary::Writer& writer, uint32_t absOffset, const std::vector<uint8_t>& sampData, const std::vector<MsmSdirSample>& sdirSamples)
+void WriteSampData(
+    esfa::binary::Writer& writer,
+    uint32_t absOffset,
+    const EndianBlob& samp,
+    const std::vector<MsmSdirSample>& sdirSamples)
 {
-    if (sampData.empty())
+    if (samp.bytes.empty())
     {
         return;
     }
 
-    WriteRawBlob(writer, absOffset, sampData);
-
-    for (const auto& sample : sdirSamples)
+    std::vector<uint8_t> out = samp.bytes;
+    if (samp.isBigEndian != WriterIsBigEndian(writer))
     {
-        uint32_t fmt = sample.entry.numSamplesAndFmt >> 24;
-        if (fmt == 2 || fmt == 6)
-        {
-            uint32_t numSamples = sample.entry.numSamplesAndFmt & 0xFFFFFF;
-            size_t sampleStart = sample.entry.sampleOffset;
-            size_t sampleBytes = static_cast<size_t>(numSamples) * 2;
-            size_t sampleEnd = std::min(sampleStart + sampleBytes, sampData.size());
-            for (size_t pos = sampleStart; pos + 2 <= sampleEnd; pos += 2)
-            {
-                int16_t val = static_cast<int16_t>(ReadU16At(sampData, pos, false));
-                writer.Seek(static_cast<int64_t>(absOffset + pos), esfa::stream::SeekOffsetType::Start);
-                writer.Write(val);
-            }
-        }
+        SwapSampDataPcm(out, sdirSamples);
     }
+    WriteRawBlob(writer, absOffset, out);
 }
 
 void WriteGroup(
@@ -1541,28 +1029,21 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
         reader.Read(reinterpret_cast<char*>(se.padding.data()), static_cast<int32_t>(se.padding.size()));
     }
     msm->chunk4Raw = ReadRawBlob(reader, msm->chunkOffsets[4], msm->chunkSizes[4]);
-    if (reader.GetEndianness() == esfa::bit::Endianness::Big)
-    {
-        constexpr size_t kSeEntryStride = 16;
-        for (size_t i = 0; i + kSeEntryStride <= msm->chunk4Raw.size(); i += kSeEntryStride)
-        {
-            SwapU16At(msm->chunk4Raw, i + 0x0); // gid
-            SwapU16At(msm->chunk4Raw, i + 0x2); // fxId
-            SwapU16At(msm->chunk4Raw, i + 0x6); // pitchBend
-        }
-    }
 
     // Chunks 5 and 6 backing data
     msm->chunk5Backing = ReadRawBlob(reader, msm->chunkOffsets[5], msm->chunkSizes[5]);
     msm->chunk6Backing = ReadRawBlob(reader, msm->chunkOffsets[6], msm->chunkSizes[6]);
 
     // Chunk 7: dummy music ARR data
-    msm->chunk7Raw = ReadRawBlob(reader, msm->chunkOffsets[7], msm->chunkSizes[7]);
-    size_t chunk7Count = msm->chunkSizes[7] / sizeof(uint16_t);
-    msm->chunk7Entries.resize(chunk7Count);
-    for (size_t i = 0; i < chunk7Count; ++i)
     {
-        msm->chunk7Entries[i] = ReadU16At(msm->chunk7Raw, i * 2, reader.GetEndianness() == esfa::bit::Endianness::Big);
+        bool isBigEndian = (reader.GetEndianness() == esfa::bit::Endianness::Big);
+        msm->chunk7Raw = {ReadRawBlob(reader, msm->chunkOffsets[7], msm->chunkSizes[7]), isBigEndian};
+        size_t chunk7Count = msm->chunkSizes[7] / sizeof(uint16_t);
+        msm->chunk7Entries.resize(chunk7Count);
+        for (size_t i = 0; i < chunk7Count; ++i)
+        {
+            msm->chunk7Entries[i] = ReadU16At(msm->chunk7Raw.bytes, i * 2, isBigEndian);
+        }
     }
 
     // Chunk 8: auxiliary sequence metadata
@@ -1607,19 +1088,6 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
         entry.volume       = reader.ReadByte();
         reader.Read(reinterpret_cast<char*>(entry.padding.data()),
                     static_cast<int32_t>(entry.padding.size()));
-    }
-
-    // Normalize Chunk 7 ARR entries when parsing Big-Endian source
-    if (reader.GetEndianness() == esfa::bit::Endianness::Big)
-    {
-        std::unordered_set<uint64_t> swappedRanges;
-        for (const auto& seqEntry : msm->sequenceDirectory)
-        {
-            if (GetSongGroupIndex(seqEntry) < 0)
-            {
-                SwapArrEntry(msm->chunk7Raw, seqEntry, swappedRanges);
-            }
-        }
     }
 
     // Each real group (bankSize != 0) has a valid group header at bankOffset.
@@ -1761,34 +1229,27 @@ void ExportMsm(
             writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(se.padding.data())), se.padding.size());
         }
     }
-    else
-    {
-        WriteRawBlob(writer, msm->chunkOffsets[4], msm->chunk4Raw);
-    }
 
     // Write chunk 5 and chunk 6 backing buffers first to preserve gaps
     WriteRawBlob(writer, msm->chunkOffsets[5], msm->chunk5Backing);
     WriteRawBlob(writer, msm->chunkOffsets[6], msm->chunk6Backing);
 
     // Chunk 7: write dummy ARR entries
-    if (!msm->chunk7Raw.empty())
+    if (!msm->chunk7Raw.bytes.empty())
     {
-        WriteRawBlob(writer, msm->chunkOffsets[7], msm->chunk7Raw);
-
-        std::unordered_set<uint64_t> writtenRanges;
-        for (const auto& seqEntry : msm->sequenceDirectory)
+        std::vector<uint8_t> chunk7 = msm->chunk7Raw.bytes;
+        if (msm->chunk7Raw.isBigEndian != WriterIsBigEndian(writer))
         {
-            if (GetSongGroupIndex(seqEntry) < 0 &&
-                seqEntry.songOffset < msm->chunk7Raw.size() &&
-                seqEntry.songOffset + kArrHeaderSize <= msm->chunk7Raw.size())
+            std::unordered_set<uint64_t> swappedRanges;
+            for (const auto& seqEntry : msm->sequenceDirectory)
             {
-                uint64_t rangeKey = (static_cast<uint64_t>(seqEntry.songOffset) << 32) | static_cast<uint64_t>(seqEntry.songSize);
-                if (writtenRanges.insert(rangeKey).second)
+                if (GetSongGroupIndex(seqEntry) < 0)
                 {
-                    WriteSingleArr(writer, msm->chunkOffsets[7], msm->chunk7Raw, seqEntry.songOffset, seqEntry.songSize);
+                    SwapArrEntry(chunk7, seqEntry, swappedRanges, msm->chunk7Raw.isBigEndian);
                 }
             }
         }
+        WriteRawBlob(writer, msm->chunkOffsets[7], chunk7);
     }
 
     // Chunk 8: auxiliary sequence metadata

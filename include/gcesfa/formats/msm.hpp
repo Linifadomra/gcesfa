@@ -341,16 +341,23 @@ struct MsmSdirSample
     MsmAdpcmCoefs coefs; ///< DSP ADPCM decoding coefficients (0x28 bytes)
 };
 
+// Raw byte blob paired with the source endianness it was read in.
+struct EndianBlob
+{
+    std::vector<uint8_t> bytes;
+    bool isBigEndian = false;
+};
+
 // Group Bank Container. Combines chunk 5 bank metadata and chunk 6 audio samples.
 struct MsmGroup
 {
     MsmGroupHeader header;                  ///< Group sub-header at start of chunk 5 (0x10 bytes)
     std::vector<MsmSdirSample> sdirSamples; ///< Array of parsed sample headers and coefficients in SDIR
     uint16_t sdirSentinelReferenceCount = 0xFFFF; ///< Reference count stored in sentinel entry
-    std::vector<uint8_t> poolData;          ///< Sound macro, curve, keymap, and layer structures in chunk 5
-    std::vector<uint8_t> projData;          ///< Project sound bank and program mapping structures in chunk 5
-    std::vector<uint8_t> sngData;           ///< MusyX sequence ARR track and pattern data in chunk 5
-    std::vector<uint8_t> sampData;          ///< Raw ADPCM audio sample stream in chunk 6
+    EndianBlob poolData;                    ///< Sound macro, curve, keymap, and layer structures in chunk 5
+    EndianBlob projData;                    ///< Project sound bank and program mapping structures in chunk 5
+    EndianBlob sngData;                     ///< MusyX sequence ARR track and pattern data in chunk 5
+    EndianBlob sampData;                    ///< Raw ADPCM audio sample stream in chunk 6
 };
 
 // Top-Level Asset Representation for .msm files.
@@ -372,12 +379,12 @@ struct MsmContainer : public esfa::interface::ParsedAsset
     std::vector<MsmGroupDirEntry> groupDirectory;      ///< Chunk 2: sound group directory (MSM_GRP_INFO)
     std::vector<MsmSequenceDirEntry> sequenceDirectory;///< Chunk 3: music sequence directory (MSM_SONG_INFO)
     std::vector<MsmSeEntry> seEntries;                 ///< Chunk 4: parsed sound effect definitions (MSM_SE)
-    std::vector<uint8_t> chunk4Raw;                    ///< Chunk 4: raw bytes fallback
+    std::vector<uint8_t> chunk4Raw;                    ///< Chunk 4: raw bytes in source byte order
     std::vector<uint8_t> chunk5Backing;                ///< Chunk 5: raw backing bytes preserving inter-group gaps
     std::vector<uint8_t> chunk6Backing;                ///< Chunk 6: raw backing bytes preserving sample gaps
     std::vector<MsmGroup> groups;                      ///< Chunks 5 and 6: sound groups containing instrument banks and audio samples
     std::vector<uint16_t> chunk7Entries;               ///< Chunk 7: sequence index lookup table entries
-    std::vector<uint8_t> chunk7Raw;                    ///< Chunk 7: raw bytes fallback / dummy ARR stream
+    EndianBlob chunk7Raw;                              ///< Chunk 7: dummy ARR stream in source byte order
     std::vector<uint8_t> chunk8Raw;                    ///< Chunk 8: auxiliary sequence metadata table
 };
 

@@ -243,6 +243,11 @@ constexpr std::size_t kCoefArrayCount      = 16;
 constexpr std::size_t kGroupSngOffset = kGroupBankFileOffset + kSngBaseOffsetValue;
 constexpr std::size_t kGroupSampleFileOffset = kChunk6Offset + kGroupSampleOffset;
 
+constexpr std::uint32_t kPcmFormat           = 0x02;
+constexpr std::uint32_t kPcmSampleCount      = 2;
+constexpr std::uint32_t kPcmNumSamplesAndFmt = (kPcmFormat << 24) | kPcmSampleCount; // 0x02000002
+constexpr std::size_t kPcmDataFileOffset     = kGroupSampleFileOffset + kSampleDataRelativeOffset;
+
 constexpr std::size_t kArrInfoOffset              = 0x10;
 constexpr std::size_t kArrLoopPointsOffset        = 0x14;
 constexpr std::size_t kArrLoopPointCount          = 16;
@@ -701,13 +706,13 @@ std::vector<std::uint8_t> BuildBeMsmBytes()
     b.ExpectAt(kInfoOffset);
     b.U32(0x3C007D00); // pitch 60, sample rate 32000
     b.ExpectAt(kNumSamplesAndFmtOffset);
-    b.U32(0x05000100); // top byte = format 0x05, low 24 bits = 0x000100 samples
+    b.U32(kPcmNumSamplesAndFmt); // format 2 PCM, 2 samples (4 bytes)
     b.ExpectAt(kLoopStartSampleOffset);
     b.U32(0x00000010);
     b.ExpectAt(kLoopLengthSamplesOffset);
     b.U32(0x00000020);
     b.ExpectAt(kAdpcmParmOffsetOffset);
-    b.U32(kAdpcmParmOffsetValue);
+    b.U32(0); // PCM has no ADPCM coefficient table
 
     b.ExpectAt(kSentinelOffset);
     b.U16(0xFFFF);
@@ -734,7 +739,8 @@ std::vector<std::uint8_t> BuildBeMsmBytes()
     // Chunk 6: this group's sample data, raw
     b.Bytes({0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68});
     b.ExpectAt(kGroupSampleFileOffset);
-    b.Bytes({0x40, 0x41, 0x42, 0x43, 0x44, 0x45});
+    // 2-byte lead-in plus 2 PCM int16 samples in big-endian wire order.
+    b.Bytes({0x40, 0x41, 0x12, 0x34, 0x56, 0x78});
     b.ExpectAt(kChunk7Offset);
 
     // Chunk 7: dummy music ARR
@@ -778,20 +784,31 @@ std::vector<std::uint8_t> ReadFile(const std::filesystem::path& path)
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-std::uint16_t ReadNativeU16(const std::vector<std::uint8_t>& data, std::size_t offset)
+std::uint16_t ReadU16At(const std::vector<std::uint8_t>& data, std::size_t offset, bool isBigEndian)
 {
-    assert(offset <= data.size() && sizeof(std::uint16_t) <= data.size() - offset);
-    std::uint16_t value;
-    std::memcpy(&value, data.data() + offset, sizeof(value));
-    return value;
+    assert(offset + 1 < data.size());
+    if (isBigEndian)
+    {
+        return static_cast<std::uint16_t>(
+            (static_cast<std::uint16_t>(data[offset + 0]) << 8) | data[offset + 1]);
+    }
+    return static_cast<std::uint16_t>(data[offset + 0] | (static_cast<std::uint16_t>(data[offset + 1]) << 8));
 }
 
-std::uint32_t ReadNativeU32(const std::vector<std::uint8_t>& data, std::size_t offset)
+std::uint32_t ReadU32At(const std::vector<std::uint8_t>& data, std::size_t offset, bool isBigEndian)
 {
-    assert(offset <= data.size() && sizeof(std::uint32_t) <= data.size() - offset);
-    std::uint32_t value;
-    std::memcpy(&value, data.data() + offset, sizeof(value));
-    return value;
+    assert(offset + 3 < data.size());
+    if (isBigEndian)
+    {
+        return (static_cast<std::uint32_t>(data[offset + 0]) << 24) |
+               (static_cast<std::uint32_t>(data[offset + 1]) << 16) |
+               (static_cast<std::uint32_t>(data[offset + 2]) << 8) |
+               static_cast<std::uint32_t>(data[offset + 3]);
+    }
+    return static_cast<std::uint32_t>(data[offset + 0]) |
+           (static_cast<std::uint32_t>(data[offset + 1]) << 8) |
+           (static_cast<std::uint32_t>(data[offset + 2]) << 16) |
+           (static_cast<std::uint32_t>(data[offset + 3]) << 24);
 }
 
 void Assert16Swapped(
@@ -968,12 +985,11 @@ void AssertMsmEqual(const MsmContainer& a, const MsmContainer& b)
         }
         assert(xa.unionTail == xb.unionTail);
     }
-    assert(a.chunk4Raw == b.chunk4Raw);
-    // Chunks 5 and 6 contain source-endian typed ranges; their preserved gaps
-    // are compared by the byte-level assertions below.
+    // Chunks 5/6/7 typed ranges are kept in source byte order (EndianBlob), so
+    // compare sizes only; byte-level and semantic checks happen elsewhere.
     assert(a.chunk5Backing.size() == b.chunk5Backing.size());
     assert(a.chunk6Backing.size() == b.chunk6Backing.size());
-    assert(a.chunk7Raw == b.chunk7Raw);
+    assert(a.chunk7Raw.bytes.size() == b.chunk7Raw.bytes.size());
     assert(a.chunk8Raw == b.chunk8Raw);
 
     assert(a.groupDirectory.size() == b.groupDirectory.size());
@@ -1016,10 +1032,10 @@ void AssertMsmEqual(const MsmContainer& a, const MsmContainer& b)
         assert(grpA.header.sdirOffset == grpB.header.sdirOffset);
         assert(grpA.header.sngBaseOffset == grpB.header.sngBaseOffset);
 
-        assert(grpA.poolData == grpB.poolData);
-        assert(grpA.projData == grpB.projData);
-        assert(grpA.sngData == grpB.sngData);
-        assert(grpA.sampData == grpB.sampData);
+        assert(grpA.poolData.bytes.size() == grpB.poolData.bytes.size());
+        assert(grpA.projData.bytes.size() == grpB.projData.bytes.size());
+        assert(grpA.sngData.bytes.size() == grpB.sngData.bytes.size());
+        assert(grpA.sampData.bytes.size() == grpB.sampData.bytes.size());
         assert(grpA.sdirSentinelReferenceCount == grpB.sdirSentinelReferenceCount);
 
         assert(grpA.sdirSamples.size() == grpB.sdirSamples.size());
@@ -1063,6 +1079,10 @@ bool RemoveTestFiles(
     cleanupSucceeded = cleanupSucceeded && !error;
     error.clear();
     const bool roundtripExists = std::filesystem::exists(roundtripFile, error);
+    cleanupSucceeded = cleanupSucceeded && !error && !roundtripExists;
+    error.clear();
+    std::filesystem::remove(
+        std::filesystem::temp_directory_path() / "esfa_msm_pcm_be_roundtrip.msm", error);
     return cleanupSucceeded && !error && !roundtripExists;
 }
 
@@ -1190,14 +1210,14 @@ int main()
             }
         }
         assert((beMsm->chunk4Raw == std::vector<std::uint8_t>{
-            0x22, 0x11, 0x44, 0x33, 0x55, 0x66, 0x88, 0x77,
+            0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
             0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xE1, 0xE2, 0xE3}));
-        assert(beMsm->chunk7Raw.size() == kChunk7Size);
+        assert(beMsm->chunk7Raw.bytes.size() == kChunk7Size);
         assert((std::vector<std::uint8_t>(
-                    beMsm->chunk7Raw.begin(), beMsm->chunk7Raw.begin() + kDummySongOffset) ==
+                    beMsm->chunk7Raw.bytes.begin(), beMsm->chunk7Raw.bytes.begin() + kDummySongOffset) ==
                 std::vector<std::uint8_t>{0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8}));
-        assert(beMsm->chunk7Raw[kDummySongOffset + kArrInfoOffset + 0] == 0xD4);
-        assert(beMsm->chunk7Raw[kDummySongOffset + kArrInfoOffset + 3] == 0xA1);
+        assert(beMsm->chunk7Raw.bytes[kDummySongOffset + kArrInfoOffset + 0] == 0xA1);
+        assert(beMsm->chunk7Raw.bytes[kDummySongOffset + kArrInfoOffset + 3] == 0xD4);
         assert((beMsm->chunk8Raw == std::vector<std::uint8_t>{0x99, 0xA0, 0xB0, 0xC0}));
         assert(beMsm->chunk5Backing.size() == kChunk5Size);
         assert((std::vector<std::uint8_t>(
@@ -1248,66 +1268,72 @@ int main()
             assert(grp.header.projOffset == kProjOffsetValue);
             assert(grp.header.sdirOffset == kSdirOffsetValue);
             assert(grp.header.sngBaseOffset == kSngBaseOffsetValue);
-            assert(grp.poolData.size() == kPoolDataSize);
-            assert(ReadNativeU32(grp.poolData, 0x00) == kPoolMacroRelative);
-            assert(ReadNativeU32(grp.poolData, 0x04) == kPoolCurveRelative);
-            assert(ReadNativeU32(grp.poolData, 0x08) == kPoolKeymapRelative);
-            assert(ReadNativeU32(grp.poolData, 0x0C) == kPoolLayerRelative);
-            assert(ReadNativeU32(grp.poolData, kPoolMacroRelative + 0x00) == 0x18);
-            assert(ReadNativeU16(grp.poolData, kPoolMacroRelative + 0x04) == 0x1122);
-            assert(ReadNativeU32(grp.poolData, kPoolMacroRelative + 0x08) == 0x01020301);
-            assert(ReadNativeU32(grp.poolData, kPoolMacroRelative + 0x0C) == 0x11121314);
-            assert(ReadNativeU32(grp.poolData, kPoolMacroRelative + 0x10) == 0x21222300);
-            assert(ReadNativeU32(grp.poolData, kPoolMacroRelative + 0x14) == 0x31323334);
-            assert(ReadNativeU32(grp.poolData, kPoolCurveRelative + 0x00) == 0x10);
-            assert(ReadNativeU16(grp.poolData, kPoolCurveRelative + 0x04) == 0x2233);
-            assert(ReadNativeU32(grp.poolData, kPoolKeymapRelative + 0x00) == 0x10);
-            assert(ReadNativeU16(grp.poolData, kPoolKeymapRelative + 0x04) == 0x3344);
-            assert(ReadNativeU16(grp.poolData, kPoolKeymapRelative + 0x08) == 0x4455);
-            assert(ReadNativeU16(grp.poolData, kPoolKeymapRelative + 0x0C) == 0x6677);
-            assert(ReadNativeU32(grp.poolData, kPoolLayerRelative + 0x00) == 0x18);
-            assert(ReadNativeU16(grp.poolData, kPoolLayerRelative + 0x04) == 0x5566);
-            assert(ReadNativeU32(grp.poolData, kPoolLayerRelative + 0x08) == 1);
-            assert(ReadNativeU16(grp.poolData, kPoolLayerRelative + 0x0C) == 0x7788);
-            assert(ReadNativeU16(grp.poolData, kPoolLayerRelative + 0x12) == 0x99AA);
-            assert(grp.projData.size() == kProjDataSize);
-            assert(ReadNativeU32(grp.projData, 0x00) == kProjSecondNodeRelative);
-            assert(ReadNativeU16(grp.projData, 0x04) == 0x1122);
-            assert(ReadNativeU16(grp.projData, 0x06) == 0);
-            assert(ReadNativeU32(grp.projData, 0x08) == kProjMacroListRelative);
-            assert(ReadNativeU32(grp.projData, 0x0C) == kProjSampleListRelative);
-            assert(ReadNativeU32(grp.projData, 0x10) == kProjCurveListRelative);
-            assert(ReadNativeU32(grp.projData, 0x14) == kProjKeymapListRelative);
-            assert(ReadNativeU32(grp.projData, 0x18) == kProjLayerListRelative);
-            assert(ReadNativeU32(grp.projData, 0x1C) == kProjNormalPageRelative);
-            assert(ReadNativeU32(grp.projData, 0x20) == kProjDrumPageRelative);
-            assert(ReadNativeU32(grp.projData, 0x24) == kProjMidiSetupRelative);
-            assert(ReadNativeU32(grp.projData, kProjSecondNodeRelative + 0x00) == kProjSentinelRelative);
-            assert(ReadNativeU16(grp.projData, kProjSecondNodeRelative + 0x04) == 0x3344);
-            assert(ReadNativeU16(grp.projData, kProjSecondNodeRelative + 0x06) == 1);
-            assert(ReadNativeU32(grp.projData, kProjSecondNodeRelative + 0x1C) == kProjFxDataRelative);
-            assert(ReadNativeU32(grp.projData, kProjSentinelRelative) == 0xFFFFFFFF);
-            assert(ReadNativeU16(grp.projData, kProjMacroListRelative + 0x00) == 0x1234);
-            assert(ReadNativeU16(grp.projData, kProjSampleListRelative + 0x00) == 0x8123);
-            assert(ReadNativeU16(grp.projData, kProjSampleListRelative + 0x02) == 0x4567);
-            assert(ReadNativeU16(grp.projData, kProjCurveListRelative + 0x00) == 0x2345);
-            assert(ReadNativeU16(grp.projData, kProjKeymapListRelative + 0x00) == 0x3456);
-            assert(ReadNativeU16(grp.projData, kProjLayerListRelative + 0x00) == 0x8567);
-            assert(ReadNativeU16(grp.projData, kProjLayerListRelative + 0x02) == 0x6789);
-            assert(ReadNativeU16(grp.projData, kProjNormalPageRelative + 0x00) == 0x1122);
-            assert(ReadNativeU16(grp.projData, kProjDrumPageRelative + 0x00) == 0x5566);
-            assert(ReadNativeU16(grp.projData, kProjMidiSetupRelative + 0x00) == 0x99AA);
-            assert(ReadNativeU16(grp.projData, kProjFxDataRelative + 0x00) == 1);
-            assert(ReadNativeU16(grp.projData, kProjFxDataRelative + 0x04) == 0x1234);
-            assert(ReadNativeU16(grp.projData, kProjFxDataRelative + 0x06) == 0x5678);
-            assert(grp.sngData.size() == kGroupSngSize);
+            assert(grp.poolData.isBigEndian);
+            assert(grp.poolData.bytes.size() == kPoolDataSize);
+            assert(ReadU32At(grp.poolData.bytes, 0x00, true) == kPoolMacroRelative);
+            assert(ReadU32At(grp.poolData.bytes, 0x04, true) == kPoolCurveRelative);
+            assert(ReadU32At(grp.poolData.bytes, 0x08, true) == kPoolKeymapRelative);
+            assert(ReadU32At(grp.poolData.bytes, 0x0C, true) == kPoolLayerRelative);
+            assert(ReadU32At(grp.poolData.bytes, kPoolMacroRelative + 0x00, true) == 0x18);
+            assert(ReadU16At(grp.poolData.bytes, kPoolMacroRelative + 0x04, true) == 0x1122);
+            assert(ReadU32At(grp.poolData.bytes, kPoolMacroRelative + 0x08, true) == 0x01020301);
+            assert(ReadU32At(grp.poolData.bytes, kPoolMacroRelative + 0x0C, true) == 0x11121314);
+            assert(ReadU32At(grp.poolData.bytes, kPoolMacroRelative + 0x10, true) == 0x21222300);
+            assert(ReadU32At(grp.poolData.bytes, kPoolMacroRelative + 0x14, true) == 0x31323334);
+            assert(ReadU32At(grp.poolData.bytes, kPoolCurveRelative + 0x00, true) == 0x10);
+            assert(ReadU16At(grp.poolData.bytes, kPoolCurveRelative + 0x04, true) == 0x2233);
+            assert(ReadU32At(grp.poolData.bytes, kPoolKeymapRelative + 0x00, true) == 0x10);
+            assert(ReadU16At(grp.poolData.bytes, kPoolKeymapRelative + 0x04, true) == 0x3344);
+            assert(ReadU16At(grp.poolData.bytes, kPoolKeymapRelative + 0x08, true) == 0x4455);
+            assert(ReadU16At(grp.poolData.bytes, kPoolKeymapRelative + 0x0C, true) == 0x6677);
+            assert(ReadU32At(grp.poolData.bytes, kPoolLayerRelative + 0x00, true) == 0x18);
+            assert(ReadU16At(grp.poolData.bytes, kPoolLayerRelative + 0x04, true) == 0x5566);
+            assert(ReadU32At(grp.poolData.bytes, kPoolLayerRelative + 0x08, true) == 1);
+            assert(ReadU16At(grp.poolData.bytes, kPoolLayerRelative + 0x0C, true) == 0x7788);
+            assert(ReadU16At(grp.poolData.bytes, kPoolLayerRelative + 0x12, true) == 0x99AA);
+            assert(grp.projData.isBigEndian);
+            assert(grp.projData.bytes.size() == kProjDataSize);
+            assert(ReadU32At(grp.projData.bytes, 0x00, true) == kProjSecondNodeRelative);
+            assert(ReadU16At(grp.projData.bytes, 0x04, true) == 0x1122);
+            assert(ReadU16At(grp.projData.bytes, 0x06, true) == 0);
+            assert(ReadU32At(grp.projData.bytes, 0x08, true) == kProjMacroListRelative);
+            assert(ReadU32At(grp.projData.bytes, 0x0C, true) == kProjSampleListRelative);
+            assert(ReadU32At(grp.projData.bytes, 0x10, true) == kProjCurveListRelative);
+            assert(ReadU32At(grp.projData.bytes, 0x14, true) == kProjKeymapListRelative);
+            assert(ReadU32At(grp.projData.bytes, 0x18, true) == kProjLayerListRelative);
+            assert(ReadU32At(grp.projData.bytes, 0x1C, true) == kProjNormalPageRelative);
+            assert(ReadU32At(grp.projData.bytes, 0x20, true) == kProjDrumPageRelative);
+            assert(ReadU32At(grp.projData.bytes, 0x24, true) == kProjMidiSetupRelative);
+            assert(ReadU32At(grp.projData.bytes, kProjSecondNodeRelative + 0x00, true) == kProjSentinelRelative);
+            assert(ReadU16At(grp.projData.bytes, kProjSecondNodeRelative + 0x04, true) == 0x3344);
+            assert(ReadU16At(grp.projData.bytes, kProjSecondNodeRelative + 0x06, true) == 1);
+            assert(ReadU32At(grp.projData.bytes, kProjSecondNodeRelative + 0x1C, true) == kProjFxDataRelative);
+            assert(ReadU32At(grp.projData.bytes, kProjSentinelRelative, true) == 0xFFFFFFFF);
+            assert(ReadU16At(grp.projData.bytes, kProjMacroListRelative + 0x00, true) == 0x1234);
+            assert(ReadU16At(grp.projData.bytes, kProjSampleListRelative + 0x00, true) == 0x8123);
+            assert(ReadU16At(grp.projData.bytes, kProjSampleListRelative + 0x02, true) == 0x4567);
+            assert(ReadU16At(grp.projData.bytes, kProjCurveListRelative + 0x00, true) == 0x2345);
+            assert(ReadU16At(grp.projData.bytes, kProjKeymapListRelative + 0x00, true) == 0x3456);
+            assert(ReadU16At(grp.projData.bytes, kProjLayerListRelative + 0x00, true) == 0x8567);
+            assert(ReadU16At(grp.projData.bytes, kProjLayerListRelative + 0x02, true) == 0x6789);
+            assert(ReadU16At(grp.projData.bytes, kProjNormalPageRelative + 0x00, true) == 0x1122);
+            assert(ReadU16At(grp.projData.bytes, kProjDrumPageRelative + 0x00, true) == 0x5566);
+            assert(ReadU16At(grp.projData.bytes, kProjMidiSetupRelative + 0x00, true) == 0x99AA);
+            assert(ReadU16At(grp.projData.bytes, kProjFxDataRelative + 0x00, true) == 1);
+            assert(ReadU16At(grp.projData.bytes, kProjFxDataRelative + 0x04, true) == 0x1234);
+            assert(ReadU16At(grp.projData.bytes, kProjFxDataRelative + 0x06, true) == 0x5678);
+            assert(grp.sngData.isBigEndian);
+            assert(grp.sngData.bytes.size() == kGroupSngSize);
             assert((std::vector<std::uint8_t>(
-                        grp.sngData.begin(), grp.sngData.begin() + kGroupSongOffset) ==
+                        grp.sngData.bytes.begin(), grp.sngData.bytes.begin() + kGroupSongOffset) ==
                     std::vector<std::uint8_t>{0x91, 0x92, 0x93, 0x94}));
-            assert(grp.sngData[kGroupSongOffset + kArrInfoOffset + 0] == 0x44);
-            assert(grp.sngData[kGroupSongOffset + kArrInfoOffset + 3] == 0x11);
-            assert((grp.sampData ==
-                    std::vector<std::uint8_t>{0x40, 0x41, 0x42, 0x43, 0x44, 0x45}));
+            assert(grp.sngData.bytes[kGroupSongOffset + kArrInfoOffset + 0] == 0x11);
+            assert(grp.sngData.bytes[kGroupSongOffset + kArrInfoOffset + 3] == 0x44);
+            assert(grp.sampData.isBigEndian);
+            assert((grp.sampData.bytes ==
+                    std::vector<std::uint8_t>{0x40, 0x41, 0x12, 0x34, 0x56, 0x78}));
+            assert(ReadU16At(grp.sampData.bytes, kSampleDataRelativeOffset + 0, true) == 0x1234);
+            assert(ReadU16At(grp.sampData.bytes, kSampleDataRelativeOffset + 2, true) == 0x5678);
 
             assert(grp.sdirSamples.size() == 1);
             const auto& samp = grp.sdirSamples[0];
@@ -1316,13 +1342,8 @@ int main()
             assert(samp.entry.sampleOffset == kSampleDataRelativeOffset);
             assert(samp.entry.runtimeAddress == 0x2468ACE0);
             assert(samp.entry.info == 0x3C007D00);
-            assert(samp.entry.numSamplesAndFmt == 0x05000100);
-            assert(samp.entry.adpcmParmOffset == kAdpcmParmOffsetValue);
-            assert(samp.coefs.bytesPerFrame == 8);
-            assert(samp.coefs.hist2 == -5);
-            assert(samp.coefs.hist1 == 300);
-            assert(samp.coefs.coefs[0] == 0x1000);
-            assert(samp.coefs.coefs[15] == 0x100F);
+            assert(samp.entry.numSamplesAndFmt == kPcmNumSamplesAndFmt);
+            assert(samp.entry.adpcmParmOffset == 0);
             assert(grp.sdirSentinelReferenceCount == kSdirSentinelReferenceCount);
         }
 
@@ -1600,24 +1621,18 @@ int main()
         assert(leBytes[kSentinelOffset + 1] == 0xFF);
         Assert16Swapped(beBytes, leBytes, kSentinelOffset + 2);
 
-        // ADPCM coefficients
-        Assert16Swapped(beBytes, leBytes, kBytesPerFrameOffset);
-        assert(leBytes[kPsOffset] == beBytes[kPsOffset]);
-        assert(leBytes[kLoopPsOffset] == beBytes[kLoopPsOffset]);
-        Assert16Swapped(beBytes, leBytes, kHist2Offset);
-        Assert16Swapped(beBytes, leBytes, kHist1Offset);
-        for (std::size_t i = 0; i < kCoefArrayCount; ++i)
-        {
-            Assert16Swapped(beBytes, leBytes, kCoefArrayOffset + i * 2);
-        }
+        // Orphan ADPCM coefficient blob (adpcmParmOffset == 0) is not exported and stays verbatim.
+        AssertBytesUnchanged(beBytes, leBytes, kCoefsOffset, 0x28);
 
         // Group SNG contains the ARR selected by songGroup == group index 0.
         AssertBytesUnchanged(beBytes, leBytes, kGroupSngOffset, kGroupSongOffset);
         AssertArrSwapped(beBytes, leBytes, kGroupSngOffset + kGroupSongOffset);
 
-        // Chunk 6: prefix and sample data are opaque.
+        // Chunk 6: chunk prefix and PCM lead-in are opaque; PCM payload swaps.
         AssertBytesUnchanged(beBytes, leBytes, kChunk6Offset, kGroupSampleOffset);
-        AssertBytesUnchanged(beBytes, leBytes, kGroupSampleFileOffset, kGroupSampleSize);
+        AssertBytesUnchanged(beBytes, leBytes, kGroupSampleFileOffset, kSampleDataRelativeOffset);
+        Assert16Swapped(beBytes, leBytes, kPcmDataFileOffset + 0);
+        Assert16Swapped(beBytes, leBytes, kPcmDataFileOffset + 2);
 
         // Reparse the LE file and confirm full semantic equality
         auto reparsedFileStream = std::make_shared<esfa::stream::FileStream>(
@@ -1633,6 +1648,35 @@ int main()
         auto leMsm = std::static_pointer_cast<MsmContainer>(reparsed);
 
         AssertMsmEqual(*beMsm, *leMsm);
+
+        // PCM is stored in source byte order; decoded sample values must match.
+        {
+            const auto& beGrp = beMsm->groups[0];
+            const auto& leGrp = leMsm->groups[0];
+            assert(beGrp.sampData.isBigEndian);
+            assert(!leGrp.sampData.isBigEndian);
+            assert(ReadU16At(beGrp.sampData.bytes, kSampleDataRelativeOffset + 0, true) == 0x1234);
+            assert(ReadU16At(beGrp.sampData.bytes, kSampleDataRelativeOffset + 2, true) == 0x5678);
+            assert(ReadU16At(leGrp.sampData.bytes, kSampleDataRelativeOffset + 0, false) == 0x1234);
+            assert(ReadU16At(leGrp.sampData.bytes, kSampleDataRelativeOffset + 2, false) == 0x5678);
+        }
+
+        // LE -> BE export must restore the original PCM wire bytes.
+        const std::filesystem::path beRoundtripFile =
+            std::filesystem::temp_directory_path() / "esfa_msm_pcm_be_roundtrip.msm";
+        auto beOutStream = std::make_shared<esfa::stream::FileStream>(
+            beRoundtripFile, esfa::stream::FileMode::Write);
+        auto beOutBounded = std::make_shared<esfa::stream::BoundedStream>(
+            beOutStream, 0, meta.size);
+        esfa::binary::Writer beWriter(beOutBounded);
+        beWriter.SetEndianness(esfa::bit::Endianness::Big);
+        registry.Export("msm", beWriter, leMsm, ctx);
+        beWriter.Close();
+
+        const auto beRoundtripBytes = ReadFile(beRoundtripFile);
+        assert(beRoundtripBytes.size() == kTotalFileSize);
+        AssertBytesUnchanged(beBytes, beRoundtripBytes, kPcmDataFileOffset, kPcmSampleCount * 2);
+        std::filesystem::remove(beRoundtripFile);
 
         fileStream->Close();
         outFileStream->Close();
