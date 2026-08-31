@@ -4,56 +4,49 @@
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
-#include <vector>
+#include <string>
 
 #include "esfa/interface/asset.hpp"
 #include "esfa/interface/registry.hpp"
 #include "esfa/processing/binary/reader.hpp"
 #include "esfa/processing/binary/writer.hpp"
 #include "esfa/processing/stream/stream.hpp"
-#include "gcesfa/utils/writer_utils.hpp"
 
 namespace {
 
-using gcesfa::utils::WriteBytes;
-
-void SwapInPlace(uint8_t* p, uint8_t width)
+std::string TagToString(uint32_t tag)
 {
-    for (uint8_t i = 0; i < width / 2; ++i) {
-        const uint8_t tmp = p[i];
-        p[i] = p[width - 1 - i];
-        p[width - 1 - i] = tmp;
+    std::string out;
+    for (int shift = 24; shift >= 0; shift -= 8) {
+        const char ch = static_cast<char>((tag >> shift) & 0xFFu);
+        out.push_back((ch >= 0x20 && ch < 0x7F) ? ch : '?');
     }
+    return out;
 }
 
-bool SwapPlc(std::vector<uint8_t>& data)
+void ValidatePlcHeader(const gcesfa::formats::PlcHeader& header, size_t fileSize)
 {
-    if (data.size() < 8) {
-        return false;
+    if (header.magic != gcesfa::formats::kPlcMagic) {
+        throw std::runtime_error(
+            "ParsePlc: bad magic, expected 'SPLC', found '" + TagToString(header.magic) + "'");
     }
 
-    const uint16_t codeSize = static_cast<uint16_t>((data[4] << 8) | data[5]);
-    const uint16_t num = static_cast<uint16_t>((data[6] << 8) | data[7]);
-
-    if (codeSize != 0x14) {
-        return false;
+    if (header.codeSize != gcesfa::formats::kPlcCodeSize) {
+        throw std::runtime_error(
+            "ParsePlc: bad code size, expected " +
+            std::to_string(gcesfa::formats::kPlcCodeSize) + ", found " +
+            std::to_string(header.codeSize));
     }
 
-    if (8 + static_cast<size_t>(num) * codeSize > data.size()) {
-        return false;
+    const size_t expectedSize =
+        sizeof(gcesfa::formats::PlcHeader) +
+        static_cast<size_t>(header.entryCount) * sizeof(gcesfa::formats::PlcEntry);
+
+    if (expectedSize != fileSize) {
+        throw std::runtime_error(
+            "ParsePlc: file size " + std::to_string(fileSize) +
+            " does not match header entry count " + std::to_string(header.entryCount));
     }
-
-    SwapInPlace(data.data() + 0x04, 2);
-    SwapInPlace(data.data() + 0x06, 2);
-
-    for (uint16_t i = 0; i < num; ++i) {
-        const size_t entry = 8 + static_cast<size_t>(i) * codeSize;
-        for (uint32_t f = 0; f < 5; ++f) {
-            SwapInPlace(data.data() + entry + f * 4, 4);
-        }
-    }
-
-    return true;
 }
 
 std::shared_ptr<esfa::interface::ParsedAsset> ParsePlc(
@@ -61,20 +54,26 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParsePlc(
     const esfa::interface::AssetMeta& meta,
     std::any& /*ctx*/)
 {
+    if (meta.size < sizeof(gcesfa::formats::PlcHeader)) {
+        throw std::runtime_error("ParsePlc: file shorter than header");
+    }
+
+    reader.Seek(0, esfa::stream::SeekOffsetType::Start);
+
     auto plc = std::make_shared<gcesfa::formats::PlcFile>();
+    plc->header.magic = reader.ReadUInt32();
+    plc->header.codeSize = reader.ReadUInt16();
+    plc->header.entryCount = reader.ReadUInt16();
 
-    plc->data.resize(meta.size);
-    if (meta.size > 0) {
-        reader.Seek(0, esfa::stream::SeekOffsetType::Start);
-        reader.Read(reinterpret_cast<char*>(plc->data.data()), static_cast<int32_t>(meta.size));
-    }
+    ValidatePlcHeader(plc->header, meta.size);
 
-    if (reader.GetEndianness() == esfa::bit::Endianness::Native) {
-        return plc;
-    }
-
-    if (!SwapPlc(plc->data)) {
-        throw std::runtime_error("ParsePlc: malformed polygon code data");
+    plc->entries.resize(plc->header.entryCount);
+    for (auto& entry : plc->entries) {
+        entry.code0 = reader.ReadUInt32();
+        entry.code1 = reader.ReadUInt32();
+        entry.code2 = reader.ReadUInt32();
+        entry.code3 = reader.ReadUInt32();
+        entry.code4 = reader.ReadUInt32();
     }
 
     return plc;
@@ -86,7 +85,27 @@ void ExportPlc(
     std::any& /*ctx*/)
 {
     auto plc = std::static_pointer_cast<gcesfa::formats::PlcFile>(asset);
-    WriteBytes(writer, plc->data.data(), plc->data.size());
+
+    ValidatePlcHeader(
+        plc->header,
+        sizeof(gcesfa::formats::PlcHeader) +
+            plc->entries.size() * sizeof(gcesfa::formats::PlcEntry));
+
+    if (plc->header.entryCount != plc->entries.size()) {
+        throw std::runtime_error("ExportPlc: header entry count does not match entries vector");
+    }
+
+    writer.Write(plc->header.magic);
+    writer.Write(plc->header.codeSize);
+    writer.Write(plc->header.entryCount);
+
+    for (const auto& entry : plc->entries) {
+        writer.Write(entry.code0);
+        writer.Write(entry.code1);
+        writer.Write(entry.code2);
+        writer.Write(entry.code3);
+        writer.Write(entry.code4);
+    }
 }
 
 } // namespace

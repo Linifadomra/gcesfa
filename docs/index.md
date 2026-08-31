@@ -32,7 +32,9 @@ Welcome to the **gcesfa** binary format documentation.
 | **KCL** | `.kcl` | 3D spatial collision mesh format | [KCL Specification](formats/kcl.md) |
 | **MSM** | `.msm` | MusyX Sound Manager audio container format | [MSM Specification](formats/msm.md) |
 | **PDT** | `.pdt` | Streamed ADPCM audio companion format | [PDT Specification](formats/pdt.md) |
+| **PLC** | `.plc` | Background polygon code table (dBgPlc) | [PLC Specification](formats/plc.md) |
 | **RARC** | `.arc`, `.szs` | Resource archive container (RARC and U8) | [RARC Specification](formats/rarc.md) |
+| **STB** | `.stb` | JStudio script bytecode container | [STB Specification](formats/stb.md) |
 | **WSYS** | `.wsys` | JAudio2 wave system, embedded in a .baa archive | [WSYS Specification](formats/wsys.md) |
 
 ## Automatic Generation
