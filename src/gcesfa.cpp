@@ -20,6 +20,7 @@
 #include "gcesfa/formats/blo.hpp"
 #include "gcesfa/formats/bmg.hpp"
 #include "gcesfa/formats/dat.hpp"
+#include "gcesfa/formats/plc.hpp"
 #include "gcesfa/formats/dzs.hpp"
 #include "gcesfa/formats/dzb.hpp"
 #include "gcesfa/formats/kcl.hpp"
@@ -35,6 +36,7 @@
 #include "gcesfa/formats/bls.hpp"
 #include "gcesfa/formats/jpc.hpp"
 #include "gcesfa/formats/bfn.hpp"
+#include "gcesfa/formats/stb.hpp"
 #include "gcesfa/context.hpp"
 
 #include "_progress_writer.hpp"
@@ -346,6 +348,7 @@ void RegisterDefaultFormats(esfa::interface::Registry& registry)
     formats::RegisterDzs(registry);
     formats::RegisterDzb(registry);
     formats::RegisterKcl(registry);
+    formats::RegisterPlc(registry);
     formats::RegisterBmd(registry);
     formats::RegisterBck(registry);
     formats::RegisterBtk(registry);
@@ -360,6 +363,7 @@ void RegisterDefaultFormats(esfa::interface::Registry& registry)
     formats::RegisterJpa(registry);
     formats::RegisterBfn(registry);
     formats::RegisterBaa(registry);
+    formats::RegisterStb(registry);
 }
 
 void InMemorySwap(
