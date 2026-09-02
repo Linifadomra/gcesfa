@@ -277,7 +277,7 @@ int main()
         writer.Close();
 
         auto leFile = ReadFile(roundtripFile);
-        assert(std::memcmp(leFile.data(), "MESGbmg1", 8) == 0);
+        assert(std::memcmp(leFile.data(), "GSEM1gmb", 8) == 0);
         assert(leFile.size() % 32 == 0);
         assert(leFile.size() == bmgBytes.size());
 

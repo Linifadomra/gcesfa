@@ -115,14 +115,23 @@ struct BmgFlw1Block {
     std::vector<uint8_t> extraPadding;      ///< Section padding bytes
 };
 
+// Dialogue Flow Info Entry (0x08 bytes).
+struct BmgFli1Entry {
+    uint32_t labelId = 0;                   ///< Flow label identifier in the upper 16 bits
+    uint16_t nodeIndex = 0;                 ///< Entry node index into the FLW1 node table
+    uint16_t padding = 0;                   ///< Alignment padding
+};
+
 // Dialogue Flow Info Block (0x10 bytes).
 struct BmgFli1Block {
     uint32_t tag = 0x464C4931;              ///< FourCC section tag 'FLI1'
     uint32_t size = 0;                      ///< Block size in bytes
     uint16_t entryNum = 0;                  ///< Number of entries in table
-    uint16_t entrySize = 0;                 ///< Size of each entry in bytes
-    uint32_t padding = 0;                   ///< Alignment padding
-    std::vector<uint8_t> data;              ///< Raw flow info entries payload
+    uint8_t entrySize = 0;                  ///< Size of each entry in bytes
+    uint8_t padding = 0;                    ///< Alignment padding
+    uint32_t reserved = 0;                  ///< Reserved field
+    std::vector<BmgFli1Entry> entries;      ///< Flow label lookup entries
+    std::vector<uint8_t> data;              ///< Trailing payload not covered by entries
 };
 
 // Generic Message Block Header (0x08 bytes).

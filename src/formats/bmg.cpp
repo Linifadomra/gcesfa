@@ -21,7 +21,6 @@
 namespace {
 
 using gcesfa::utils::WriteFourCC;
-using gcesfa::utils::WriteEightCC;
 using gcesfa::utils::WriteBytes;
 
 
@@ -207,12 +206,27 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
             item.fli1.tag = tag;
             item.fli1.size = size;
             item.fli1.entryNum = reader.ReadUInt16();
-            item.fli1.entrySize = reader.ReadUInt16();
-            item.fli1.padding = reader.ReadUInt32();
+            item.fli1.entrySize = reader.ReadUByte();
+            item.fli1.padding = reader.ReadUByte();
+            item.fli1.reserved = reader.ReadUInt32();
             currentOffset += 8;
 
-            if (size > 16) {
-                item.fli1.data.resize(size - 16);
+            uint32_t payloadRead = 16;
+
+            if (item.fli1.entrySize == 8) {
+                item.fli1.entries.resize(item.fli1.entryNum);
+                for (uint32_t i = 0; i < item.fli1.entryNum; ++i) {
+                    auto& e = item.fli1.entries[i];
+                    e.labelId = reader.ReadUInt32();
+                    e.nodeIndex = reader.ReadUInt16();
+                    e.padding = reader.ReadUInt16();
+                    currentOffset += 8;
+                }
+                payloadRead += item.fli1.entryNum * 8;
+            }
+
+            if (size > payloadRead) {
+                item.fli1.data.resize(size - payloadRead);
                 safeRead(item.fli1.data.data(), item.fli1.data.size());
             }
             break;
@@ -262,7 +276,8 @@ void ExportBmg(
     }
 
     // 2. Write BMG Header
-    WriteEightCC(writer, bmg->header.magic);
+    WriteFourCC(writer, static_cast<uint32_t>(bmg->header.magic >> 32));
+    WriteFourCC(writer, static_cast<uint32_t>(bmg->header.magic & 0xFFFFFFFFULL));
     writer.Write(totalFileSize);
     writer.Write(static_cast<uint32_t>(bmg->blocks.size()));
     writer.Write(bmg->header.encoding);
@@ -372,6 +387,13 @@ void ExportBmg(
             writer.Write(item.fli1.entryNum);
             writer.Write(item.fli1.entrySize);
             writer.Write(item.fli1.padding);
+            writer.Write(item.fli1.reserved);
+
+            for (const auto& e : item.fli1.entries) {
+                writer.Write(e.labelId);
+                writer.Write(e.nodeIndex);
+                writer.Write(e.padding);
+            }
 
             if (!item.fli1.data.empty()) {
                 WriteBytes(writer, item.fli1.data.data(), item.fli1.data.size());
