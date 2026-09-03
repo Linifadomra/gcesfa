@@ -11,7 +11,6 @@ the LIST offset table or a percussion offset table rather than by walking them.
 The two members the parser reads through a u8 lvalue are left alone, the oscillator target
 and the percussion pan, along with the padding after them. Tags are declared as u32 and
 compared against multi-character literals, so they are swapped like any other scalar.
-All multi-byte integers in file streams are big-endian.
 
 ## References
 

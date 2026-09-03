@@ -6,6 +6,13 @@
 
 namespace gcesfa::utils {
 
+constexpr uint32_t MakeFourCC(char a, char b, char c, char d) {
+    return (static_cast<uint32_t>(static_cast<uint8_t>(a)) << 24) |
+           (static_cast<uint32_t>(static_cast<uint8_t>(b)) << 16) |
+           (static_cast<uint32_t>(static_cast<uint8_t>(c)) << 8)  |
+            static_cast<uint32_t>(static_cast<uint8_t>(d));
+}
+
 inline uint32_t ReadBE32(const uint8_t* p) {
     return (static_cast<uint32_t>(p[0]) << 24) |
            (static_cast<uint32_t>(p[1]) << 16) |

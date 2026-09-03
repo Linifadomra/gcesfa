@@ -23,18 +23,11 @@
 
 namespace {
 
+using gcesfa::utils::MakeFourCC;
 using gcesfa::utils::WriteBytes;
 
-constexpr uint32_t FourCC(char a, char b, char c, char d)
-{
-    return (static_cast<uint32_t>(static_cast<uint8_t>(a)) << 24) |
-           (static_cast<uint32_t>(static_cast<uint8_t>(b)) << 16) |
-           (static_cast<uint32_t>(static_cast<uint8_t>(c)) << 8) |
-            static_cast<uint32_t>(static_cast<uint8_t>(d));
-}
-
-constexpr uint32_t kBaaMagic = FourCC('A', 'A', '_', '<');
-constexpr uint32_t kBaaTerminator = FourCC('>', '_', 'A', 'A');
+constexpr uint32_t kBaaMagic = MakeFourCC('A', 'A', '_', '<');
+constexpr uint32_t kBaaTerminator = MakeFourCC('>', '_', 'A', 'A');
 
 struct BaaCommandSpec {
     uint32_t tag;
@@ -43,20 +36,20 @@ struct BaaCommandSpec {
 };
 
 constexpr BaaCommandSpec kBaaCommandSpecs[] = {
-    { FourCC('w', 's', ' ', ' '), 3, false },
-    { FourCC('b', 'n', 'k', ' '), 2, false },
-    { FourCC('b', 'l', '_', '<'), 2, false },
-    { FourCC('>', '_', 'b', 'l'), 0, false },
-    { FourCC('b', 's', 'c', ' '), 2, false },
-    { FourCC('b', 's', 't', ' '), 2, false },
-    { FourCC('b', 's', 't', 'n'), 2, false },
-    { FourCC('b', 'm', 's', ' '), 3, false },
-    { FourCC('b', 'm', 's', 'a'), 1, false },
-    { FourCC('v', 'b', 'n', 'k'), 2, false },
-    { FourCC('d', 's', 'q', 'b'), 1, false },
-    { FourCC('b', 's', 'f', 't'), 1, false },
-    { FourCC('b', 'f', 'c', 'a'), 1, false },
-    { FourCC('s', 'e', 'c', 't'), 4, true  },
+    { MakeFourCC('w', 's', ' ', ' '), 3, false },
+    { MakeFourCC('b', 'n', 'k', ' '), 2, false },
+    { MakeFourCC('b', 'l', '_', '<'), 2, false },
+    { MakeFourCC('>', '_', 'b', 'l'), 0, false },
+    { MakeFourCC('b', 's', 'c', ' '), 2, false },
+    { MakeFourCC('b', 's', 't', ' '), 2, false },
+    { MakeFourCC('b', 's', 't', 'n'), 2, false },
+    { MakeFourCC('b', 'm', 's', ' '), 3, false },
+    { MakeFourCC('b', 'm', 's', 'a'), 1, false },
+    { MakeFourCC('v', 'b', 'n', 'k'), 2, false },
+    { MakeFourCC('d', 's', 'q', 'b'), 1, false },
+    { MakeFourCC('b', 's', 'f', 't'), 1, false },
+    { MakeFourCC('b', 'f', 'c', 'a'), 1, false },
+    { MakeFourCC('s', 'e', 'c', 't'), 4, true  },
 };
 
 const BaaCommandSpec* FindCommandSpec(uint32_t tag)
@@ -109,35 +102,35 @@ void SwapBaaPayload(gcesfa::formats::BaaFile& baa)
 
     for (const auto& command : baa.commands) {
         switch (command.tag) {
-        case FourCC('b', 's', 't', ' '):
+        case MakeFourCC('b', 's', 't', ' '):
             gcesfa::formats::SwapBstInPlace(
                 blob(command.args[0], "bst "),
                 span(command.args[0], command.args[1], "bst "));
             break;
 
-        case FourCC('b', 's', 't', 'n'):
+        case MakeFourCC('b', 's', 't', 'n'):
             gcesfa::formats::SwapBstnInPlace(
                 blob(command.args[0], "bstn"),
                 span(command.args[0], command.args[1], "bstn"));
             break;
 
-        case FourCC('b', 's', 'c', ' '):
+        case MakeFourCC('b', 's', 'c', ' '):
             gcesfa::formats::SwapBscInPlace(
                 blob(command.args[0], "bsc "),
                 span(command.args[0], command.args[1], "bsc "));
             break;
 
-        case FourCC('w', 's', ' ', ' '):
+        case MakeFourCC('w', 's', ' ', ' '):
             gcesfa::formats::SwapWsysInPlace(
                 blob(command.args[1], "ws  "), rest(command.args[1]));
             break;
 
-        case FourCC('b', 'n', 'k', ' '):
+        case MakeFourCC('b', 'n', 'k', ' '):
             gcesfa::formats::SwapIbnkInPlace(
                 blob(command.args[1], "bnk "), rest(command.args[1]));
             break;
 
-        case FourCC('b', 'f', 'c', 'a'): {
+        case MakeFourCC('b', 'f', 'c', 'a'): {
             uint8_t* const archive = blob(command.args[0], "bfca");
             const size_t available = rest(command.args[0]);
 

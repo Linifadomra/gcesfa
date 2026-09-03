@@ -8,7 +8,6 @@ Fields the parser declares as byte arrays are left alone, which covers the .aw f
 name and the 'SCNE' and 'C-DF' tags. The 'WSYS', 'WINF' and 'WBCT' tags are declared
 as u32 and compared against multi-character literals, so they are swapped like any
 other scalar.
-All multi-byte integers in file streams are big-endian.
 
 ## References
 
