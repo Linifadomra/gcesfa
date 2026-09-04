@@ -612,15 +612,15 @@ std::vector<MsmSdirSample> ReadSdirEntries(esfa::binary::Reader& reader, uint32_
     {
         MsmSdirEntry entry;
         entry.sampleId  = reader.ReadUInt16();
-        entry.reserved0 = reader.ReadUInt16();
+        entry.referenceCount = reader.ReadUInt16();
 
-        if (entry.sampleId == 0xFFFF && entry.reserved0 == 0xFFFF)
+        if (entry.sampleId == 0xFFFF && entry.referenceCount == 0xFFFF)
         {
             break; // sentinel. end of list
         }
 
         entry.sampleOffset      = reader.ReadUInt32();
-        entry.unknown0          = reader.ReadUInt32();
+        entry.runtimeAddress    = reader.ReadUInt32();
         entry.info              = reader.ReadUInt32();
         entry.numSamplesAndFmt  = reader.ReadUInt32();
         entry.loopStartSample   = reader.ReadUInt32();
@@ -666,9 +666,9 @@ void WriteSdirEntries(
         writer.Seek(static_cast<int64_t>(entryCursor), esfa::stream::SeekOffsetType::Start);
 
         writer.Write(sample.entry.sampleId);
-        writer.Write(sample.entry.reserved0);
+        writer.Write(sample.entry.referenceCount);
         writer.Write(sample.entry.sampleOffset);
-        writer.Write(sample.entry.unknown0);
+        writer.Write(sample.entry.runtimeAddress);
         writer.Write(sample.entry.info);
         writer.Write(sample.entry.numSamplesAndFmt);
         writer.Write(sample.entry.loopStartSample);
@@ -736,14 +736,14 @@ MsmGroup ReadGroup(
         // Swap each ARR individually based on sequence directory
         for (const auto& seqEntry : sequenceDirectory)
         {
-            if (seqEntry.sequenceGroupId == dirEntry.groupId &&
-                seqEntry.sngOffset < group.sngData.size() &&
-                seqEntry.sngOffset + 0x58 <= group.sngData.size())
+            if (seqEntry.soundGroupId == dirEntry.groupId &&
+                seqEntry.songOffset < group.sngData.size() &&
+                seqEntry.songOffset + 0x58 <= group.sngData.size())
             {
-                std::vector<uint8_t> arrView(group.sngData.begin() + seqEntry.sngOffset,
-                                             group.sngData.begin() + seqEntry.sngOffset + std::min(seqEntry.sngSize, static_cast<uint32_t>(group.sngData.size() - seqEntry.sngOffset)));
+                std::vector<uint8_t> arrView(group.sngData.begin() + seqEntry.songOffset,
+                                             group.sngData.begin() + seqEntry.songOffset + std::min(seqEntry.songSize, static_cast<uint32_t>(group.sngData.size() - seqEntry.songOffset)));
                 SwapArrData(arrView);
-                std::copy(arrView.begin(), arrView.end(), group.sngData.begin() + seqEntry.sngOffset);
+                std::copy(arrView.begin(), arrView.end(), group.sngData.begin() + seqEntry.songOffset);
             }
         }
     }
@@ -889,7 +889,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
                 aux.revStd.time          = reader.ReadSingle();
                 aux.revStd.damping       = reader.ReadSingle();
                 aux.revStd.preDelay      = reader.ReadSingle();
-                consumed = 4 * 6;
+                aux.revStd.crosstalk     = reader.ReadSingle();
+                consumed = 4 * 7;
                 break;
             case MsmAuxParamType::Chorus:
                 aux.chorus.baseDelay = reader.ReadUInt32();
@@ -920,23 +921,38 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
     //   0x0: gid (u16), 0x2: fxId (u16), 0x4: vol (s8), 0x5: pan (s8),
     //   0x6: pitchBend (s16), 0x8: span (u8), 0x9: reverb (u8),
     //   0xA: chorus (u8), 0xB: emitterF (s8), 0xC: emiComp (s8), 0xD..0xF: pad[3]
-    msm->chunk4Raw = ReadRawBlob(reader, msm->chunkOffsets[4], msm->chunkSizes[4]);
-    msm->chunk7Raw = ReadRawBlob(reader, msm->chunkOffsets[7], msm->chunkSizes[7]);
-    msm->chunk8Raw = ReadRawBlob(reader, msm->chunkOffsets[8], msm->chunkSizes[8]);
-
-    if (reader.GetEndianness() != esfa::bit::Endianness::Native)
     {
         constexpr size_t kSeEntrySize = 16;
-        for (size_t i = 0; i + kSeEntrySize <= msm->chunk4Raw.size(); i += kSeEntrySize)
+        size_t seCount = msm->chunkSizes[4] / kSeEntrySize;
+        msm->seEntries.resize(seCount);
+        for (size_t i = 0; i < seCount; ++i)
         {
-            SwapU16At(msm->chunk4Raw, i + 0x0); // gid (u16)
-            SwapU16At(msm->chunk4Raw, i + 0x2); // fxId (u16)
-            // vol (s8) at 0x4 and pan (s8) at 0x5 are 1-byte fields
-            SwapU16At(msm->chunk4Raw, i + 0x6); // pitchBend (s16)
-            // span(0x8), reverb(0x9), chorus(0xA), emitterF(0xB), emiComp(0xC), pad(0xD..0xF)
-        }
+            reader.Seek(
+                msm->chunkOffsets[4] + static_cast<uint32_t>(i * kSeEntrySize),
+                esfa::stream::SeekOffsetType::Start);
 
-        // Chunk 7: unknown structure, appears to be two 80-entry tables (2 x u16 per entry)
+            MsmSeEntry& se = msm->seEntries[i];
+            se.gid       = reader.ReadUInt16();
+            se.fxId      = reader.ReadUInt16();
+            se.vol       = reader.ReadUByte();
+            se.pan       = reader.ReadUByte();
+            se.pitchBend = reader.ReadUInt16();
+            se.span      = reader.ReadUByte();
+            se.reverb    = reader.ReadUByte();
+            se.chorus    = reader.ReadUByte();
+            se.emitterF  = reader.ReadUByte();
+            se.component = reader.ReadUByte();
+            reader.Read(reinterpret_cast<char*>(se.padding.data()),
+                        static_cast<int32_t>(se.padding.size()));
+        }
+        msm->chunk4Raw = ReadRawBlob(reader, msm->chunkOffsets[4], msm->chunkSizes[4]);
+    }
+
+    // Chunk 7: unknown structure, appears to be two 80-entry tables (2 x u16 per entry)
+    // First table has sparse small offsets, second table has mixed data
+    msm->chunk7Raw = ReadRawBlob(reader, msm->chunkOffsets[7], msm->chunkSizes[7]);
+    if (reader.GetEndianness() != esfa::bit::Endianness::Native)
+    {
         // Swap all u16 values (each entry is 2 u16s = 4 bytes total)
         for (size_t i = 0; i + 4 <= msm->chunk7Raw.size(); i += 4)
         {
@@ -944,6 +960,10 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
             SwapU16At(msm->chunk7Raw, i + 2);
         }
     }
+
+    // Chunk 8: unknown structure, appears to be variable-length entries
+    // Byte values suggest no multi-byte fields, or all bytes are already correct endian
+    msm->chunk8Raw = ReadRawBlob(reader, msm->chunkOffsets[8], msm->chunkSizes[8]);
 
     // Chunk 2: group directory (typed)
     size_t groupCount = msm->chunkSizes[2] / kGroupDirEntrySize;
@@ -956,12 +976,12 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
 
         MsmGroupDirEntry& entry = msm->groupDirectory[i];
         entry.groupId        = reader.ReadUInt16();
-        entry.stackNo         = reader.ReadUByte();
-        entry.subGrpId        = reader.ReadUByte();
-        entry.bankOffset      = reader.ReadUInt32();
-        entry.bankSize        = reader.ReadUInt32();
-        entry.sampDataOffset  = reader.ReadUInt32();
-        entry.sampDataSize    = reader.ReadUInt32();
+        entry.stackNo        = reader.ReadByte();
+        entry.subGrpId       = reader.ReadByte();
+        entry.bankOffset     = reader.ReadUInt32();
+        entry.bankSize       = reader.ReadUInt32();
+        entry.sampDataOffset = reader.ReadUInt32();
+        entry.sampDataSize   = reader.ReadUInt32();
         reader.Read(reinterpret_cast<char*>(entry.padding.data()),
                     static_cast<int32_t>(entry.padding.size()));
     }
@@ -976,12 +996,14 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
             esfa::stream::SeekOffsetType::Start);
 
         MsmSequenceDirEntry& entry = msm->sequenceDirectory[i];
-        entry.sequenceGroupId = reader.ReadUInt16();
-        entry.reserved0       = reader.ReadUInt16();
-        entry.sngOffset       = reader.ReadUInt32();
-        entry.sngSize         = reader.ReadUInt32();
-        reader.Read(reinterpret_cast<char*>(entry.unknownTail.data()),
-                    static_cast<int32_t>(entry.unknownTail.size()));
+        entry.soundGroupId = reader.ReadUInt16();
+        entry.songId       = reader.ReadUInt16();
+        entry.songOffset   = reader.ReadUInt32();
+        entry.songSize     = reader.ReadUInt32();
+        entry.songGroup    = reader.ReadByte();
+        entry.volume       = reader.ReadByte();
+        reader.Read(reinterpret_cast<char*>(entry.padding.data()),
+                    static_cast<int32_t>(entry.padding.size()));
     }
 
     // Each real group (bankSize != 0) has a valid group header at bankOffset.
@@ -1072,6 +1094,7 @@ void ExportMsm(
                 writer.Write(aux.revStd.time);
                 writer.Write(aux.revStd.damping);
                 writer.Write(aux.revStd.preDelay);
+                writer.Write(aux.revStd.crosstalk);
                 break;
             case MsmAuxParamType::Chorus:
                 writer.Write(aux.chorus.baseDelay);
@@ -1094,7 +1117,34 @@ void ExportMsm(
         }
     }
 
-    WriteRawBlob(writer, msm->chunkOffsets[4], msm->chunk4Raw);
+    if (!msm->seEntries.empty())
+    {
+        constexpr size_t kSeEntrySize = 16;
+        for (size_t i = 0; i < msm->seEntries.size(); ++i)
+        {
+            const MsmSeEntry& se = msm->seEntries[i];
+            writer.Seek(
+                static_cast<int64_t>(msm->chunkOffsets[4] + i * kSeEntrySize),
+                esfa::stream::SeekOffsetType::Start);
+
+            writer.Write(se.gid);
+            writer.Write(se.fxId);
+            writer.Write(se.vol);
+            writer.Write(se.pan);
+            writer.Write(se.pitchBend);
+            writer.Write(se.span);
+            writer.Write(se.reverb);
+            writer.Write(se.chorus);
+            writer.Write(se.emitterF);
+            writer.Write(se.component);
+            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(se.padding.data())),
+                          se.padding.size());
+        }
+    }
+    else
+    {
+        WriteRawBlob(writer, msm->chunkOffsets[4], msm->chunk4Raw);
+    }
     WriteRawBlob(writer, msm->chunkOffsets[7], msm->chunk7Raw);
     WriteRawBlob(writer, msm->chunkOffsets[8], msm->chunk8Raw);
 
@@ -1125,12 +1175,14 @@ void ExportMsm(
             static_cast<int64_t>(msm->chunkOffsets[3] + i * kSequenceDirEntrySize),
             esfa::stream::SeekOffsetType::Start);
 
-        writer.Write(entry.sequenceGroupId);
-        writer.Write(entry.reserved0);
-        writer.Write(entry.sngOffset);
-        writer.Write(entry.sngSize);
-        writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(entry.unknownTail.data())),
-                      entry.unknownTail.size());
+        writer.Write(entry.soundGroupId);
+        writer.Write(entry.songId);
+        writer.Write(entry.songOffset);
+        writer.Write(entry.songSize);
+        writer.Write(entry.songGroup);
+        writer.Write(entry.volume);
+        writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(entry.padding.data())),
+                      entry.padding.size());
     }
 
     for (size_t i = 0; i < msm->groupDirectory.size(); ++i)
