@@ -367,7 +367,11 @@ bool SwapDzsPayloadInPlace(gcesfa::formats::DzsChunk& chunk, bool i_isRoomNumber
     }
 
     if (tag == 0x54524553 || IsLayerTag(tag, 0x54, 0x52, 0x45)) {
-        SwapFixedStride(chunk.data, chunk.entryCount, {0x14, kFieldsTresure, 3});
+        if (i_isRoomNumberedDzs) {
+            SwapFixedStride(chunk.data, chunk.entryCount, {0x14, kFieldsTresure, 3});
+        } else {
+            SwapFixedStride(chunk.data, chunk.entryCount, {0x20, kFieldsActor, 8});
+        }
         return true;
     }
 

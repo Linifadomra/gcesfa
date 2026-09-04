@@ -428,11 +428,12 @@ inline void SwapTPT1(uint8_t* payload, uint32_t payloadSize) {
 
     if (tableOff >= 8 && tableOff - 8 < payloadSize) {
         uint8_t* pTable = payload + (tableOff - 8);
-        uint32_t count = updateMatNum * 2;
-        for (uint32_t i = 0; i < count; ++i) {
-            if ((tableOff - 8) + (i + 1) * 2 > payloadSize) break;
-            uint16_t* u = reinterpret_cast<uint16_t*>(pTable + i * 2);
-            *u = Swap16(*u);
+        for (uint32_t i = 0; i < updateMatNum; ++i) {
+            if ((tableOff - 8) + (i + 1) * 8 > payloadSize) break;
+            uint16_t* maxFrame = reinterpret_cast<uint16_t*>(pTable + i * 8);
+            uint16_t* offset = reinterpret_cast<uint16_t*>(pTable + i * 8 + 2);
+            *maxFrame = Swap16(*maxFrame);
+            *offset = Swap16(*offset);
         }
     }
 
