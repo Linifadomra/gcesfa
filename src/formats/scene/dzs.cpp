@@ -598,7 +598,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseDzs(
 {
     reader.SetEndianness(esfa::bit::Endianness::Big);
 
-    const bool isRoomNumberedDzs = IsRoomNumberedDzsName(meta.name);
+    const bool isRoomNumberedDzs = IsRoomNumberedDzsName(meta.sourceFile.filename().string());
 
     auto dzs = std::make_shared<gcesfa::formats::DzsFile>();
 
