@@ -194,7 +194,7 @@ void TestEmptyStreams(esfa::interface::Registry& registry)
 }
 
 // Case 2: streamMax > 0:
-//   streamPackList (u32[streamMax]) -> adpcmParams (SND_ADPCMSTREAM_INFO[])
+//   streamPackList (u32 offsets to packs) -> adpcmParams (SND_ADPCMSTREAM_INFO[])
 //   -> streamPacks (MSM_STREAM_PACK[]) -> raw sampleData.
 //
 // Layout (BE on disk):
@@ -219,7 +219,7 @@ std::vector<std::uint8_t> BuildPopulatedStreamsBytes()
 
     // Header
     b.I16(1);                              // version
-    b.I16(2);                              // streamMax (drives streamPackList count)
+    b.I16(2);                              // streamMax (slot count, one unused)
     b.I32(2);                              // chanMax
     b.I32(32000);                          // sampleFrq
     b.I32(4);                              // maxBufs
@@ -229,7 +229,7 @@ std::vector<std::uint8_t> BuildPopulatedStreamsBytes()
     b.U32(static_cast<uint32_t>(kPopSampleOfs));
     assert(b.size() == kHeaderSize);
 
-    // streamPackList: 2x u32
+    // streamPackList: absolute offsets to packs (0 = unused slot)
     b.U32(static_cast<uint32_t>(kPopStreamPackOfs));
     b.U32(0);
     assert(b.size() == kPopAdpcmOfs);
@@ -307,6 +307,9 @@ void TestPopulatedStreams(esfa::interface::Registry& registry)
         assert(pack.stream[0].adpcmParamIdx == 0);
         assert(pack.stream[1].sampleOffset == 0x00000200);
         assert(pack.stream[1].adpcmParamIdx == -1);
+        // Unused list slot stays default-initialized
+        assert(pdt->streamPacks[1].flag == 0);
+        assert(pdt->streamPacks[1].frq == 0);
 
         assert(pdt->sampleData.size() == kPopSampleDataSize);
         for (std::size_t i = 0; i < kPopSampleDataSize; ++i)

@@ -40,25 +40,25 @@ std::vector<uint8_t> CreateSyntheticBmd()
     // 1. INF1 Block (size = 32 bytes)
     PushTagBE(buf, "INF1");
     PushU32BE(buf, 32);
-    // Payload (24 bytes)
+    // Payload (24 bytes): flags(2), pad(2), packetCount(4), vtxCount(4), hierarchyOff=0(4), pad(8)
     for (int i = 0; i < 24; ++i) {
-        PushU8(buf, static_cast<uint8_t>(i + 1));
+        PushU8(buf, 0x00);
     }
 
     // 2. VTX1 Block (size = 64 bytes)
     PushTagBE(buf, "VTX1");
     PushU32BE(buf, 64);
-    // Payload (56 bytes)
+    // Payload (56 bytes): 14x u32 array offsets (all 0 = empty)
     for (int i = 0; i < 56; ++i) {
-        PushU8(buf, static_cast<uint8_t>(i + 2));
+        PushU8(buf, 0x00);
     }
 
     // 3. TEX1 Block (size = 32 bytes)
     PushTagBE(buf, "TEX1");
     PushU32BE(buf, 32);
-    // Payload (24 bytes)
+    // Payload (24 bytes): textureCount(2), pad(2), texHeaderOff=0(4), nameTableOff=0(4), pad(12)
     for (int i = 0; i < 24; ++i) {
-        PushU8(buf, static_cast<uint8_t>(i + 3));
+        PushU8(buf, 0x00);
     }
 
     // Fix file size in header (32 + 32 + 64 + 32 = 160)
@@ -88,14 +88,15 @@ std::vector<uint8_t> CreateSyntheticBdl()
     PushTagBE(buf, "INF1");
     PushU32BE(buf, 32);
     for (int i = 0; i < 24; ++i) {
-        PushU8(buf, 0xAA);
+        PushU8(buf, 0x00);
     }
 
-    // 2. MDL3 Block (size = 32 bytes)
+    // 2. MDL3 Block (size = 64 bytes)
     PushTagBE(buf, "MDL3");
-    PushU32BE(buf, 32);
-    for (int i = 0; i < 24; ++i) {
-        PushU8(buf, 0xBB);
+    PushU32BE(buf, 64);
+    // Payload (56 bytes): materialCount(2), pad(2), 6x u32 array offsets (all 0 = empty), pad(28)
+    for (int i = 0; i < 56; ++i) {
+        PushU8(buf, 0x00);
     }
 
     uint32_t totalSize = static_cast<uint32_t>(buf.size());

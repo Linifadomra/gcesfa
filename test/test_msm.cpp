@@ -313,12 +313,12 @@ std::vector<std::uint8_t> BuildBeMsmBytes()
 
     // Chunk 3: sequence directory (1 entry)
     b.ExpectAt(kSeqGroupIdOffset);
-    b.U16(0x1234);        // sequenceGroupId
-    b.U16(0x5678);        // reserved0
-    b.U32(0);              // sngOffset, relative to this group's SNG base
-    b.U32(kSngDataSize);   // sngSize
+    b.U16(0x1234);        // soundGroupId
+    b.U16(0x5678);        // songId
+    b.U32(0);              // songOffset, relative to this group's SNG base
+    b.U32(kSngDataSize);   // songSize
     b.ExpectAt(kSeqUnknownTailOffset);
-    b.Bytes({0x20, 0x21, 0x22, 0x23});
+    b.Bytes({0x20, 0x21, 0x22, 0x23}); // songGroup, volume, padding[2]
     b.ExpectAt(kChunk4Offset);
 
     // Chunk 4: uncharted, raw
@@ -339,10 +339,10 @@ std::vector<std::uint8_t> BuildBeMsmBytes()
 
     b.ExpectAt(kSampleIdOffset);
     b.U16(0x0001); // sampleId
-    b.U16(0x0000); // reserved0
+    b.U16(0x0000); // referenceCount
     b.ExpectAt(kSampleOffsetFieldOffset);
     b.U32(0x00000000); // sampleOffset, relative to chunk 6
-    b.U32(0x00000000); // unknown0
+    b.U32(0x00000000); // runtimeAddress
     b.ExpectAt(kPitchOffset);
     b.U8(60); // pitch: MIDI middle C
     b.U8(0);  // reserved1
@@ -493,11 +493,31 @@ void AssertMsmEqual(const MsmContainer& a, const MsmContainer& b)
     {
         const auto& sa = a.sequenceDirectory[i];
         const auto& sb = b.sequenceDirectory[i];
-        assert(sa.sequenceGroupId == sb.sequenceGroupId);
-        assert(sa.reserved0 == sb.reserved0);
-        assert(sa.sngOffset == sb.sngOffset);
-        assert(sa.sngSize == sb.sngSize);
-        assert(sa.unknownTail == sb.unknownTail);
+        assert(sa.soundGroupId == sb.soundGroupId);
+        assert(sa.songId == sb.songId);
+        assert(sa.songOffset == sb.songOffset);
+        assert(sa.songSize == sb.songSize);
+        assert(sa.songGroup == sb.songGroup);
+        assert(sa.volume == sb.volume);
+        assert(sa.padding == sb.padding);
+    }
+
+    assert(a.seEntries.size() == b.seEntries.size());
+    for (std::size_t i = 0; i < a.seEntries.size(); ++i)
+    {
+        const auto& ea = a.seEntries[i];
+        const auto& eb = b.seEntries[i];
+        assert(ea.gid == eb.gid);
+        assert(ea.fxId == eb.fxId);
+        assert(ea.vol == eb.vol);
+        assert(ea.pan == eb.pan);
+        assert(ea.pitchBend == eb.pitchBend);
+        assert(ea.span == eb.span);
+        assert(ea.reverb == eb.reverb);
+        assert(ea.chorus == eb.chorus);
+        assert(ea.emitterF == eb.emitterF);
+        assert(ea.component == eb.component);
+        assert(ea.padding == eb.padding);
     }
 
     assert(a.groups.size() == b.groups.size());
@@ -523,9 +543,9 @@ void AssertMsmEqual(const MsmContainer& a, const MsmContainer& b)
             const auto& sampB = grpB.sdirSamples[j];
 
             assert(sampA.entry.sampleId == sampB.entry.sampleId);
-            assert(sampA.entry.reserved0 == sampB.entry.reserved0);
+            assert(sampA.entry.referenceCount == sampB.entry.referenceCount);
             assert(sampA.entry.sampleOffset == sampB.entry.sampleOffset);
-            assert(sampA.entry.unknown0 == sampB.entry.unknown0);
+            assert(sampA.entry.runtimeAddress == sampB.entry.runtimeAddress);
             assert(sampA.entry.info == sampB.entry.info);
             assert(sampA.entry.numSamplesAndFmt == sampB.entry.numSamplesAndFmt);
             assert(sampA.entry.loopStartSample == sampB.entry.loopStartSample);
@@ -664,10 +684,13 @@ int main()
         assert(beMsm->sequenceDirectory.size() == 1);
         {
             const auto& s = beMsm->sequenceDirectory[0];
-            assert(s.sequenceGroupId == 0x1234);
-            assert(s.reserved0 == 0x5678);
-            assert(s.sngOffset == 0);
-            assert(s.sngSize == kSngDataSize);
+            assert(s.soundGroupId == 0x1234);
+            assert(s.songId == 0x5678);
+            assert(s.songOffset == 0);
+            assert(s.songSize == kSngDataSize);
+            assert(s.songGroup == 0x20);
+            assert(s.volume == 0x21);
+            assert((s.padding == std::array<std::uint8_t, 2>{0x22, 0x23}));
         }
 
         assert(beMsm->groups.size() == 1);
