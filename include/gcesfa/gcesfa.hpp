@@ -11,7 +11,7 @@
 namespace gcesfa {
 
 // bump when swap behaviour changes so consumers know to re-extract
-constexpr int kSwapSchemaVersion = 5;
+constexpr int kSwapSchemaVersion = 6;
 
 std::vector<esfa::interface::AssetMeta> BuildAssetCatalog(
     esfa::interface::Registry& registry,

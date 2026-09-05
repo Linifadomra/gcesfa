@@ -26,7 +26,7 @@ struct KclVec3 {
     float z = 0.0f;                         ///< Z coordinate
 };
 
-// Spatial Collision Mesh Header (0x40 bytes).
+// Spatial Collision Mesh Header (0x38 bytes).
 struct KclHeader {
     uint32_t posDataOffset = 0;             ///< Offset to vertex position array relative to file start
     uint32_t nrmDataOffset = 0;             ///< Offset to normal vector array relative to file start
@@ -40,7 +40,6 @@ struct KclHeader {
     uint32_t shiftWidth = 0;                ///< Octree spatial block shift width
     uint32_t shiftX = 0;                    ///< Octree coordinate shift factor for X
     uint32_t shiftXY = 0;                   ///< Octree coordinate shift factor for XY
-    uint32_t padding[2] = {0, 0};           ///< Header padding to 0x40 bytes
 };
 
 // Spatial Collision Prism (0x10 bytes).
@@ -57,7 +56,7 @@ struct KclPrism {
 // Top-Level Asset Representation for .kcl files.
 class KclFile : public esfa::interface::ParsedAsset {
 public:
-    KclHeader header;                       ///< Collision header (0x40 bytes)
+    KclHeader header;                       ///< Collision header (0x38 bytes)
     std::vector<KclVec3> positions;         ///< Vertex positions
     std::vector<KclVec3> normals;           ///< Normal vectors
     std::vector<KclPrism> prisms;           ///< Collision prisms
