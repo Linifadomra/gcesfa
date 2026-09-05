@@ -100,6 +100,7 @@ public:
         const uint16_t targetVersion = ReadU16(0x1E);
         Require(targetVersion >= 2 && targetVersion <= 6, "unsupported target version");
 
+        Reverse4(0x00);
         Swap16(0x04, 2);
         Swap32(0x08, 2);
         Swap16(0x18, 4);
