@@ -42,10 +42,10 @@ void ValidatePlcHeader(const gcesfa::formats::PlcHeader& header, size_t fileSize
         sizeof(gcesfa::formats::PlcHeader) +
         static_cast<size_t>(header.entryCount) * sizeof(gcesfa::formats::PlcEntry);
 
-    if (expectedSize != fileSize) {
+    if (expectedSize > fileSize) {
         throw std::runtime_error(
             "ParsePlc: file size " + std::to_string(fileSize) +
-            " does not match header entry count " + std::to_string(header.entryCount));
+            " is smaller than header entry count " + std::to_string(header.entryCount));
     }
 }
 
