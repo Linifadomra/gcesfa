@@ -54,6 +54,8 @@ struct BmgInf1Entry {
     uint8_t baseAnmId = 0;                  ///< Speaker base animation ID
     uint8_t faceAnmId = 0;                  ///< Speaker facial animation ID
     uint16_t boxLineCount = 0;              ///< Textbox line count limit (high byte: lines 1, 4, 9)
+    uint16_t unitSingular = 0;
+    uint16_t unitPlural = 0;
     std::vector<uint8_t> extra;             ///< Extra entry attributes if entrySize > 0x14
 };
 
