@@ -1,17 +1,19 @@
 #include <algorithm>
+#include <limits>
 
 #include "esfa/esfa.hpp"
 #include "esfa/processing/stream/file_stream.hpp"
 #include "esfa/processing/stream/bounded_stream.hpp"
+#include "esfa/processing/stream/memory_stream.hpp"
 
 #include "gcesfa/gcesfa.hpp"
 #include "gcesfa/search/search.hpp"
 #include "gcesfa/progress.hpp"
 #include "gcesfa/logger.hpp"
+#include "gcesfa/compression/yaz0.hpp"
 
-#include "gcesfa/formats/bti.hpp"
-#include "gcesfa/formats/msm.hpp"
-#include "gcesfa/formats/pdt.hpp"
+#include "gcesfa/formats/formats.hpp"
+#include "gcesfa/context.hpp"
 
 #include "_progress_writer.hpp"
 
@@ -190,17 +192,69 @@ void SwapAssets(
         {
             gcesfa::log(
                 gcesfa::LogLevel::Debug,
-                "[GCESFA] swapping '%s' -> '%s'",
+                "[GCESFA] [%zu/%zu] swapping '%s' -> '%s' (size %u)",
+                i + 1, catalog.size(),
                 meta.sourceFile.string().c_str(),
-                destFile.string().c_str());
+                destFile.string().c_str(),
+                meta.size);
 
-            std::any ctx;
+            std::any ctx = GcContext{ const_cast<esfa::interface::Registry*>(&registry) };
 
-            auto asset = processor.ParseAsset(
-                format,
-                meta,
-                ctx,
-                esfa::bit::Endianness::Big);
+            std::shared_ptr<esfa::interface::ParsedAsset> asset;
+
+            auto fileStream = std::make_shared<esfa::stream::FileStream>(
+                meta.sourceFile, esfa::stream::FileMode::Read);
+            auto bounded = std::make_shared<esfa::stream::BoundedStream>(
+                fileStream, meta.offset, meta.size);
+
+            if (meta.size >= 16)
+            {
+                uint8_t header[16];
+                bounded->Read(reinterpret_cast<char*>(header), sizeof(header));
+                bounded->Seek(0, esfa::stream::SeekOffsetType::Start);
+
+                if (compression::IsYaz0(header, sizeof(header)))
+                {
+                    std::vector<uint8_t> compressed(meta.size);
+                    bounded->Read(reinterpret_cast<char*>(compressed.data()), meta.size);
+
+                    std::vector<uint8_t> decompressed = compression::DecompressYaz0(compressed);
+                    auto memStream = std::make_shared<esfa::stream::MemoryStream>(std::move(decompressed));
+
+                    esfa::interface::AssetMeta decompMeta = meta;
+                    decompMeta.offset = 0;
+                    decompMeta.size = static_cast<uint32_t>(memStream->GetBuffer().size());
+
+                    asset = processor.ParseAsset(
+                        format,
+                        memStream,
+                        decompMeta,
+                        ctx,
+                        esfa::bit::Endianness::Big);
+                }
+                else
+                {
+                    asset = processor.ParseAsset(
+                        format,
+                        bounded,
+                        meta,
+                        ctx,
+                        esfa::bit::Endianness::Big);
+                }
+            }
+            else
+            {
+                asset = processor.ParseAsset(
+                    format,
+                    bounded,
+                    meta,
+                    ctx,
+                    esfa::bit::Endianness::Big);
+            }
+
+            bounded.reset();
+            fileStream->Close();
+            fileStream.reset();
 
             processor.ExportAsset(
                 format,
@@ -208,16 +262,42 @@ void SwapAssets(
                 destFile,
                 ctx,
                 esfa::bit::Endianness::Native,
-                meta.maxOutputSize.value_or(meta.size));
+                meta.maxOutputSize.value_or(std::numeric_limits<uint64_t>::max()));
+
+            gcesfa::log(
+                gcesfa::LogLevel::Debug,
+                "[GCESFA] [%zu/%zu] successfully swapped '%s'",
+                i + 1, catalog.size(),
+                meta.sourceFile.string().c_str());
         }
-        catch (...)
+        catch (const std::exception& e)
         {
+            gcesfa::log(
+                gcesfa::LogLevel::Error,
+                "[GCESFA] [%zu/%zu] failed swapping '%s': %s",
+                i + 1, catalog.size(),
+                meta.sourceFile.string().c_str(),
+                e.what());
+
             cursor.status = SwapStatus::Incomplete;
             cursor.failedOn = relSource;
 
             detail::WriteProgress(output_dir, cursor);
+            continue;
+        }
+        catch (...)
+        {
+            gcesfa::log(
+                gcesfa::LogLevel::Error,
+                "[GCESFA] [%zu/%zu] failed swapping '%s': unknown error",
+                i + 1, catalog.size(),
+                meta.sourceFile.string().c_str());
 
-            throw;
+            cursor.status = SwapStatus::Incomplete;
+            cursor.failedOn = relSource;
+
+            detail::WriteProgress(output_dir, cursor);
+            continue;
         }
 
         cursor.lastSuccess = relSource;
@@ -234,9 +314,40 @@ void SwapAssets(
 
 void RegisterDefaultFormats(esfa::interface::Registry& registry)
 {
-    formats::RegisterBti(registry);
-    formats::RegisterMsm(registry);
-    formats::RegisterPdt(registry);
+    formats::RegisterAll(registry);
 }
 
+void InMemorySwap(
+    const esfa::interface::Registry& registry,
+    const std::string& format,
+    void* data,
+    std::size_t size)
+{
+    esfa::Processor processor(registry);
+    std::any ctx = GcContext{ const_cast<esfa::interface::Registry*>(&registry) };
+
+    esfa::interface::AssetMeta meta;
+    meta.name = format;
+    meta.size = static_cast<uint32_t>(size);
+
+    std::vector<uint8_t> src(
+        static_cast<uint8_t*>(data),
+        static_cast<uint8_t*>(data) + size);
+    auto inStream = std::make_shared<esfa::stream::MemoryStream>(std::move(src));
+
+    auto asset = processor.ParseAsset(format, inStream, meta, ctx, esfa::bit::Endianness::Big);
+
+    auto outStream = std::make_shared<esfa::stream::MemoryStream>();
+    processor.ExportAsset(format, std::move(asset), outStream, ctx,
+                           esfa::bit::Endianness::Native, size);
+
+    std::vector<uint8_t> result = outStream->GetBuffer();
+    if (result.size() != size)
+        throw std::runtime_error(
+            "InMemorySwap: output size does not match input size (in " +
+            std::to_string(size) + ", out " + std::to_string(result.size()) + ")");
+
+    std::memcpy(data, result.data(), result.size());
+}
+  
 }

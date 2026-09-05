@@ -30,20 +30,25 @@ public:
     uint16_t height            = 0; ///< Image height in pixels
     uint8_t  wrapS             = 0; ///< Horizontal wrap mode (0 for clamp to edge, 1 for repeat, 2 for mirrored repeat)
     uint8_t  wrapT             = 0; ///< Vertical wrap mode (0 for clamp to edge, 1 for repeat, 2 for mirrored repeat)
-    uint16_t paletteFormat     = 0; ///< Palette format for indexed textures (0 for IA8, 1 for RGB565, 2 for RGB5A3)
+    uint8_t  indexTexture      = 0; ///< Non-zero when the texture is palette indexed
+    uint8_t  colorFormat       = 0; ///< Palette format for indexed textures (0 for IA8, 1 for RGB565, 2 for RGB5A3)
     uint16_t paletteNumEntries = 0; ///< Number of palette color entries
     uint32_t paletteOffset     = 0; ///< Absolute file offset to palette data
-    uint32_t mipmapEnabled     = 0; ///< Mipmap enabled flag or settings
+    uint8_t  mipmapEnabled     = 0; ///< Mipmap enabled flag
+    uint8_t  doEdgeLOD         = 0; ///< Edge level of detail flag
+    uint8_t  biasClamp         = 0; ///< Bias clamp flag
+    uint8_t  maxAnisotropy     = 0; ///< Maximum anisotropy setting
     uint8_t  magFilter         = 0; ///< Magnification filter mode (0 for near, 1 for linear)
     uint8_t  minFilter         = 0; ///< Minification filter mode (0 for near, 1 for linear, 2 for near mip near, 3 for linear mip near, 4 for near mip linear, 5 for linear mip linear)
-    uint16_t lodMinMax         = 0; ///< Min and max level of detail settings
+    int8_t   minLOD            = 0; ///< Minimum level of detail
+    int8_t   maxLOD            = 0; ///< Maximum level of detail
     uint8_t  imageCount        = 0; ///< Mipmap count (total number of image levels, 1 for base image only)
     uint8_t  padding           = 0; ///< Reserved alignment padding
     uint16_t lodBias           = 0; ///< Level of detail bias
     uint32_t dataOffset        = 0; ///< Absolute file offset to raw texture image pixel data
 
     std::vector<uint8_t>  imageData;   ///< Raw encoded texture pixel data
-    std::vector<uint16_t> paletteData; ///< Palette color lookup table entries
+    std::vector<uint8_t>  paletteData; ///< Palette color lookup table entries, kept big endian for the texture decoder
 };
 
 void RegisterBti(esfa::interface::Registry& registry);

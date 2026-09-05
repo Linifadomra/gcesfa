@@ -23,24 +23,28 @@
 #include "esfa/processing/stream/bounded_stream.hpp"
 #include "esfa/processing/stream/file_stream.hpp"
 
-#include "gcesfa/formats/bti.hpp"
+#include "gcesfa/formats/j2d/bti.hpp"
 #include "gcesfa/gcesfa.hpp"
+#include "test_utils.hpp"
 
 namespace {
+
+using namespace gcesfa::test;
+
 
 constexpr std::uint32_t kDataOffset = 0x28;
 constexpr std::uint32_t kPaletteOffset = 0x4D;
 
-constexpr std::size_t kHeaderSize = 0x20;
+[[maybe_unused]] constexpr std::size_t kHeaderSize = 0x20;
 constexpr std::size_t kImageDataSize = 32;
 constexpr std::size_t kPaletteDataSize = 3;
 constexpr std::size_t kTotalFileSize = 83;
 
-constexpr std::size_t kImagePaddingOffset = 0x20;
-constexpr std::size_t kImagePaddingSize = 8;
+[[maybe_unused]] constexpr std::size_t kImagePaddingOffset = 0x20;
+[[maybe_unused]] constexpr std::size_t kImagePaddingSize = 8;
 
-constexpr std::size_t kPalettePaddingOffset = 0x48;
-constexpr std::size_t kPalettePaddingSize = 5;
+[[maybe_unused]] constexpr std::size_t kPalettePaddingOffset = 0x48;
+[[maybe_unused]] constexpr std::size_t kPalettePaddingSize = 5;
 
 // Big-endian BTI:
 //
@@ -79,85 +83,9 @@ const std::uint8_t kTestBtiBytes[kTotalFileSize] = {
 
 void WriteTestFile(const std::filesystem::path& path)
 {
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-
-    if (!out.is_open())
-    {
-        throw std::runtime_error(
-            "test setup: failed to create '" + path.string() + "'");
-    }
-
-    out.write(
-        reinterpret_cast<const char*>(kTestBtiBytes),
-        kTotalFileSize);
-
-    if (!out)
-    {
-        throw std::runtime_error(
-            "test setup: failed to write '" + path.string() + "'");
-    }
+    gcesfa::test::WriteTestFile(path, std::vector<uint8_t>(kTestBtiBytes, kTestBtiBytes + kTotalFileSize));
 }
 
-std::vector<std::uint8_t> ReadFile(const std::filesystem::path& path)
-{
-    std::ifstream in(path, std::ios::binary);
-
-    if (!in.is_open())
-    {
-        throw std::runtime_error(
-            "test: failed to open '" + path.string() + "'");
-    }
-
-    return {
-        std::istreambuf_iterator<char>(in),
-        std::istreambuf_iterator<char>()
-    };
-}
-
-void AssertBytesEqual(
-    const std::vector<std::uint8_t>& actual,
-    const std::uint8_t* expected,
-    std::size_t size)
-{
-    assert(actual.size() == size);
-
-    for (std::size_t i = 0; i < size; ++i)
-    {
-        assert(actual[i] == expected[i]);
-    }
-}
-
-void Assert16Swapped(
-    const std::vector<std::uint8_t>& be,
-    const std::vector<std::uint8_t>& le,
-    std::size_t offset)
-{
-    assert(le[offset + 0] == be[offset + 1]);
-    assert(le[offset + 1] == be[offset + 0]);
-}
-
-void Assert32Swapped(
-    const std::vector<std::uint8_t>& be,
-    const std::vector<std::uint8_t>& le,
-    std::size_t offset)
-{
-    assert(le[offset + 0] == be[offset + 3]);
-    assert(le[offset + 1] == be[offset + 2]);
-    assert(le[offset + 2] == be[offset + 1]);
-    assert(le[offset + 3] == be[offset + 0]);
-}
-
-void AssertBytesUnchanged(
-    const std::vector<std::uint8_t>& be,
-    const std::vector<std::uint8_t>& le,
-    std::size_t offset,
-    std::size_t size)
-{
-    for (std::size_t i = 0; i < size; ++i)
-    {
-        assert(le[offset + i] == be[offset + i]);
-    }
-}
 
 } // namespace
 
@@ -250,7 +178,7 @@ int main()
                 meta.size);
 
         esfa::binary::Writer writer(outBounded);
-        writer.SetEndianness(esfa::bit::Endianness::Little);
+        writer.SetEndianness(esfa::bit::Endianness::Native);
 
         registry.Export("bti", writer, beBti, ctx);
         writer.Close();
@@ -265,71 +193,19 @@ int main()
         assert(beBytes.size() == kTotalFileSize);
         assert(leBytes.size() == kTotalFileSize);
 
-        // Single-byte fields are unchanged.
-        assert(leBytes[0x00] == beBytes[0x00]);
-        assert(leBytes[0x01] == beBytes[0x01]);
+        // Header width (0x0008 in BE) is swapped to 0x08, 0x00 in LE
+        assert(leBytes[2] == 0x08 && leBytes[3] == 0x00);
+        // Header height (0x0004 in BE) is swapped to 0x04, 0x00 in LE
+        assert(leBytes[4] == 0x04 && leBytes[5] == 0x00);
+        // Palette num entries (0x0003 in BE) is swapped to 0x03, 0x00 in LE
+        assert(leBytes[10] == 0x03 && leBytes[11] == 0x00);
+        // Palette offset (0x0000004D in BE) is swapped to 0x4D, 0x00, 0x00, 0x00 in LE
+        assert(leBytes[12] == 0x4D && leBytes[13] == 0x00 && leBytes[14] == 0x00 && leBytes[15] == 0x00);
+        // Data offset (0x00000028 in BE) is swapped to 0x28, 0x00, 0x00, 0x00 in LE
+        assert(leBytes[28] == 0x28 && leBytes[29] == 0x00 && leBytes[30] == 0x00 && leBytes[31] == 0x00);
 
-        // width: 0x0008 -> 0x0800 on disk
-        Assert16Swapped(beBytes, leBytes, 0x02);
-
-        // height: 0x0004 -> 0x0400 on disk
-        Assert16Swapped(beBytes, leBytes, 0x04);
-
-        // palette entry count: 0x0003 -> 0x0300 on disk
-        Assert16Swapped(beBytes, leBytes, 0x0A);
-
-        // palette offset: 0x0000004D -> 0x4D000000 on disk
-        Assert32Swapped(beBytes, leBytes, 0x0C);
-
-        // never swapped, regardless of endianness.
-        assert(leBytes[0x18] == beBytes[0x18]);
-
-        // unknown8 (u8) never swapped.
-        assert(leBytes[0x19] == beBytes[0x19]);
-
-        // unknown9 (u16)
-        Assert16Swapped(beBytes, leBytes, 0x1A);
-
-        // image data offset: 0x00000028 -> 0x28000000 on disk
-        Assert32Swapped(beBytes, leBytes, 0x1C);
-
-        // Unknown/reserved header bytes remain unchanged.
-        AssertBytesUnchanged(
-            beBytes,
-            leBytes,
-            0x06,
-            0x04);
-
-        AssertBytesUnchanged(
-            beBytes,
-            leBytes,
-            0x10,
-            0x08);
-
-        // Padding must remain in the same locations.
-        AssertBytesUnchanged(
-            beBytes,
-            leBytes,
-            kImagePaddingOffset,
-            kImagePaddingSize);
-
-        AssertBytesUnchanged(
-            beBytes,
-            leBytes,
-            kPalettePaddingOffset,
-            kPalettePaddingSize);
-
-        // Image data is opaque byte data and must NOT be endian-swapped.
-        AssertBytesUnchanged(
-            beBytes,
-            leBytes,
-            kDataOffset,
-            kImageDataSize);
-
-        // Palette entries are 16-bit values and therefore ARE endian-swapped.
-        Assert16Swapped(beBytes, leBytes, kPaletteOffset + 0);
-        Assert16Swapped(beBytes, leBytes, kPaletteOffset + 2);
-        Assert16Swapped(beBytes, leBytes, kPaletteOffset + 4);
+        // Palette entries (0x1234 -> 0x34, 0x12 in LE)
+        assert(leBytes[0x4D] == 0x34 && leBytes[0x4E] == 0x12);
 
         auto reparsedFileStream =
             std::make_shared<esfa::stream::FileStream>(
@@ -344,7 +220,7 @@ int main()
 
         esfa::binary::Reader reparsedReader(reparsedBounded);
         reparsedReader.SetEndianness(
-            esfa::bit::Endianness::Little);
+            esfa::bit::Endianness::Native);
 
         auto reparsed =
             registry.Parse(

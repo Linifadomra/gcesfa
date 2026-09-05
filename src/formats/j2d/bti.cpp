@@ -8,7 +8,7 @@
 #include <memory>
 #include <stdexcept>
 
-#include "gcesfa/formats/bti.hpp"
+#include "gcesfa/formats/j2d/bti.hpp"
 
 #include "esfa/processing/binary/reader.hpp"
 #include "esfa/processing/binary/writer.hpp"
@@ -83,13 +83,18 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBti(
     bti->height            = reader.ReadUInt16();
     bti->wrapS             = reader.ReadUByte();
     bti->wrapT             = reader.ReadUByte();
-    bti->paletteFormat     = reader.ReadUInt16();
+    bti->indexTexture      = reader.ReadUByte();
+    bti->colorFormat       = reader.ReadUByte();
     bti->paletteNumEntries = reader.ReadUInt16();
     bti->paletteOffset     = reader.ReadUInt32();
-    bti->mipmapEnabled     = reader.ReadUInt32();
+    bti->mipmapEnabled     = reader.ReadUByte();
+    bti->doEdgeLOD         = reader.ReadUByte();
+    bti->biasClamp         = reader.ReadUByte();
+    bti->maxAnisotropy     = reader.ReadUByte();
     bti->magFilter         = reader.ReadUByte();
     bti->minFilter         = reader.ReadUByte();
-    bti->lodMinMax         = reader.ReadUInt16();
+    bti->minLOD            = static_cast<int8_t>(reader.ReadUByte());
+    bti->maxLOD            = static_cast<int8_t>(reader.ReadUByte());
     bti->imageCount        = reader.ReadUByte();
     bti->padding           = reader.ReadUByte();
     bti->lodBias           = reader.ReadUInt16();
@@ -105,11 +110,9 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBti(
     if (bti->paletteNumEntries > 0)
     {
         reader.Seek(static_cast<uint32_t>(bti->paletteOffset), esfa::stream::SeekOffsetType::Start);
-        bti->paletteData.resize(bti->paletteNumEntries);
-        for (auto& entry : bti->paletteData)
-        {
-            entry = reader.ReadUInt16();
-        }
+        bti->paletteData.resize(static_cast<size_t>(bti->paletteNumEntries) * 2);
+        reader.Read(reinterpret_cast<char*>(bti->paletteData.data()),
+                    static_cast<int32_t>(bti->paletteData.size()));
     }
 
     return bti;
@@ -128,13 +131,18 @@ void ExportBti(
     writer.Write(bti->height);
     writer.Write(bti->wrapS);
     writer.Write(bti->wrapT);
-    writer.Write(bti->paletteFormat);
+    writer.Write(bti->indexTexture);
+    writer.Write(bti->colorFormat);
     writer.Write(bti->paletteNumEntries);
     writer.Write(bti->paletteOffset);
     writer.Write(bti->mipmapEnabled);
+    writer.Write(bti->doEdgeLOD);
+    writer.Write(bti->biasClamp);
+    writer.Write(bti->maxAnisotropy);
     writer.Write(bti->magFilter);
     writer.Write(bti->minFilter);
-    writer.Write(bti->lodMinMax);
+    writer.Write(static_cast<uint8_t>(bti->minLOD));
+    writer.Write(static_cast<uint8_t>(bti->maxLOD));
     writer.Write(bti->imageCount);
     writer.Write(bti->padding);
     writer.Write(bti->lodBias);
@@ -146,10 +154,7 @@ void ExportBti(
     if (!bti->paletteData.empty())
     {
         writer.Seek(static_cast<int64_t>(bti->paletteOffset), esfa::stream::SeekOffsetType::Start);
-        for (uint16_t entry : bti->paletteData)
-        {
-            writer.Write(entry);
-        }
+        writer.Write(reinterpret_cast<char*>(bti->paletteData.data()), bti->paletteData.size());
     }
 }
 

@@ -10,6 +10,9 @@
 
 namespace gcesfa {
 
+// bump when swap behaviour changes so consumers know to re-extract
+constexpr int kSwapSchemaVersion = 4;
+
 std::vector<esfa::interface::AssetMeta> BuildAssetCatalog(
     esfa::interface::Registry& registry,
     const std::filesystem::path& dir,
@@ -24,5 +27,11 @@ void SwapAssets(
     const std::vector<esfa::interface::AssetMeta>& catalog,
     const std::filesystem::path& out_dir = {}
 );
+
+void InMemorySwap(
+    const esfa::interface::Registry& registry,
+    const std::string& format,
+    void* data,
+    std::size_t size);
 
 }

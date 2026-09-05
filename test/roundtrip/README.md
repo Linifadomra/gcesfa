@@ -8,7 +8,7 @@ Tests the complete pipeline: **BE → Parse → LE → Parse → BE**
 
 Verifies that a Big Endian file can be:
 1. Parsed to internal representation
-2. Exported as Little Endian
+2. Exported as Little Endian (native)
 3. Re-parsed from Little Endian
 4. Exported back to Big Endian
 5. **Match the original byte-for-byte**
@@ -77,10 +77,10 @@ done
 Roundtrip test for format: bmd
 Input size: 45632 bytes
 
-[1/5] Parsing BE... OK
-[2/5] Exporting as LE... OK (45632 bytes)
-[3/5] Parsing LE... OK
-[4/5] Exporting as BE... OK (45632 bytes)
+[1/5] Parsing BE → Native... OK
+[2/5] Exporting Native → LE... OK (45632 bytes)
+[3/5] Parsing LE → Native... OK
+[4/5] Exporting Native → BE... OK (45632 bytes)
 
 [5/5] Comparing original vs. final... Done
 
@@ -93,10 +93,10 @@ Input size: 45632 bytes
 Roundtrip test for format: blo
 Input size: 8192 bytes
 
-[1/5] Parsing BE... OK
-[2/5] Exporting as LE... OK (8224 bytes)
-[3/5] Parsing LE... OK
-[4/5] Exporting as BE... OK (8224 bytes)
+[1/5] Parsing BE → Native... OK
+[2/5] Exporting Native → LE... OK (8224 bytes)
+[3/5] Parsing LE → Native... OK
+[4/5] Exporting Native → BE... OK (8224 bytes)
 
 [5/5] Comparing original vs. final... Done
 

@@ -20,11 +20,13 @@
 #include "esfa/processing/stream/bounded_stream.hpp"
 #include "esfa/processing/stream/file_stream.hpp"
 
-#include "gcesfa/formats/pdt.hpp"
+#include "gcesfa/formats/audio/pdt.hpp"
 #include "gcesfa/gcesfa.hpp"
+#include "test_utils.hpp"
 
 namespace {
 
+using namespace gcesfa::test;
 using gcesfa::formats::PdtContainer;
 
 constexpr std::size_t kHeaderSize = 0x20;
@@ -67,25 +69,6 @@ private:
     std::vector<std::uint8_t> bytes_;
 };
 
-void WriteTestFile(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes)
-{
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out.is_open())
-    {
-        throw std::runtime_error("test setup: failed to create '" + path.string() + "'");
-    }
-    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-}
-
-std::vector<std::uint8_t> ReadFile(const std::filesystem::path& path)
-{
-    std::ifstream in(path, std::ios::binary);
-    if (!in.is_open())
-    {
-        throw std::runtime_error("test: failed to open '" + path.string() + "'");
-    }
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
 
 void Assert16Swapped(const std::vector<std::uint8_t>& be, const std::vector<std::uint8_t>& le, std::size_t o)
 {
@@ -115,7 +98,7 @@ std::shared_ptr<PdtContainer> RoundTrip(
     esfa::interface::AssetMeta meta;
     meta.name = "pdt";
     meta.offset = 0;
-    meta.size = fileSize;
+    meta.size = static_cast<uint32_t>(fileSize);
     meta.sourceFile = srcPath;
 
     auto fileStream = std::make_shared<esfa::stream::FileStream>(
@@ -247,8 +230,8 @@ std::vector<std::uint8_t> BuildPopulatedStreamsBytes()
     assert(b.size() == kHeaderSize);
 
     // streamPackList: 2x u32
-    b.U32(0x1000);
-    b.U32(0x2000);
+    b.U32(static_cast<uint32_t>(kPopStreamPackOfs));
+    b.U32(0);
     assert(b.size() == kPopAdpcmOfs);
 
     // adpcmParams: 1x SND_ADPCMSTREAM_INFO (16x int16 coef table)
@@ -300,16 +283,16 @@ void TestPopulatedStreams(esfa::interface::Registry& registry)
         // Parsed structure sanity
         assert(pdt->header.streamMax == 2);
         assert(pdt->streamPackList.size() == 2);
-        assert(pdt->streamPackList[0] == 0x1000);
-        assert(pdt->streamPackList[1] == 0x2000);
+        assert(pdt->streamPackList[0] == static_cast<uint32_t>(kPopStreamPackOfs));
+        assert(pdt->streamPackList[1] == 0);
 
         assert(pdt->adpcmParams.size() == 1);
-        for (int i = 0; i < 16; ++i)
+        for (std::size_t i = 0; i < 16; ++i)
         {
             assert(pdt->adpcmParams[0].coefTab[i] == static_cast<int16_t>(0x0100 + i));
         }
 
-        assert(pdt->streamPacks.size() == 1);
+        assert(pdt->streamPacks.size() == 2);
         const auto& pack = pdt->streamPacks[0];
         assert(pack.flag == 0x03);
         assert(pack.vol == 0x40);

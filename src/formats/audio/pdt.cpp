@@ -4,7 +4,7 @@
  * Reader/writer for the .pdt (MSM streamed-audio side file) format.
  */
 
-#include "gcesfa/formats/pdt.hpp"
+#include "gcesfa/formats/audio/pdt.hpp"
 
 #include "esfa/processing/binary/reader.hpp"
 #include "esfa/processing/binary/writer.hpp"
