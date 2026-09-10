@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -36,6 +37,13 @@
 
 namespace {
 
+struct DiffRegion {
+    size_t offset = 0;
+    size_t length = 0;
+    std::vector<uint8_t> orig;
+    std::vector<uint8_t> fin;
+};
+
 struct DiffReport {
     bool matches = true;
     size_t originalSize = 0;
@@ -43,6 +51,7 @@ struct DiffReport {
     size_t firstDiffOffset = 0;
     size_t totalDifferences = 0;
     size_t consecutiveDiffBytes = 0;
+    std::vector<DiffRegion> regions;
 };
 
 std::string GetExtension(const std::string& filename) {
@@ -133,44 +142,64 @@ DiffReport CompareBinary(const std::vector<uint8_t>& original,
 
     report.matches = false;
 
+    const size_t kMaxRegions = 128;
+    const size_t kMaxShow = 32;
+
     size_t minSize = std::min(original.size(), final.size());
     bool foundFirst = false;
-    size_t consecutiveStart = 0;
 
-    for (size_t i = 0; i < minSize; ++i) {
-        if (original[i] != final[i]) {
-            if (!foundFirst) {
-                report.firstDiffOffset = i;
-                consecutiveStart = i;
-                foundFirst = true;
-            }
-            report.totalDifferences++;
-        } else if (foundFirst && i == consecutiveStart + report.consecutiveDiffBytes) {
-            // Track consecutive diff region
+    size_t i = 0;
+    while (i < minSize) {
+        if (original[i] == final[i]) {
+            ++i;
             continue;
         }
-
-        if (foundFirst && original[i] != final[i]) {
-            report.consecutiveDiffBytes = i - consecutiveStart + 1;
+        size_t start = i;
+        while (i < minSize && original[i] != final[i]) {
+            ++i;
+        }
+        size_t length = i - start;
+        report.totalDifferences += length;
+        if (!foundFirst) {
+            report.firstDiffOffset = start;
+            report.consecutiveDiffBytes = length;
+            foundFirst = true;
+        }
+        if (report.regions.size() < kMaxRegions) {
+            DiffRegion region;
+            region.offset = start;
+            region.length = length;
+            size_t shown = std::min(length, kMaxShow);
+            region.orig.assign(original.begin() + start,
+                               original.begin() + start + shown);
+            region.fin.assign(final.begin() + start,
+                              final.begin() + start + shown);
+            report.regions.push_back(std::move(region));
         }
     }
 
-    // Handle size mismatch as differences
+    // Handle trailing size mismatch as differences
     if (original.size() != final.size()) {
-        size_t sizeDiff = (original.size() > final.size())
-            ? (original.size() - final.size())
-            : (final.size() - original.size());
-        report.totalDifferences += sizeDiff;
-    }
-
-    // Calculate consecutive diff span from first diff
-    if (foundFirst) {
-        size_t endScan = std::min(report.firstDiffOffset + 256, minSize);
-        for (size_t i = report.firstDiffOffset; i < endScan; ++i) {
-            if (original[i] == final[i]) {
-                break;
-            }
-            report.consecutiveDiffBytes++;
+        size_t extraStart = minSize;
+        size_t extraLen = std::max(original.size(), final.size()) - minSize;
+        report.totalDifferences += extraLen;
+        if (!foundFirst) {
+            report.firstDiffOffset = extraStart;
+            report.consecutiveDiffBytes = extraLen;
+            foundFirst = true;
+        }
+        if (report.regions.size() < kMaxRegions) {
+            DiffRegion region;
+            region.offset = extraStart;
+            region.length = extraLen;
+            size_t shown = std::min(extraLen, kMaxShow);
+            region.orig.assign(original.begin() + extraStart,
+                               original.begin() + extraStart +
+                                   std::min(shown, original.size() - extraStart));
+            region.fin.assign(final.begin() + extraStart,
+                              final.begin() + extraStart +
+                                  std::min(shown, final.size() - extraStart));
+            report.regions.push_back(std::move(region));
         }
     }
 
@@ -216,6 +245,7 @@ void PrintDiffReport(const DiffReport& report,
                      const std::vector<uint8_t>& original,
                      const std::vector<uint8_t>& final)
 {
+    (void)final;
     if (report.matches) {
         std::cout << "\n\033[1;32m✓ PASS\033[0m - Binary roundtrip successful\n";
         std::cout << "  File size: " << report.originalSize << " bytes\n";
@@ -241,14 +271,24 @@ void PrintDiffReport(const DiffReport& report,
 
     std::cout << "  First difference:      0x" << std::hex << report.firstDiffOffset
               << std::dec << " (byte " << report.firstDiffOffset << ")\n";
-    std::cout << "  Consecutive diff span: " << report.consecutiveDiffBytes << " bytes\n";
+    std::cout << "  Diff regions:          " << report.regions.size()
+              << (report.regions.size() == 128 ? " (truncated)" : "") << "\n";
 
-    std::cout << "\nFirst difference context:\n";
-    std::cout << "\nOriginal:\n";
-    PrintHexDump(original, report.firstDiffOffset, 64);
-
-    std::cout << "\nFinal:\n";
-    PrintHexDump(final, report.firstDiffOffset, 64);
+    for (const auto& region : report.regions) {
+        std::cout << "\n  @0x" << std::hex << region.offset << std::dec
+                  << "  len=" << region.length << "\n";
+        auto printBytes = [](const char* label, const std::vector<uint8_t>& bytes) {
+            std::cout << "    " << label << " ";
+            char buf[4];
+            for (uint8_t b : bytes) {
+                std::snprintf(buf, sizeof(buf), "%02x ", b);
+                std::cout << buf;
+            }
+            std::cout << "\n";
+        };
+        printBytes("orig:", region.orig);
+        printBytes("fin :", region.fin);
+    }
 }
 
 } // namespace
@@ -323,6 +363,15 @@ int main(int argc, char* argv[]) {
         std::cout << "[2/5] Exporting Native → LE..." << std::flush;
         auto nativeLE = ExportFormat(registry, format, asset1, esfa::bit::Endianness::Native);
         std::cout << " OK (" << nativeLE.size() << " bytes)\n";
+
+        // Step 2b: Export the BE-parsed asset straight back to BE.
+        std::cout << "[2b] Direct BE identity check..." << std::flush;
+        auto directBE = ExportFormat(registry, format, asset1, esfa::bit::Endianness::Big);
+        auto beReport = CompareBinary(inputData, directBE);
+        std::cout << (beReport.matches ? " PASS" : " FAIL") << "\n";
+        std::cout << "\n--- Direct BE -> parse -> BE ---\n";
+        PrintDiffReport(beReport, inputData, directBE);
+        std::cout << "\n--- BE -> LE -> parse -> BE (proxy) ---\n";
 
         // Step 3: Parse LE → Native
         std::cout << "[3/5] Parsing LE → Native..." << std::flush;
