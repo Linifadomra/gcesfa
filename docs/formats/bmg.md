@@ -44,8 +44,8 @@ Message Info Entry (0x14 bytes).
 | 0x10 | `u8` | `baseAnmId` | Speaker base animation ID |
 | 0x11 | `u8` | `faceAnmId` | Speaker facial animation ID |
 | 0x12 | `u16` | `boxLineCount` | Textbox line count limit (high byte: lines 1, 4, 9) |
-| 0x14 | `u16` | `unitSingular` | Unit name singular form (entrySize == 0x8) |
-| 0x16 | `u16` | `unitPlural` | Unit name plural form (entrySize == 0x8) |
+| 0x14 | `u16` | `unitSingular` | Unit name singular form |
+| 0x16 | `u16` | `unitPlural` | Unit name plural form |
 | - | `vector<u8>` | `extra` | Extra entry attributes if entrySize > 0x14 |
 
 ---

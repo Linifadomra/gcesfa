@@ -20,9 +20,9 @@ Data model and reader/writer for Nintendo KCL 3D spatial collision mesh format.
 
 ---
 
-### `KclHeader` (0x40 bytes)
+### `KclHeader` (0x38 bytes)
 
-Spatial Collision Mesh Header (0x40 bytes).
+Spatial Collision Mesh Header (0x38 bytes).
 
 | Offset | Type | Name | Description |
 |--------|------|------|-------------|
@@ -38,7 +38,6 @@ Spatial Collision Mesh Header (0x40 bytes).
 | 0x2C | `u32` | `shiftWidth` | Octree spatial block shift width |
 | 0x30 | `u32` | `shiftX` | Octree coordinate shift factor for X |
 | 0x34 | `u32` | `shiftXY` | Octree coordinate shift factor for XY |
-| 0x38 | `u32[2]` | `padding` | Header padding to 0x40 bytes |
 
 ---
 

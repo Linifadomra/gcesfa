@@ -4,6 +4,7 @@ In place byte swappers for the three JAudio2 sound tables carried by a .baa
 archive: the BST sound table, the BSTN sound name table and the BSC sequence
 collection. They sit at offsets baked into the archive, so every swap is size
 preserving and only changes the byte order of scalar fields.
+All multi-byte integers in file streams are big-endian.
 
 ## References
 
