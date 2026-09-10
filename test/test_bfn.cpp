@@ -181,7 +181,7 @@ int main()
         assert(bfn->blocks[1].kind == gcesfa::formats::BfnBlockKind::Wid1);
         assert(bfn->blocks[1].wid1.startCode == 0x20);
         assert(bfn->blocks[1].wid1.endCode == 0x7E);
-        assert(bfn->blocks[1].wid1.entries.size() == 10); // 8 entries written + 4 bytes padding
+        assert(bfn->blocks[1].wid1.entries.size() == 26); // 16 entries written + 4 bytes padding (52 payload bytes)
         assert(bfn->blocks[1].wid1.entries[0].leftBearing == 0);
         assert(bfn->blocks[1].wid1.entries[0].advance == 1);
         assert(bfn->blocks[1].wid1.entries[1].leftBearing == 1);
