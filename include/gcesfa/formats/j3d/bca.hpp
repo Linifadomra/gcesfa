@@ -40,6 +40,7 @@ class BcaFile : public esfa::interface::ParsedAsset {
 public:
     BcaFileHeader header;                   ///< File header (0x20 bytes)
     std::vector<BcaBlock> blocks;           ///< Animation data blocks
+    std::vector<uint8_t> trailing;          ///< Bytes following the final block (padding)
 };
 
 void RegisterBca(esfa::interface::Registry& registry);

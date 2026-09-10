@@ -274,6 +274,13 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBls(
         currentOffset += block.size;
     }
 
+    if (meta.size > currentOffset) {
+        bls->trailing.resize(meta.size - currentOffset);
+        reader.Seek(currentOffset, esfa::stream::SeekOffsetType::Start);
+        reader.Read(reinterpret_cast<char*>(bls->trailing.data()),
+                    static_cast<int32_t>(bls->trailing.size()));
+    }
+
     return bls;
 }
 
@@ -292,7 +299,9 @@ void ExportBls(
 
     for (const auto& block : bls->blocks) {
         uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
-        if (blockSize % 32 != 0) {
+        if (block.size >= blockSize && block.size <= blockSize + 31u) {
+            blockSize = block.size;
+        } else if (blockSize % 32 != 0) {
             blockSize += (32 - (blockSize % 32));
         }
         alignedBlockSizes.push_back(blockSize);
@@ -331,6 +340,10 @@ void ExportBls(
             std::vector<char> pad(alignedSize - written, 0);
             writer.Write(pad.data(), pad.size());
         }
+    }
+
+    if (!bls->trailing.empty()) {
+        writer.Write(reinterpret_cast<char*>(bls->trailing.data()), bls->trailing.size());
     }
 }
 

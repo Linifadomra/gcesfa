@@ -40,6 +40,7 @@ class BtpFile : public esfa::interface::ParsedAsset {
 public:
     BtpFileHeader header;                   ///< File header (0x20 bytes)
     std::vector<BtpBlock> blocks;           ///< Animation data blocks
+    std::vector<uint8_t> trailing;          ///< Bytes following the final block (padding)
 };
 
 void RegisterBtp(esfa::interface::Registry& registry);

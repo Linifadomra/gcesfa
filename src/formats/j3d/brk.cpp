@@ -91,6 +91,13 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBrk(
         currentOffset += block.size;
     }
 
+    if (meta.size > currentOffset) {
+        brk->trailing.resize(meta.size - currentOffset);
+        reader.Seek(currentOffset, esfa::stream::SeekOffsetType::Start);
+        reader.Read(reinterpret_cast<char*>(brk->trailing.data()),
+                    static_cast<int32_t>(brk->trailing.size()));
+    }
+
     return brk;
 }
 
@@ -109,7 +116,9 @@ void ExportBrk(
 
     for (const auto& block : brk->blocks) {
         uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
-        if (blockSize % 32 != 0) {
+        if (block.size >= blockSize && block.size <= blockSize + 31u) {
+            blockSize = block.size;
+        } else if (blockSize % 32 != 0) {
             blockSize += (32 - (blockSize % 32));
         }
         alignedBlockSizes.push_back(blockSize);
@@ -146,6 +155,10 @@ void ExportBrk(
             std::vector<char> pad(alignedSize - written, 0);
             writer.Write(pad.data(), pad.size());
         }
+    }
+
+    if (!brk->trailing.empty()) {
+        writer.Write(reinterpret_cast<char*>(brk->trailing.data()), brk->trailing.size());
     }
 }
 

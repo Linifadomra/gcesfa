@@ -42,6 +42,7 @@ class PlcFile : public esfa::interface::ParsedAsset {
 public:
     PlcHeader header;
     std::vector<PlcEntry> entries;
+    std::vector<uint8_t> trailing;
 };
 
 void RegisterPlc(esfa::interface::Registry& registry);

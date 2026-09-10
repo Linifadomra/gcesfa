@@ -91,18 +91,11 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBck(
         currentOffset += block.size;
     }
 
-    const uint32_t seAnmOffset = (static_cast<uint32_t>(bck->header.svnRevision[12]) << 24) |
-                                 (static_cast<uint32_t>(bck->header.svnRevision[13]) << 16) |
-                                 (static_cast<uint32_t>(bck->header.svnRevision[14]) << 8)  |
-                                 static_cast<uint32_t>(bck->header.svnRevision[15]);
-
-    const uint32_t endOfFile = std::min<uint32_t>(bck->header.fileSize, meta.size);
-
-    if (seAnmOffset != 0xFFFFFFFFu && seAnmOffset >= 32 && seAnmOffset < endOfFile) {
-        const uint32_t seAnmSize = endOfFile - seAnmOffset;
-        reader.Seek(seAnmOffset, esfa::stream::SeekOffsetType::Start);
-        bck->seAnmData.resize(seAnmSize);
-        reader.Read(reinterpret_cast<char*>(bck->seAnmData.data()), static_cast<int32_t>(seAnmSize));
+    if (meta.size > currentOffset) {
+        bck->trailing.resize(meta.size - currentOffset);
+        reader.Seek(currentOffset, esfa::stream::SeekOffsetType::Start);
+        reader.Read(reinterpret_cast<char*>(bck->trailing.data()),
+                    static_cast<int32_t>(bck->trailing.size()));
     }
 
     return bck;
@@ -123,16 +116,13 @@ void ExportBck(
 
     for (const auto& block : bck->blocks) {
         uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
-        if (blockSize % 32 != 0) {
+        if (block.size >= blockSize && block.size <= blockSize + 31u) {
+            blockSize = block.size;
+        } else if (blockSize % 32 != 0) {
             blockSize += (32 - (blockSize % 32));
         }
         alignedBlockSizes.push_back(blockSize);
         totalFileSize += blockSize;
-    }
-
-    const uint32_t seAnmOffset = totalFileSize;
-    if (!bck->seAnmData.empty()) {
-        totalFileSize += static_cast<uint32_t>(bck->seAnmData.size());
     }
 
     // 2. Write File Header (32 bytes)
@@ -143,9 +133,7 @@ void ExportBck(
     for (size_t i = 0; i < 12; ++i) {
         writer.Write(bck->header.svnRevision[i]);
     }
-    if (!bck->seAnmData.empty()) {
-        writer.Write(seAnmOffset);
-    } else if (swapToLE) {
+    if (swapToLE) {
         uint32_t someDataOffset = (static_cast<uint32_t>(bck->header.svnRevision[12]) << 24) |
                                   (static_cast<uint32_t>(bck->header.svnRevision[13]) << 16) |
                                   (static_cast<uint32_t>(bck->header.svnRevision[14]) << 8)  |
@@ -180,8 +168,8 @@ void ExportBck(
         }
     }
 
-    if (!bck->seAnmData.empty()) {
-        writer.Write(reinterpret_cast<char*>(bck->seAnmData.data()), bck->seAnmData.size());
+    if (!bck->trailing.empty()) {
+        writer.Write(reinterpret_cast<char*>(bck->trailing.data()), bck->trailing.size());
     }
 }
 

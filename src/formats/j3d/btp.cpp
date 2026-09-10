@@ -91,6 +91,13 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBtp(
         currentOffset += block.size;
     }
 
+    if (meta.size > currentOffset) {
+        btp->trailing.resize(meta.size - currentOffset);
+        reader.Seek(currentOffset, esfa::stream::SeekOffsetType::Start);
+        reader.Read(reinterpret_cast<char*>(btp->trailing.data()),
+                    static_cast<int32_t>(btp->trailing.size()));
+    }
+
     return btp;
 }
 
@@ -109,7 +116,9 @@ void ExportBtp(
 
     for (const auto& block : btp->blocks) {
         uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
-        if (blockSize % 32 != 0) {
+        if (block.size >= blockSize && block.size <= blockSize + 31u) {
+            blockSize = block.size;
+        } else if (blockSize % 32 != 0) {
             blockSize += (32 - (blockSize % 32));
         }
         alignedBlockSizes.push_back(blockSize);
@@ -146,6 +155,10 @@ void ExportBtp(
             std::vector<char> pad(alignedSize - written, 0);
             writer.Write(pad.data(), pad.size());
         }
+    }
+
+    if (!btp->trailing.empty()) {
+        writer.Write(reinterpret_cast<char*>(btp->trailing.data()), btp->trailing.size());
     }
 }
 

@@ -40,6 +40,7 @@ class BlkFile : public esfa::interface::ParsedAsset {
 public:
     BlkFileHeader header;                   ///< File header (0x20 bytes)
     std::vector<BlkBlock> blocks;           ///< Animation data blocks
+    std::vector<uint8_t> trailing;          ///< Bytes following the final block (padding)
 };
 
 void RegisterBlk(esfa::interface::Registry& registry);

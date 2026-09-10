@@ -43,6 +43,7 @@ class BmdFile : public esfa::interface::ParsedAsset {
 public:
     BmdFileHeader header;                   ///< File header (0x20 bytes)
     std::vector<BmdBlock> blocks;           ///< Model data blocks
+    std::vector<uint8_t> trailing;          ///< Bytes following the final block (padding)
 };
 
 void RegisterBmd(esfa::interface::Registry& registry);

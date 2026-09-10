@@ -40,6 +40,7 @@ class BrkFile : public esfa::interface::ParsedAsset {
 public:
     BrkFileHeader header;                   ///< File header (0x20 bytes)
     std::vector<BrkBlock> blocks;           ///< Animation data blocks
+    std::vector<uint8_t> trailing;          ///< Bytes following the final block (padding)
 };
 
 void RegisterBrk(esfa::interface::Registry& registry);

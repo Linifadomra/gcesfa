@@ -41,6 +41,7 @@ class BtkFile : public esfa::interface::ParsedAsset {
 public:
     BtkFileHeader header;                   ///< File header (0x20 bytes)
     std::vector<BtkBlock> blocks;           ///< Animation data blocks
+    std::vector<uint8_t> trailing;          ///< Bytes following the final block (padding)
 };
 
 void RegisterBtk(esfa::interface::Registry& registry);

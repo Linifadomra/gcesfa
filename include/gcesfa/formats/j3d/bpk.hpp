@@ -40,6 +40,7 @@ class BpkFile : public esfa::interface::ParsedAsset {
 public:
     BpkFileHeader header;                   ///< File header (0x20 bytes)
     std::vector<BpkBlock> blocks;           ///< Animation data blocks
+    std::vector<uint8_t> trailing;          ///< Bytes following the final block (padding)
 };
 
 void RegisterBpk(esfa::interface::Registry& registry);

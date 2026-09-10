@@ -42,6 +42,7 @@ class BvaFile : public esfa::interface::ParsedAsset {
 public:
     BvaFileHeader header;                   ///< File header (0x20 bytes)
     std::vector<BvaBlock> blocks;           ///< Animation data blocks
+    std::vector<uint8_t> trailing;          ///< Bytes following the final block (padding)
 };
 
 void RegisterBva(esfa::interface::Registry& registry);
