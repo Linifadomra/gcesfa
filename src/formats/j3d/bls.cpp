@@ -270,6 +270,10 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBls(
             reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
         }
 
+        if (block.size > 8 + payloadSize) {
+            block.size = 8 + payloadSize;
+        }
+
         bls->blocks.push_back(std::move(block));
         currentOffset += block.size;
     }

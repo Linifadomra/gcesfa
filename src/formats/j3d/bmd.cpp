@@ -94,6 +94,10 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmd(
             gcesfa::formats::SwapJ3DBlockInPlace(block.tag, block.data.data(), payloadSize);
         }
 
+        if (block.size > 8 + payloadSize) {
+            block.size = 8 + payloadSize;
+        }
+
         bmd->blocks.push_back(std::move(block));
         currentOffset += block.size;
     }

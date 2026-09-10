@@ -88,6 +88,10 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBtk(
             reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
         }
 
+        if (block.size > 8 + payloadSize) {
+            block.size = 8 + payloadSize;
+        }
+
         btk->blocks.push_back(std::move(block));
         currentOffset += block.size;
     }

@@ -68,6 +68,11 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
         uint32_t size = reader.ReadUInt32();
         currentOffset += 8;
 
+        const uint32_t remaining = (meta.size > currentOffset) ? (meta.size - currentOffset) : 0;
+        if (size > 8 + remaining) {
+            size = 8 + remaining;
+        }
+
         char tagStr[5] = {0};
         tagStr[0] = static_cast<char>((tag >> 24) & 0xFF);
         tagStr[1] = static_cast<char>((tag >> 16) & 0xFF);
@@ -274,7 +279,7 @@ void ExportBmg(
 {
     auto bmg = std::static_pointer_cast<gcesfa::formats::BmgFile>(asset);
 
-    // 1. Calculate File Size aligned to 32 bytes
+    // 1. Calculate the exact file size
     uint32_t totalFileSize = 32;
     for (const auto& item : bmg->blocks) {
         switch (item.kind) {
@@ -287,10 +292,6 @@ void ExportBmg(
         case gcesfa::formats::BmgBlockKind::Generic: totalFileSize += item.generic.size; break;
         }
     }
-    while (totalFileSize % 32 != 0) {
-        totalFileSize++;
-    }
-
     // 2. Write BMG Header
     WriteFourCC(writer, static_cast<uint32_t>(bmg->header.magic >> 32));
     WriteFourCC(writer, static_cast<uint32_t>(bmg->header.magic & 0xFFFFFFFFULL));
