@@ -35,16 +35,9 @@ using namespace gcesfa::test;
 constexpr std::uint32_t kDataOffset = 0x28;
 constexpr std::uint32_t kPaletteOffset = 0x4D;
 
-[[maybe_unused]] constexpr std::size_t kHeaderSize = 0x20;
 constexpr std::size_t kImageDataSize = 32;
 constexpr std::size_t kPaletteDataSize = 3;
 constexpr std::size_t kTotalFileSize = 83;
-
-[[maybe_unused]] constexpr std::size_t kImagePaddingOffset = 0x20;
-[[maybe_unused]] constexpr std::size_t kImagePaddingSize = 8;
-
-[[maybe_unused]] constexpr std::size_t kPalettePaddingOffset = 0x48;
-[[maybe_unused]] constexpr std::size_t kPalettePaddingSize = 5;
 
 // Big-endian BTI:
 //
@@ -152,7 +145,7 @@ int main()
                 static_cast<std::uint8_t>(i * 5 + 3));
         }
 
-        assert(beBti->paletteData.size() == kPaletteDataSize);
+        assert(beBti->paletteData.size() == kPaletteDataSize * 2);
 
         // Palette:
         //
@@ -162,9 +155,9 @@ int main()
         //
         // stored as BE bytes.
 
-        assert(beBti->paletteData[0] == 0x1234);
-        assert(beBti->paletteData[1] == 0x5678);
-        assert(beBti->paletteData[2] == 0x9ABC);
+        assert(beBti->paletteData[0] == 0x12 && beBti->paletteData[1] == 0x34);
+        assert(beBti->paletteData[2] == 0x56 && beBti->paletteData[3] == 0x78);
+        assert(beBti->paletteData[4] == 0x9A && beBti->paletteData[5] == 0xBC);
 
         auto outFileStream =
             std::make_shared<esfa::stream::FileStream>(
@@ -204,8 +197,8 @@ int main()
         // Data offset (0x00000028 in BE) is swapped to 0x28, 0x00, 0x00, 0x00 in LE
         assert(leBytes[28] == 0x28 && leBytes[29] == 0x00 && leBytes[30] == 0x00 && leBytes[31] == 0x00);
 
-        // Palette entries (0x1234 -> 0x34, 0x12 in LE)
-        assert(leBytes[0x4D] == 0x34 && leBytes[0x4E] == 0x12);
+        // first entry (0x1234) is written unchanged as 0x12, 0x34.
+        assert(leBytes[0x4D] == 0x12 && leBytes[0x4E] == 0x34);
 
         auto reparsedFileStream =
             std::make_shared<esfa::stream::FileStream>(

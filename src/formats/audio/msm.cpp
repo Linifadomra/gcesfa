@@ -21,9 +21,7 @@ constexpr char kMagic[4] = {'G', 'S', 'N', 'D'};
 
 constexpr size_t kGroupDirEntrySize    = 0x20;
 constexpr size_t kSequenceDirEntrySize = 0x10;
-[[maybe_unused]] constexpr size_t kGroupHeaderSize = 0x10; // 4x u32
 constexpr size_t kSdirEntrySize        = 0x20;
-[[maybe_unused]] constexpr size_t kAdpcmCoefsSize = 0x28; // 2+1+1+2+2+32
 constexpr size_t kAuxParamEntrySize    = 0x28; // type(1)+pad(3)+union(0x24)
 
 
@@ -817,7 +815,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseMsm(
     }
 
     msm->version   = reader.ReadUInt32();
-    [[maybe_unused]] uint32_t fileSize = reader.ReadUInt32();
+    (void)reader.ReadUInt32(); // fileSize (not retained)
     msm->reserved0 = reader.ReadUInt32();
 
 

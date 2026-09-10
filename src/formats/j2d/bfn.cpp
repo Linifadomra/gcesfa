@@ -26,7 +26,6 @@
 namespace {
 
 constexpr uint32_t kBfnHeaderSize = 32;
-[[maybe_unused]] constexpr uint32_t kBfnAlign = 32;
 
 using gcesfa::utils::Align32;
 using gcesfa::utils::WriteBytes;

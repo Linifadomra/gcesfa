@@ -75,8 +75,6 @@ constexpr size_t kEffectSize             = 0x10;
 constexpr size_t kEffectFirstFloatOffset = 0x08;
 constexpr size_t kEffectSecondFloatOffset = 0x0C;
 
-constexpr uint32_t kIbnkMagicReversed    = 0x4B4E4249u;
-
 std::string HexOffset(size_t value)
 {
     static const char kDigits[] = "0123456789ABCDEF";
