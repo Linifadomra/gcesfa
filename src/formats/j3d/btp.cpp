@@ -116,7 +116,9 @@ void ExportBtp(
 
     for (const auto& block : btp->blocks) {
         uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
-        if (block.size >= blockSize && block.size <= blockSize + 31u) {
+        if (block.size >= blockSize && block.size <= blockSize + 31u &&
+            (btp->header.fileSize == 0 ||
+             totalFileSize + block.size <= btp->header.fileSize)) {
             blockSize = block.size;
         } else if (blockSize % 32 != 0) {
             blockSize += (32 - (blockSize % 32));

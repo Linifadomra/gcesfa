@@ -116,7 +116,9 @@ void ExportBpk(
 
     for (const auto& block : bpk->blocks) {
         uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
-        if (block.size >= blockSize && block.size <= blockSize + 31u) {
+        if (block.size >= blockSize && block.size <= blockSize + 31u &&
+            (bpk->header.fileSize == 0 ||
+             totalFileSize + block.size <= bpk->header.fileSize)) {
             blockSize = block.size;
         } else if (blockSize % 32 != 0) {
             blockSize += (32 - (blockSize % 32));
