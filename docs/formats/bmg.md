@@ -44,6 +44,8 @@ Message Info Entry (0x14 bytes).
 | 0x10 | `u8` | `baseAnmId` | Speaker base animation ID |
 | 0x11 | `u8` | `faceAnmId` | Speaker facial animation ID |
 | 0x12 | `u16` | `boxLineCount` | Textbox line count limit (high byte: lines 1, 4, 9) |
+| 0x14 | `u16` | `unitSingular` | Unit name singular form |
+| 0x16 | `u16` | `unitPlural` | Unit name plural form |
 | - | `vector<u8>` | `extra` | Extra entry attributes if entrySize > 0x14 |
 
 ---
@@ -136,6 +138,18 @@ Dialogue Flow Block (0x10 bytes).
 
 ---
 
+### `BmgFli1Entry` (0x8 bytes)
+
+Dialogue Flow Info Entry (0x08 bytes).
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `u32` | `labelId` | Flow label identifier in the upper 16 bits |
+| 0x04 | `u16` | `nodeIndex` | Entry node index into the FLW1 node table |
+| 0x06 | `u16` | `padding` | Alignment padding |
+
+---
+
 ### `BmgFli1Block` (0x10 bytes)
 
 Dialogue Flow Info Block (0x10 bytes).
@@ -145,9 +159,11 @@ Dialogue Flow Info Block (0x10 bytes).
 | 0x00 | `u32` | `tag` | FourCC section tag 'FLI1' |
 | 0x04 | `u32` | `size` | Block size in bytes |
 | 0x08 | `u16` | `entryNum` | Number of entries in table |
-| 0x0A | `u16` | `entrySize` | Size of each entry in bytes |
-| 0x0C | `u32` | `padding` | Alignment padding |
-| - | `vector<u8>` | `data` | Raw flow info entries payload |
+| 0x0A | `u8` | `entrySize` | Size of each entry in bytes |
+| 0x0B | `u8` | `padding` | Alignment padding |
+| 0x0C | `u32` | `reserved` | Reserved field |
+| - | `vector<BmgFli1Entry>` | `entries` | Flow label lookup entries |
+| - | `vector<u8>` | `data` | Trailing payload not covered by entries |
 
 ---
 

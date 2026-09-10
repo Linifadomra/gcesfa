@@ -103,6 +103,10 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
                     e.faceAnmId = reader.ReadUByte();
                     e.boxLineCount = reader.ReadUInt16();
                     currentOffset += 16;
+                } else if (item.inf1.entrySize == 8) {
+                    e.unitSingular = reader.ReadUInt16();
+                    e.unitPlural = reader.ReadUInt16();
+                    currentOffset += 4;
                 } else if (item.inf1.entrySize > 4) {
                     uint32_t extraBytes = item.inf1.entrySize - 4;
                     e.extra.resize(extraBytes);
@@ -309,6 +313,9 @@ void ExportBmg(
                     writer.Write(e.baseAnmId);
                     writer.Write(e.faceAnmId);
                     writer.Write(e.boxLineCount);
+                } else if (item.inf1.entrySize == 8) {
+                    writer.Write(e.unitSingular);
+                    writer.Write(e.unitPlural);
                 } else if (!e.extra.empty()) {
                     WriteBytes(writer, e.extra.data(), e.extra.size());
                 }

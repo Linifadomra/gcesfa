@@ -29,16 +29,16 @@ std::vector<uint8_t> CreateSyntheticKcl()
     std::vector<uint8_t> buf;
 
     uint32_t posCount = 3;
-    uint32_t nrmCount = 1;
+    uint32_t nrmCount = 2;
     uint32_t prismCount = 1;
     uint32_t blockSize = 16;
 
-    uint32_t posOffset = 64; // Header size
+    uint32_t posOffset = 56; // Header size
     uint32_t nrmOffset = posOffset + posCount * 12;
-    uint32_t prismOffset = nrmOffset + nrmCount * 12;
-    uint32_t blockOffset = prismOffset + prismCount * 16;
+    uint32_t prismOffset = nrmOffset + nrmCount * 12 - 16;
+    uint32_t blockOffset = prismOffset + 16 + prismCount * 16;
 
-    // 1. Write Header (64 bytes)
+    // 1. Write Header (56 bytes)
     PushU32BE(buf, posOffset);
     PushU32BE(buf, nrmOffset);
     PushU32BE(buf, prismOffset);
@@ -53,16 +53,15 @@ std::vector<uint8_t> CreateSyntheticKcl()
     PushU32BE(buf, 5);           // shiftWidth
     PushU32BE(buf, 3);           // shiftX
     PushU32BE(buf, 6);           // shiftXY
-    PushU32BE(buf, 0);           // padding[0]
-    PushU32BE(buf, 0);           // padding[1]
 
     // 2. Write Positions (3 * 12 bytes = 36 bytes)
     PushFloatBE(buf, 0.0f); PushFloatBE(buf, 0.0f); PushFloatBE(buf, 0.0f);
     PushFloatBE(buf, 100.0f); PushFloatBE(buf, 0.0f); PushFloatBE(buf, 0.0f);
     PushFloatBE(buf, 0.0f); PushFloatBE(buf, 0.0f); PushFloatBE(buf, 100.0f);
 
-    // 3. Write Normals (1 * 12 bytes = 12 bytes)
+    // 3. Write Normals (2 * 12 bytes = 24 bytes)
     PushFloatBE(buf, 0.0f); PushFloatBE(buf, 1.0f); PushFloatBE(buf, 0.0f);
+    PushFloatBE(buf, 0.0f); PushFloatBE(buf, 0.0f); PushFloatBE(buf, 1.0f);
 
     // 4. Write Prism (1 * 16 bytes = 16 bytes)
     PushFloatBE(buf, 50.0f);     // length
@@ -86,15 +85,15 @@ std::vector<uint8_t> CreateHierarchicalKcl()
     std::vector<uint8_t> buf;
 
     uint32_t posCount = 3;
-    uint32_t nrmCount = 1;
+    uint32_t nrmCount = 2;
     uint32_t prismCount = 2;
 
-    uint32_t posOffset = 64;
+    uint32_t posOffset = 56;
     uint32_t nrmOffset = posOffset + posCount * 12;
-    uint32_t prismOffset = nrmOffset + nrmCount * 12;
-    uint32_t blockOffset = prismOffset + prismCount * 16;
+    uint32_t prismOffset = nrmOffset + nrmCount * 12 - 16;
+    uint32_t blockOffset = prismOffset + 16 + prismCount * 16;
 
-    // Header (64 bytes)
+    // Header (56 bytes)
     PushU32BE(buf, posOffset);
     PushU32BE(buf, nrmOffset);
     PushU32BE(buf, prismOffset);
@@ -109,16 +108,15 @@ std::vector<uint8_t> CreateHierarchicalKcl()
     PushU32BE(buf, 5);           // shiftWidth
     PushU32BE(buf, 0);           // shiftX
     PushU32BE(buf, 0);           // shiftXY
-    PushU32BE(buf, 0);           // padding[0]
-    PushU32BE(buf, 0);           // padding[1]
 
     // Positions (36 bytes)
     PushFloatBE(buf, 0.0f); PushFloatBE(buf, 0.0f); PushFloatBE(buf, 0.0f);
     PushFloatBE(buf, 100.0f); PushFloatBE(buf, 0.0f); PushFloatBE(buf, 0.0f);
     PushFloatBE(buf, 0.0f); PushFloatBE(buf, 0.0f); PushFloatBE(buf, 100.0f);
 
-    // Normals (12 bytes)
+    // Normals (24 bytes)
     PushFloatBE(buf, 0.0f); PushFloatBE(buf, 1.0f); PushFloatBE(buf, 0.0f);
+    PushFloatBE(buf, 0.0f); PushFloatBE(buf, 0.0f); PushFloatBE(buf, 1.0f);
 
     // Prisms (32 bytes)
     PushFloatBE(buf, 50.0f); PushU16BE(buf, 0); PushU16BE(buf, 0);
@@ -171,7 +169,7 @@ int main()
 
         auto kcl = std::static_pointer_cast<gcesfa::formats::KclFile>(parsed);
         assert(kcl->positions.size() == 3);
-        assert(kcl->normals.size() == 1);
+        assert(kcl->normals.size() == 2);
         assert(kcl->prisms.size() == 1);
         assert(kcl->prisms[0].attribute == 0x0001);
 
