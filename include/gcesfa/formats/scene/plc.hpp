@@ -38,11 +38,12 @@ struct PlcEntry {
     uint32_t code4 = 0;                     ///< Room, sound group, water and room info
 };
 
+// Top-Level Asset Representation for .plc files.
 class PlcFile : public esfa::interface::ParsedAsset {
 public:
-    PlcHeader header;
-    std::vector<PlcEntry> entries;
-    std::vector<uint8_t> trailing;
+    PlcHeader header;                       ///< Parsed file header (magic, entry size, count)
+    std::vector<PlcEntry> entries;          ///< Polygon code entries
+    std::vector<uint8_t> trailing;          ///< Trailing padding following the entry table
 };
 
 void RegisterPlc(esfa::interface::Registry& registry);

@@ -116,30 +116,30 @@ struct BloMat1Block {
     uint16_t padding = 0;              ///< Alignment padding
     uint32_t offsets[23] = {0};        ///< Section offset pointers table
 
-    std::vector<BloMatInitData> initData;
-    std::vector<uint16_t> matIndices;
-    std::vector<uint8_t> resNTAB;
-    std::vector<uint8_t> indData;
-    std::vector<uint32_t> cullModes;
-    std::vector<uint8_t> matColors;
-    std::vector<uint8_t> colorChanNum;
-    std::vector<uint8_t> colorChanInfo;
-    std::vector<uint8_t> texGenNum;
-    std::vector<uint8_t> texCoordInfo;
-    std::vector<BloTexMtxInfo> texMtxInfo;
-    std::vector<uint16_t> texNumbers;
-    std::vector<uint16_t> fontNumbers;
-    std::vector<uint8_t> tevOrderInfo;
-    std::vector<int16_t> tevColors;
-    std::vector<uint8_t> tevKColors;
-    std::vector<uint8_t> tevStageNum;
-    std::vector<uint8_t> tevStageInfo;
-    std::vector<uint8_t> tevSwapModeInfo;
-    std::vector<uint8_t> tevSwapModeTableInfo;
-    std::vector<uint8_t> alphaCompInfo;
-    std::vector<uint8_t> blendInfo;
-    std::vector<uint8_t> dither;
-    std::vector<uint8_t> extraPadding;
+    std::vector<BloMatInitData> initData;      ///< Material initialisation data
+    std::vector<uint16_t> matIndices;          ///< Material index list
+    std::vector<uint8_t> resNTAB;              ///< Resource name table
+    std::vector<uint8_t> indData;              ///< Indirect texture reference data
+    std::vector<uint32_t> cullModes;           ///< Material culling mode flags
+    std::vector<uint8_t> matColors;            ///< Material colour register values
+    std::vector<uint8_t> colorChanNum;         ///< Number of colour channels per material
+    std::vector<uint8_t> colorChanInfo;        ///< Colour channel control information
+    std::vector<uint8_t> texGenNum;            ///< Number of texture generators
+    std::vector<uint8_t> texCoordInfo;         ///< Texture coordinate generation info
+    std::vector<BloTexMtxInfo> texMtxInfo;     ///< Texture matrix info entries
+    std::vector<uint16_t> texNumbers;          ///< Texture indices
+    std::vector<uint16_t> fontNumbers;         ///< Font indices
+    std::vector<uint8_t> tevOrderInfo;         ///< TEV order info
+    std::vector<int16_t> tevColors;            ///< TEV colour register values
+    std::vector<uint8_t> tevKColors;           ///< TEV constant colour values
+    std::vector<uint8_t> tevStageNum;          ///< Number of TEV stages
+    std::vector<uint8_t> tevStageInfo;         ///< TEV stage info
+    std::vector<uint8_t> tevSwapModeInfo;      ///< TEV swap mode info
+    std::vector<uint8_t> tevSwapModeTableInfo; ///< TEV swap mode table entries
+    std::vector<uint8_t> alphaCompInfo;        ///< Alpha compare info
+    std::vector<uint8_t> blendInfo;            ///< Blend mode info
+    std::vector<uint8_t> dither;               ///< Dither flags
+    std::vector<uint8_t> extraPadding;         ///< Trailing alignment padding
 };
 
 // Base Layout Pane Information (0x48 bytes).
@@ -231,18 +231,19 @@ struct BloGenericBlock {
     std::vector<uint8_t> data;         ///< Raw block payload
 };
 
+// Tagged section item
 struct BloBlockItem {
-    uint32_t tag = 0;
-    BloBlockKind kind = BloBlockKind::Generic;
+    uint32_t tag = 0;                          ///< FourCC section tag ('SCRN', 'MAT1', ...)
+    BloBlockKind kind = BloBlockKind::Generic; ///< Decoded section kind discriminator
 
-    BloInf1Block inf1;
-    BloResRefBlock resRef;
-    BloMat1Block mat1;
-    BloPaneInfo pan2;
-    BloPic2Block pic2;
-    BloTbx2Block tbx2;
-    BloWin2Block win2;
-    BloGenericBlock generic;
+    BloInf1Block inf1;                      ///< Screen info section (valid when kind == Inf1)
+    BloResRefBlock resRef;                  ///< Resource reference section (kind == ResRef)
+    BloMat1Block mat1;                      ///< Material section (kind == Mat1)
+    BloPaneInfo pan2;                       ///< Pane section, 'PAN2'/'PAN1' (kind == Pan2)
+    BloPic2Block pic2;                      ///< Picture pane section (kind == Pic2)
+    BloTbx2Block tbx2;                      ///< Textbox pane section (kind == Tbx2)
+    BloWin2Block win2;                      ///< Window pane section (kind == Win2)
+    BloGenericBlock generic;                ///< Unrecognised/raw section (kind == Generic)
 };
 
 // Top-Level Asset Representation for .blo files.

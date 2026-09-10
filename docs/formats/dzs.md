@@ -91,11 +91,11 @@ Scene Layer Chunk Section Header (0x0C bytes).
 | 0x00 | `u32` | `tag` | FourCC chunk identifier ('STAG', 'SCLS', 'AROB', 'SOUN') |
 | 0x04 | `u32` | `entryCount` | Number of entries in chunk |
 | 0x08 | `u32` | `offset` | Original file offset to chunk entries |
-| 0x0C | `DzsChunkKind` | `kind` | - |
+| 0x0C | `DzsChunkKind` | `kind` | Decoded chunk kind discriminator |
 | - | `vector<u8>` | `data` | Raw chunk entry payload |
-| - | `vector<DzsStagEntry>` | `stagEntries` | - |
-| - | `vector<DzsSclsEntry>` | `sclsEntries` | - |
-| - | `vector<DzsArrowEntry>` | `arrowEntries` | - |
-| - | `vector<DzsSoundEntry>` | `soundEntries` | - |
+| - | `vector<DzsStagEntry>` | `stagEntries` | Parsed STAG entries (when kind == Stag) |
+| - | `vector<DzsSclsEntry>` | `sclsEntries` | Parsed SCLS entries (when kind == Scls) |
+| - | `vector<DzsArrowEntry>` | `arrowEntries` | Parsed RARO/AROB entries (kind == Arrow) |
+| - | `vector<DzsSoundEntry>` | `soundEntries` | Parsed SOUN entries (when kind == Sound) |
 
 ---

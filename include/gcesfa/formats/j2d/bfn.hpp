@@ -94,15 +94,16 @@ struct BfnGenericBlock {
     std::vector<uint8_t> data;              ///< Raw block data payload
 };
 
+// Tagged block item
 struct BfnBlockItem {
-    uint32_t tag = 0;
-    BfnBlockKind kind = BfnBlockKind::Generic;
+    uint32_t tag = 0;                          ///< FourCC section tag ('INF1', 'WID1', ...)
+    BfnBlockKind kind = BfnBlockKind::Generic; ///< Decoded block kind discriminator
 
-    BfnInf1Block inf1;
-    BfnWid1Block wid1;
-    BfnMap1Block map1;
-    BfnGly1Block gly1;
-    BfnGenericBlock generic;
+    BfnInf1Block inf1;                      ///< Font info block (valid when kind == Inf1)
+    BfnWid1Block wid1;                      ///< Character width block (valid when kind == Wid1)
+    BfnMap1Block map1;                      ///< Character mapping block (valid when kind == Map1)
+    BfnGly1Block gly1;                      ///< Glyph texture block (valid when kind == Gly1)
+    BfnGenericBlock generic;                ///< Unrecognised/raw block (kind == Generic)
 };
 
 // Top-Level Asset Representation for .bfn files.

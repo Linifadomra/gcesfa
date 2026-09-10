@@ -143,17 +143,18 @@ struct BmgGenericBlock {
     std::vector<uint8_t> data;              ///< Raw block payload
 };
 
+// Tagged section item
 struct BmgBlockItem {
-    uint32_t tag = 0;
-    BmgBlockKind kind = BmgBlockKind::Generic;
+    uint32_t tag = 0;                          ///< FourCC section tag ('INF1', 'DAT1', ...)
+    BmgBlockKind kind = BmgBlockKind::Generic; ///< Decoded section kind discriminator
 
-    BmgInf1Block inf1;
-    BmgDat1Block dat1;
-    BmgStr1Block str1;
-    BmgMid1Block mid1;
-    BmgFlw1Block flw1;
-    BmgFli1Block fli1;
-    BmgGenericBlock generic;
+    BmgInf1Block inf1;                      ///< Message info section (valid when kind == Inf1)
+    BmgDat1Block dat1;                      ///< Message text data pool (kind == Dat1)
+    BmgStr1Block str1;                      ///< Message string pool (kind == Str1)
+    BmgMid1Block mid1;                      ///< Message ID list (kind == Mid1)
+    BmgFlw1Block flw1;                      ///< Dialogue flow nodes (kind == Flw1)
+    BmgFli1Block fli1;                      ///< Dialogue flow labels (kind == Fli1)
+    BmgGenericBlock generic;                ///< Unrecognised/raw section (kind == Generic)
 };
 
 // Top-Level Asset Representation for .bmg files.

@@ -83,16 +83,16 @@ struct DzsSoundEntry {
 
 // Scene Layer Chunk Section Header (0x0C bytes).
 struct DzsChunk {
-    uint32_t tag = 0;                       ///< FourCC chunk identifier ('STAG', 'SCLS', 'AROB', 'SOUN')
-    uint32_t entryCount = 0;                ///< Number of entries in chunk
-    uint32_t offset = 0;                    ///< Original file offset to chunk entries
-    DzsChunkKind kind = DzsChunkKind::Generic;
-    std::vector<uint8_t> data;              ///< Raw chunk entry payload
+    uint32_t tag = 0;                          ///< FourCC chunk identifier ('STAG', 'SCLS', 'AROB', 'SOUN')
+    uint32_t entryCount = 0;                   ///< Number of entries in chunk
+    uint32_t offset = 0;                       ///< Original file offset to chunk entries
+    DzsChunkKind kind = DzsChunkKind::Generic; ///< Decoded chunk kind discriminator
+    std::vector<uint8_t> data;                 ///< Raw chunk entry payload
 
-    std::vector<DzsStagEntry> stagEntries;
-    std::vector<DzsSclsEntry> sclsEntries;
-    std::vector<DzsArrowEntry> arrowEntries;
-    std::vector<DzsSoundEntry> soundEntries;
+    std::vector<DzsStagEntry> stagEntries;   ///< Parsed STAG entries (when kind == Stag)
+    std::vector<DzsSclsEntry> sclsEntries;   ///< Parsed SCLS entries (when kind == Scls)
+    std::vector<DzsArrowEntry> arrowEntries; ///< Parsed RARO/AROB entries (kind == Arrow)
+    std::vector<DzsSoundEntry> soundEntries; ///< Parsed SOUN entries (when kind == Sound)
 };
 
 // Top-Level Asset Representation for .dzs and .dzr files.

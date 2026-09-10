@@ -78,10 +78,10 @@ Material Initialization Data (0xE8 bytes). Matches J2DMaterialInitData.
 | 0x4A | `u16[4]` | `tevKColorIndices` | TEV constant color indices |
 | 0x52 | `u8[16]` | `tevKColorSel` | TEV constant color selector registers |
 | 0x62 | `u8[16]` | `tevKAlphaSel` | TEV constant alpha selector registers |
-| 0x72 | `u16[16]` | `tevOrderIndices` | - |
+| 0x72 | `u16[16]` | `tevOrderIndices` | TEV order configuration indices |
 | 0x92 | `u16[4]` | `tevColorIndices` | TEV register color indices |
-| 0x9A | `u16[16]` | `tevStageIndices` | - |
-| 0xBA | `u16[16]` | `tevSwapModeIndices` | - |
+| 0x9A | `u16[16]` | `tevStageIndices` | TEV stage configuration indices |
+| 0xBA | `u16[16]` | `tevSwapModeIndices` | TEV swap mode table indices |
 | 0xDA | `u16[4]` | `tevSwapModeTableIndices` | TEV swap table mapping indices |
 | 0xE2 | `u16` | `alphaCompIndex` | Alpha compare table index |
 | 0xE4 | `u16` | `blendIndex` | Blend mode table index |
@@ -120,30 +120,30 @@ Screen Material Block (0x68 bytes).
 | 0x08 | `u16` | `materialNum` | Number of materials in block |
 | 0x0A | `u16` | `padding` | Alignment padding |
 | 0x0C | `u32[23]` | `offsets` | Section offset pointers table |
-| - | `vector<BloMatInitData>` | `initData` | - |
-| - | `vector<u16>` | `matIndices` | - |
-| - | `vector<u8>` | `resNTAB` | - |
-| - | `vector<u8>` | `indData` | - |
-| - | `vector<u32>` | `cullModes` | - |
-| - | `vector<u8>` | `matColors` | - |
-| - | `vector<u8>` | `colorChanNum` | - |
-| - | `vector<u8>` | `colorChanInfo` | - |
-| - | `vector<u8>` | `texGenNum` | - |
-| - | `vector<u8>` | `texCoordInfo` | - |
-| - | `vector<BloTexMtxInfo>` | `texMtxInfo` | - |
-| - | `vector<u16>` | `texNumbers` | - |
-| - | `vector<u16>` | `fontNumbers` | - |
-| - | `vector<u8>` | `tevOrderInfo` | - |
-| - | `vector<s16>` | `tevColors` | - |
-| - | `vector<u8>` | `tevKColors` | - |
-| - | `vector<u8>` | `tevStageNum` | - |
-| - | `vector<u8>` | `tevStageInfo` | - |
-| - | `vector<u8>` | `tevSwapModeInfo` | - |
-| - | `vector<u8>` | `tevSwapModeTableInfo` | - |
-| - | `vector<u8>` | `alphaCompInfo` | - |
-| - | `vector<u8>` | `blendInfo` | - |
-| - | `vector<u8>` | `dither` | - |
-| - | `vector<u8>` | `extraPadding` | - |
+| - | `vector<BloMatInitData>` | `initData` | Per-material initialisation data |
+| - | `vector<u16>` | `matIndices` | Material index list |
+| - | `vector<u8>` | `resNTAB` | Resource name table (resNTAB) |
+| - | `vector<u8>` | `indData` | Indirect texture reference data |
+| - | `vector<u32>` | `cullModes` | Per-material culling mode flags |
+| - | `vector<u8>` | `matColors` | Material colour register values |
+| - | `vector<u8>` | `colorChanNum` | Number of colour channels per material |
+| - | `vector<u8>` | `colorChanInfo` | Colour channel control information |
+| - | `vector<u8>` | `texGenNum` | Number of texture generators |
+| - | `vector<u8>` | `texCoordInfo` | Texture coordinate generation info |
+| - | `vector<BloTexMtxInfo>` | `texMtxInfo` | Texture matrix info entries |
+| - | `vector<u16>` | `texNumbers` | Texture indices |
+| - | `vector<u16>` | `fontNumbers` | Font indices |
+| - | `vector<u8>` | `tevOrderInfo` | TEV order info |
+| - | `vector<s16>` | `tevColors` | TEV colour register values |
+| - | `vector<u8>` | `tevKColors` | TEV constant colour values |
+| - | `vector<u8>` | `tevStageNum` | Number of TEV stages |
+| - | `vector<u8>` | `tevStageInfo` | TEV stage info |
+| - | `vector<u8>` | `tevSwapModeInfo` | TEV swap mode info |
+| - | `vector<u8>` | `tevSwapModeTableInfo` | TEV swap mode table entries |
+| - | `vector<u8>` | `alphaCompInfo` | Alpha compare info |
+| - | `vector<u8>` | `blendInfo` | Blend mode info |
+| - | `vector<u8>` | `dither` | Dither flags |
+| - | `vector<u8>` | `extraPadding` | Trailing alignment padding |
 
 ---
 
@@ -190,7 +190,7 @@ Picture Pane Block (0x80 bytes).
 | 0x56 | `u16` | `reserved06` | Reserved alignment field |
 | 0x58 | `u16[4]` | `textureBindingIDs` | Bound texture indices |
 | 0x60 | `s16[4][2]` | `cornerOffsets` | Quad vertex corner offsets |
-| 0x70 | `u8[4][4]` | `cornerColors` | - |
+| 0x70 | `u8[4][4]` | `cornerColors` | Quad corner vertex colors RGBA |
 
 ---
 
@@ -243,7 +243,7 @@ Window Pane Block (0x90 bytes).
 | 0x74 | `u16` | `contentsMaterialIndex` | Window interior contents material index |
 | 0x76 | `u16` | `reserved26` | Reserved alignment field |
 | 0x78 | `u16[4]` | `frameTextureIDs` | Window frame border texture indices |
-| 0x80 | `u8[4][4]` | `cornerColors` | - |
+| 0x80 | `u8[4][4]` | `cornerColors` | Window interior corner colors RGBA, read as bytes and never reordered |
 
 ---
 
