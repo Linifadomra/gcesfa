@@ -72,17 +72,16 @@ std::vector<uint8_t> BuildTestBfnBytes()
     buf[widStart + 6] = static_cast<uint8_t>((widSize >> 8) & 0xFF);
     buf[widStart + 7] = static_cast<uint8_t>(widSize & 0xFF);
 
-    // 3. MAP1 Block
+    // 3. MAP1 Block (mapping method 3 = sorted (fullChar, fontCode) pairs)
     uint32_t mapStart = static_cast<uint32_t>(buf.size());
     PushU32BE(buf, 0x4D415031);            // 'MAP1'
     PushU32BE(buf, 0);                     // size placeholder
-    PushU16BE(buf, 1);                     // mappingMethod
+    PushU16BE(buf, 3);                     // mappingMethod
     PushU16BE(buf, 0x20);                  // startCode
     PushU16BE(buf, 0x7E);                  // endCode
-    PushU16BE(buf, 4);                     // numEntries
-    PushU16BE(buf, 0);                     // leading
-    for (int i = 0; i < 8; ++i) {          // map entries
-        PushU8(buf, static_cast<uint8_t>(i));
+    PushU16BE(buf, 4);                     // numEntries (4 pairs = 8 u16 words)
+    for (int i = 0; i < 8; ++i) {          // mapping table words
+        PushU16BE(buf, static_cast<uint16_t>(0x100 + i));
     }
     PadTo32(buf, mapStart);
     uint32_t mapSize = static_cast<uint32_t>(buf.size() - mapStart);
@@ -182,15 +181,20 @@ int main()
         assert(bfn->blocks[1].kind == gcesfa::formats::BfnBlockKind::Wid1);
         assert(bfn->blocks[1].wid1.startCode == 0x20);
         assert(bfn->blocks[1].wid1.endCode == 0x7E);
-        assert(bfn->blocks[1].wid1.data.size() == 52);
+        assert(bfn->blocks[1].wid1.entries.size() == 10); // 8 entries written + 4 bytes padding
+        assert(bfn->blocks[1].wid1.entries[0].leftBearing == 0);
+        assert(bfn->blocks[1].wid1.entries[0].advance == 1);
+        assert(bfn->blocks[1].wid1.entries[1].leftBearing == 1);
 
         // Verify MAP1 Block
         assert(bfn->blocks[2].kind == gcesfa::formats::BfnBlockKind::Map1);
-        assert(bfn->blocks[2].map1.mappingMethod == 1);
+        assert(bfn->blocks[2].map1.mappingMethod == 3);
         assert(bfn->blocks[2].map1.startCode == 0x20);
         assert(bfn->blocks[2].map1.endCode == 0x7E);
         assert(bfn->blocks[2].map1.numEntries == 4);
-        assert(bfn->blocks[2].map1.data.size() == 14);
+        assert(bfn->blocks[2].map1.table.size() == 8);
+        assert(bfn->blocks[2].map1.table[0] == 0x100);
+        assert(bfn->blocks[2].map1.table[7] == 0x107);
 
         // Verify GLY1 Block
         assert(bfn->blocks[3].kind == gcesfa::formats::BfnBlockKind::Gly1);
@@ -204,7 +208,9 @@ int main()
         assert(bfn->blocks[3].gly1.numColumns == 8);
         assert(bfn->blocks[3].gly1.textureWidth == 96);
         assert(bfn->blocks[3].gly1.textureHeight == 128);
-        assert(bfn->blocks[3].gly1.data.size() == 32);
+        assert(bfn->blocks[3].gly1.texturePages.size() == 1);
+        assert(bfn->blocks[3].gly1.texturePages[0].size() == 32);
+        assert(bfn->blocks[3].gly1.tail.empty());
 
         // 3. Export to Native Little-Endian
         auto outFileStream = std::make_shared<esfa::stream::FileStream>(roundtripFile, esfa::stream::FileMode::Write);
@@ -216,12 +222,43 @@ int main()
         writer.Close();
 
         auto leFile = ReadFile(roundtripFile);
-        assert(std::memcmp(leFile.data(), "FONTbfn1", 8) == 0);
         assert(leFile.size() % 32 == 0);
         assert(leFile.size() == bfnBytes.size());
 
+        // 4. Re-parse the exported file as Little-Endian
+        auto leFileStream = std::make_shared<esfa::stream::FileStream>(roundtripFile, esfa::stream::FileMode::Read);
+        esfa::interface::AssetMeta leMeta{"bfn", 0, static_cast<uint32_t>(leFile.size()), testFile};
+        auto leBounded = std::make_shared<esfa::stream::BoundedStream>(leFileStream, leMeta.offset, leMeta.size);
+        esfa::binary::Reader leReader(leBounded);
+        leReader.SetEndianness(esfa::bit::Endianness::Little);
+        auto parsedLe = registry.Parse("bfn", leReader, leMeta, ctx);
+        auto bfnLe = std::static_pointer_cast<gcesfa::formats::BfnFile>(parsedLe);
+
+        assert(bfnLe->header.magic == bfn->header.magic);
+        assert(bfnLe->header.fileSize == bfn->header.fileSize);
+        assert(bfnLe->blocks.size() == bfn->blocks.size());
+        assert(bfnLe->blocks[0].inf1.fontType == bfn->blocks[0].inf1.fontType);
+        assert(bfnLe->blocks[1].wid1.startCode == bfn->blocks[1].wid1.startCode);
+        assert(bfnLe->blocks[1].wid1.entries.size() == bfn->blocks[1].wid1.entries.size());
+        assert(bfnLe->blocks[1].wid1.entries[1].advance == bfn->blocks[1].wid1.entries[1].advance);
+        assert(bfnLe->blocks[2].map1.table == bfn->blocks[2].map1.table);
+        assert(bfnLe->blocks[3].gly1.texturePages == bfn->blocks[3].gly1.texturePages);
+
+        // 5. Re-export the re-parsed model and confirm byte-for-byte idempotency.
+        std::filesystem::path roundtripFile2 = tempDir / "test_font_le2.bfn";
+        auto outFileStream2 = std::make_shared<esfa::stream::FileStream>(roundtripFile2, esfa::stream::FileMode::Write);
+        auto outBounded2 = std::make_shared<esfa::stream::BoundedStream>(outFileStream2, 0, 1024 * 1024);
+        esfa::binary::Writer writer2(outBounded2);
+        writer2.SetEndianness(esfa::bit::Endianness::Native);
+        registry.Export("bfn", writer2, bfnLe, ctx);
+        writer2.Close();
+
+        auto leFile2 = ReadFile(roundtripFile2);
+        assert(leFile2 == leFile);
+
         std::filesystem::remove(testFile);
         std::filesystem::remove(roundtripFile);
+        std::filesystem::remove(roundtripFile2);
         std::filesystem::remove(tempDir);
 
         std::cout << "test_bfn: Synthetic BFN tests passed successfully!\n";

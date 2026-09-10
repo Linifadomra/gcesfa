@@ -12,6 +12,7 @@
 #include "gcesfa/utils/writer_utils.hpp"
 #include "gcesfa/utils/error_utils.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
@@ -30,15 +31,25 @@ constexpr uint32_t kBfnHeaderSize = 32;
 using gcesfa::utils::Align32;
 using gcesfa::utils::WriteBytes;
 
-
 uint32_t BlockMetadataSize(gcesfa::formats::BfnBlockKind kind)
 {
     switch (kind) {
-    case gcesfa::formats::BfnBlockKind::Inf1: return 20;
-    case gcesfa::formats::BfnBlockKind::Wid1: return 12;
-    case gcesfa::formats::BfnBlockKind::Map1: return 18;
-    case gcesfa::formats::BfnBlockKind::Gly1: return 32;
+    case gcesfa::formats::BfnBlockKind::Inf1: return 20; // 0x14
+    case gcesfa::formats::BfnBlockKind::Wid1: return 12; // 0x0C
+    case gcesfa::formats::BfnBlockKind::Map1: return 16; // 0x10
+    case gcesfa::formats::BfnBlockKind::Gly1: return 32; // 0x20
     default: return 8;
+    }
+}
+
+// Number of 16-bit words in a MAP1 block's table for the given mapping method.
+uint32_t MapTableWordCount(uint16_t method, uint16_t startCode, uint16_t endCode, uint16_t numEntries)
+{
+    switch (method) {
+    case 1:  return (numEntries == 1) ? 1u : 0u;                     // Shift-JIS, optional base lead word
+    case 2:  return static_cast<uint32_t>(endCode - startCode) + 1u; // Index table over the code range
+    case 3:  return static_cast<uint32_t>(numEntries) * 2u;          // Sorted (fullChar, fontCode) pairs
+    default: return 0u;                                              // Method 0 = direct offset, no table
     }
 }
 
@@ -72,20 +83,24 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBfn(
             gcesfa::utils::FormatFourCC(magicLow) + ", expected 'FONTbfn1'");
     }
 
-    auto safeRead = [&](void* dst, size_t len) {
-        if (len == 0 || dst == nullptr) return;
-        size_t toRead = (currentOffset + len <= meta.size) ? len : (meta.size > currentOffset ? (meta.size - currentOffset) : 0);
-        if (toRead > 0) {
-            reader.Read(reinterpret_cast<char*>(dst), static_cast<int32_t>(toRead));
-            currentOffset += static_cast<uint32_t>(toRead);
-        }
-    };
-
     // 2. Read each block
     for (uint32_t s = 0; s < bfn->header.blockNum; ++s) {
-        uint32_t tag = reader.ReadUInt32();
-        uint32_t size = reader.ReadUInt32();
-        currentOffset += 8;
+        if (currentOffset + 8 > meta.size) {
+            break;
+        }
+
+        const uint32_t blockStart = currentOffset;
+        reader.Seek(blockStart, esfa::stream::SeekOffsetType::Start);
+        const uint32_t tag = reader.ReadUInt32();
+        const uint32_t size = reader.ReadUInt32();
+
+        if (size < 8) {
+            break;
+        }
+
+        const uint32_t payloadAvailable =
+            (meta.size > blockStart + 8) ? (meta.size - (blockStart + 8)) : 0;
+        const uint32_t payload = std::min(size - 8, payloadAvailable);
 
         gcesfa::formats::BfnBlockItem item;
         item.tag = tag;
@@ -95,17 +110,13 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBfn(
             item.kind = gcesfa::formats::BfnBlockKind::Inf1;
             item.inf1.tag = tag;
             item.inf1.size = size;
-            item.inf1.fontType = reader.ReadUInt16();
-            item.inf1.ascent = reader.ReadUInt16();
-            item.inf1.descent = reader.ReadUInt16();
-            item.inf1.width = reader.ReadUInt16();
-            item.inf1.leading = reader.ReadUInt16();
-            item.inf1.defaultCode = reader.ReadUInt16();
-            currentOffset += 12;
-
-            if (size > 20) {
-                item.inf1.extra.resize(size - 20);
-                safeRead(item.inf1.extra.data(), item.inf1.extra.size());
+            if (payload >= 12) {
+                item.inf1.fontType = reader.ReadUInt16();
+                item.inf1.ascent = reader.ReadUInt16();
+                item.inf1.descent = reader.ReadUInt16();
+                item.inf1.width = reader.ReadUInt16();
+                item.inf1.leading = reader.ReadUInt16();
+                item.inf1.defaultCode = reader.ReadUInt16();
             }
             break;
         }
@@ -114,13 +125,16 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBfn(
             item.kind = gcesfa::formats::BfnBlockKind::Wid1;
             item.wid1.tag = tag;
             item.wid1.size = size;
-            item.wid1.startCode = reader.ReadUInt16();
-            item.wid1.endCode = reader.ReadUInt16();
-            currentOffset += 4;
-
-            if (size > 12) {
-                item.wid1.data.resize(size - 12);
-                safeRead(item.wid1.data.data(), item.wid1.data.size());
+            if (payload >= 4) {
+                item.wid1.startCode = reader.ReadUInt16();
+                item.wid1.endCode = reader.ReadUInt16();
+                const uint32_t entryBytes = payload - 4;
+                const uint32_t count = entryBytes / 2;
+                item.wid1.entries.resize(count);
+                for (uint32_t i = 0; i < count; ++i) {
+                    item.wid1.entries[i].leftBearing = reader.ReadUByte();
+                    item.wid1.entries[i].advance = reader.ReadUByte();
+                }
             }
             break;
         }
@@ -129,16 +143,22 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBfn(
             item.kind = gcesfa::formats::BfnBlockKind::Map1;
             item.map1.tag = tag;
             item.map1.size = size;
-            item.map1.mappingMethod = reader.ReadUInt16();
-            item.map1.startCode = reader.ReadUInt16();
-            item.map1.endCode = reader.ReadUInt16();
-            item.map1.numEntries = reader.ReadUInt16();
-            item.map1.leading = reader.ReadUInt16();
-            currentOffset += 10;
+            if (payload >= 8) {
+                item.map1.mappingMethod = reader.ReadUInt16();
+                item.map1.startCode = reader.ReadUInt16();
+                item.map1.endCode = reader.ReadUInt16();
+                item.map1.numEntries = reader.ReadUInt16();
 
-            if (size > 18) {
-                item.map1.data.resize(size - 18);
-                safeRead(item.map1.data.data(), item.map1.data.size());
+                const uint32_t tableBytes = payload - 8;
+                const uint32_t availWords = tableBytes / 2;
+                const uint32_t wanted = MapTableWordCount(
+                    item.map1.mappingMethod, item.map1.startCode,
+                    item.map1.endCode, item.map1.numEntries);
+                const uint32_t count = std::min(wanted, availWords);
+                item.map1.table.resize(count);
+                for (uint32_t i = 0; i < count; ++i) {
+                    item.map1.table[i] = reader.ReadUInt16();
+                }
             }
             break;
         }
@@ -147,22 +167,34 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBfn(
             item.kind = gcesfa::formats::BfnBlockKind::Gly1;
             item.gly1.tag = tag;
             item.gly1.size = size;
-            item.gly1.startCode = reader.ReadUInt16();
-            item.gly1.endCode = reader.ReadUInt16();
-            item.gly1.cellWidth = reader.ReadUInt16();
-            item.gly1.cellHeight = reader.ReadUInt16();
-            item.gly1.textureSize = reader.ReadUInt32();
-            item.gly1.textureFormat = reader.ReadUInt16();
-            item.gly1.numRows = reader.ReadUInt16();
-            item.gly1.numColumns = reader.ReadUInt16();
-            item.gly1.textureWidth = reader.ReadUInt16();
-            item.gly1.textureHeight = reader.ReadUInt16();
-            item.gly1.padding = reader.ReadUInt16();
-            currentOffset += 24;
+            if (payload >= 24) {
+                item.gly1.startCode = reader.ReadUInt16();
+                item.gly1.endCode = reader.ReadUInt16();
+                item.gly1.cellWidth = reader.ReadUInt16();
+                item.gly1.cellHeight = reader.ReadUInt16();
+                item.gly1.textureSize = reader.ReadUInt32();
+                item.gly1.textureFormat = reader.ReadUInt16();
+                item.gly1.numRows = reader.ReadUInt16();
+                item.gly1.numColumns = reader.ReadUInt16();
+                item.gly1.textureWidth = reader.ReadUInt16();
+                item.gly1.textureHeight = reader.ReadUInt16();
+                item.gly1.padding = reader.ReadUInt16();
 
-            if (size > 32) {
-                item.gly1.data.resize(size - 32);
-                safeRead(item.gly1.data.data(), item.gly1.data.size());
+                const uint32_t textureBytes = payload - 24;
+                const uint32_t pageCount =
+                    (item.gly1.textureSize > 0) ? (textureBytes / item.gly1.textureSize) : 0;
+                item.gly1.texturePages.resize(pageCount);
+                for (uint32_t p = 0; p < pageCount; ++p) {
+                    item.gly1.texturePages[p].resize(item.gly1.textureSize);
+                    reader.Read(reinterpret_cast<char*>(item.gly1.texturePages[p].data()),
+                                static_cast<int32_t>(item.gly1.textureSize));
+                }
+                const uint32_t consumed = pageCount * item.gly1.textureSize;
+                if (textureBytes > consumed) {
+                    item.gly1.tail.resize(textureBytes - consumed);
+                    reader.Read(reinterpret_cast<char*>(item.gly1.tail.data()),
+                                static_cast<int32_t>(item.gly1.tail.size()));
+                }
             }
             break;
         }
@@ -171,16 +203,18 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBfn(
             item.kind = gcesfa::formats::BfnBlockKind::Generic;
             item.generic.tag = tag;
             item.generic.size = size;
-
-            if (size > 8) {
-                item.generic.data.resize(size - 8);
-                safeRead(item.generic.data.data(), item.generic.data.size());
+            if (payload > 0) {
+                item.generic.data.resize(payload);
+                reader.Read(reinterpret_cast<char*>(item.generic.data.data()),
+                            static_cast<int32_t>(payload));
             }
             break;
         }
         }
 
         bfn->blocks.push_back(std::move(item));
+
+        currentOffset = blockStart + size;
     }
 
     return bfn;
@@ -208,10 +242,20 @@ void ExportBfn(
         uint32_t payloadSize = 0;
 
         switch (item.kind) {
-        case gcesfa::formats::BfnBlockKind::Inf1: payloadSize = static_cast<uint32_t>(item.inf1.extra.size()); break;
-        case gcesfa::formats::BfnBlockKind::Wid1: payloadSize = static_cast<uint32_t>(item.wid1.data.size()); break;
-        case gcesfa::formats::BfnBlockKind::Map1: payloadSize = static_cast<uint32_t>(item.map1.data.size()); break;
-        case gcesfa::formats::BfnBlockKind::Gly1: payloadSize = static_cast<uint32_t>(item.gly1.data.size()); break;
+        case gcesfa::formats::BfnBlockKind::Inf1: payloadSize = 0; break;
+        case gcesfa::formats::BfnBlockKind::Wid1:
+            payloadSize = static_cast<uint32_t>(item.wid1.entries.size() * sizeof(gcesfa::formats::BfnWidthEntry));
+            break;
+        case gcesfa::formats::BfnBlockKind::Map1:
+            payloadSize = static_cast<uint32_t>(item.map1.table.size() * sizeof(uint16_t));
+            break;
+        case gcesfa::formats::BfnBlockKind::Gly1: {
+            for (const auto& page : item.gly1.texturePages) {
+                payloadSize += static_cast<uint32_t>(page.size());
+            }
+            payloadSize += static_cast<uint32_t>(item.gly1.tail.size());
+            break;
+        }
         default: payloadSize = static_cast<uint32_t>(item.generic.data.size()); break;
         }
 
@@ -243,8 +287,7 @@ void ExportBfn(
             writer.Write(item.inf1.width);
             writer.Write(item.inf1.leading);
             writer.Write(item.inf1.defaultCode);
-            WriteBytes(writer, item.inf1.extra.data(), item.inf1.extra.size());
-            contentSize = 20 + static_cast<uint32_t>(item.inf1.extra.size());
+            contentSize = 20;
             break;
         }
 
@@ -253,8 +296,11 @@ void ExportBfn(
             writer.Write(alignedSize);
             writer.Write(item.wid1.startCode);
             writer.Write(item.wid1.endCode);
-            WriteBytes(writer, item.wid1.data.data(), item.wid1.data.size());
-            contentSize = 12 + static_cast<uint32_t>(item.wid1.data.size());
+            for (const auto& entry : item.wid1.entries) {
+                writer.Write(entry.leftBearing);
+                writer.Write(entry.advance);
+            }
+            contentSize = 12 + static_cast<uint32_t>(item.wid1.entries.size() * 2);
             break;
         }
 
@@ -265,16 +311,10 @@ void ExportBfn(
             writer.Write(item.map1.startCode);
             writer.Write(item.map1.endCode);
             writer.Write(item.map1.numEntries);
-            writer.Write(item.map1.leading);
-            if (item.map1.mappingMethod == 2 || item.map1.mappingMethod == 3) {
-                for (size_t d = 0; d + 1 < item.map1.data.size(); d += 2) {
-                    uint16_t val = static_cast<uint16_t>((static_cast<uint16_t>(item.map1.data[d]) << 8) | static_cast<uint16_t>(item.map1.data[d + 1]));
-                    writer.Write(val);
-                }
-            } else {
-                WriteBytes(writer, item.map1.data.data(), item.map1.data.size());
+            for (uint16_t word : item.map1.table) {
+                writer.Write(word);
             }
-            contentSize = 18 + static_cast<uint32_t>(item.map1.data.size());
+            contentSize = 16 + static_cast<uint32_t>(item.map1.table.size() * 2);
             break;
         }
 
@@ -292,8 +332,15 @@ void ExportBfn(
             writer.Write(item.gly1.textureWidth);
             writer.Write(item.gly1.textureHeight);
             writer.Write(item.gly1.padding);
-            WriteBytes(writer, item.gly1.data.data(), item.gly1.data.size());
-            contentSize = 32 + static_cast<uint32_t>(item.gly1.data.size());
+            contentSize = 32;
+            for (const auto& page : item.gly1.texturePages) {
+                WriteBytes(writer, page.data(), page.size());
+                contentSize += static_cast<uint32_t>(page.size());
+            }
+            if (!item.gly1.tail.empty()) {
+                WriteBytes(writer, item.gly1.tail.data(), item.gly1.tail.size());
+                contentSize += static_cast<uint32_t>(item.gly1.tail.size());
+            }
             break;
         }
 

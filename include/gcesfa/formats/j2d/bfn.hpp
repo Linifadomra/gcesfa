@@ -35,56 +35,61 @@ struct BfnHeader {
     std::array<uint8_t, 16> padding{};      ///< Header padding to 0x20 bytes
 };
 
-// Font Info Block (0x14 bytes).
+// One per-character width record
+struct BfnWidthEntry {
+    uint8_t leftBearing = 0;                ///< Left offset applied before drawing the glyph
+    uint8_t advance = 0;                    ///< Horizontal advance to the next glyph
+};
+
+// Font Info Block (0x14 bytes, padded to 0x20).
 struct BfnInf1Block {
     uint32_t tag = 0x494E4631;              ///< FourCC section tag 'INF1'
-    uint32_t size = 0;                      ///< Block size in bytes
-    uint16_t fontType = 0;                  ///< Font glyph encoding / type (0 for 1-byte, 1 for 2-byte, 2 for Shift-JIS)
+    uint32_t size = 0;                      ///< Block size in bytes (32-byte aligned)
+    uint16_t fontType = 0;                  ///< Font glyph encoding (0 = 1-byte, 1 = 2-byte, 2 = Shift-JIS)
     uint16_t ascent = 0;                    ///< Font ascent in pixels
     uint16_t descent = 0;                   ///< Font descent in pixels
-    uint16_t width = 0;                     ///< Default glyph width
+    uint16_t width = 0;                     ///< Default glyph advance width
     uint16_t leading = 0;                   ///< Default line spacing / leading
     uint16_t defaultCode = 0;               ///< Fallback default character code
-    std::vector<uint8_t> extra;             ///< Additional block data payload
 };
 
-// Font Character Width Block (0x0C bytes).
+// Font Character Width Block (0x0C bytes header + width table).
 struct BfnWid1Block {
     uint32_t tag = 0x57494431;              ///< FourCC section tag 'WID1'
-    uint32_t size = 0;                      ///< Block size in bytes
-    uint16_t startCode = 0;                 ///< First character code in table
-    uint16_t endCode = 0;                   ///< Last character code in table
-    std::vector<uint8_t> data;              ///< Width table entries (2 bytes per character: kerning and width)
+    uint32_t size = 0;                      ///< Block size in bytes (32-byte aligned)
+    uint16_t startCode = 0;                 ///< First character code covered by this block
+    uint16_t endCode = 0;                   ///< Last character code covered by this block
+    std::vector<BfnWidthEntry> entries;     ///< Width records; (size - 0x0C) / 2 of them
 };
 
-// Font Character Map Block (0x12 bytes).
+// Font Character Map Block (0x10 bytes header + method-dependent table).
 struct BfnMap1Block {
     uint32_t tag = 0x4D415031;              ///< FourCC section tag 'MAP1'
-    uint32_t size = 0;                      ///< Block size in bytes
-    uint16_t mappingMethod = 0;             ///< Character mapping method (0 for direct, 1 for table, 2 for scan, 3 for UTF-16)
-    uint16_t startCode = 0;                 ///< First character code in mapping
-    uint16_t endCode = 0;                   ///< Last character code in mapping
-    uint16_t numEntries = 0;                ///< Number of mapping entries in table
-    uint16_t leading = 0;                   ///< Alignment or leading parameter
-    std::vector<uint8_t> data;              ///< Character mapping table payload
+    uint32_t size = 0;                      ///< Block size in bytes (32-byte aligned)
+    uint16_t mappingMethod = 0;             ///< Mapping method (0 = direct, 1 = Shift-JIS, 2 = index table, 3 = paired table)
+    uint16_t startCode = 0;                 ///< First character code covered by the mapping
+    uint16_t endCode = 0;                   ///< Last character code covered by the mapping
+    uint16_t numEntries = 0;                ///< Number of entries in the mapping table
+    std::vector<uint16_t> table;            ///< Mapping table
 };
 
-// Font Glyph Texture Block (0x20 bytes).
+// Font Glyph Texture Block (0x20 bytes header + texture pages).
 struct BfnGly1Block {
-    uint32_t tag = 0x474C5931;              ///< FourCC section tag 'GLY1'
-    uint32_t size = 0;                      ///< Block size in bytes
-    uint16_t startCode = 0;                 ///< First glyph character code
-    uint16_t endCode = 0;                   ///< Last glyph character code
-    uint16_t cellWidth = 0;                 ///< Glyph cell width in pixels
-    uint16_t cellHeight = 0;                ///< Glyph cell height in pixels
-    uint32_t textureSize = 0;               ///< Byte size of sheet texture
-    uint16_t textureFormat = 0;             ///< GX texture format (such as I4, I8, IA4)
-    uint16_t numRows = 0;                   ///< Number of glyph rows per texture sheet
-    uint16_t numColumns = 0;                ///< Number of glyph columns per texture sheet
-    uint16_t textureWidth = 0;              ///< Total texture sheet width in pixels
-    uint16_t textureHeight = 0;             ///< Total texture sheet height in pixels
-    uint16_t padding = 0;                   ///< Alignment padding
-    std::vector<uint8_t> data;              ///< Raw encoded glyph texture sheets
+    uint32_t tag = 0x474C5931;                      ///< FourCC section tag 'GLY1'
+    uint32_t size = 0;                              ///< Block size in bytes (32-byte aligned)
+    uint16_t startCode = 0;                         ///< First glyph character code
+    uint16_t endCode = 0;                           ///< Last glyph character code
+    uint16_t cellWidth = 0;                         ///< Glyph cell width in pixels
+    uint16_t cellHeight = 0;                        ///< Glyph cell height in pixels
+    uint32_t textureSize = 0;                       ///< Byte size of one texture page
+    uint16_t textureFormat = 0;                     ///< GX texture format (such as I4, I8, IA4)
+    uint16_t numRows = 0;                           ///< Number of glyph rows per texture page
+    uint16_t numColumns = 0;                        ///< Number of glyph columns per texture page
+    uint16_t textureWidth = 0;                      ///< Texture page width in pixels
+    uint16_t textureHeight = 0;                     ///< Texture page height in pixels
+    uint16_t padding = 0;                           ///< Alignment padding
+    std::vector<std::vector<uint8_t>> texturePages; ///< One encoded GX texture image per page
+    std::vector<uint8_t> tail;                      ///< Bytes after the final full page
 };
 
 // Generic Font Block Header (0x08 bytes).
