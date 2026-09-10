@@ -437,7 +437,8 @@ int main()
         writer.Close();
 
         auto leFile = ReadFile(roundtripFile);
-        assert(std::memcmp(leFile.data(), "SCRN", 4) == 0);
+        // Export reverses FourCC bytes ('SCRN' -> 'NRCS').
+        assert(std::memcmp(leFile.data(), "NRCS", 4) == 0);
         assert(leFile.size() % 32 == 0);
         std::filesystem::remove(testFile);
         std::filesystem::remove(roundtripFile);

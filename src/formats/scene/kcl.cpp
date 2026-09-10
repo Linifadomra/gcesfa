@@ -125,7 +125,7 @@ void SwapSpatialBlocks(std::vector<uint8_t>& blockData, const gcesfa::formats::K
         uint32_t leafOffset = leafOffsets.back();
         leafOffsets.pop_back();
 
-        size_t curr = leafOffset + 2;
+        size_t curr = leafOffset;
         while (curr + 2 <= dataSize) {
             if (visited[curr]) {
                 break;
