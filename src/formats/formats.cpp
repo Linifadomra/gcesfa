@@ -1,5 +1,6 @@
 #include "gcesfa/formats/formats.hpp"
 
+#include "gcesfa/formats/archives/bun.hpp"
 #include "gcesfa/formats/audio/baa.hpp"
 #include "gcesfa/formats/audio/bas.hpp"
 #include "gcesfa/formats/audio/bct.hpp"
@@ -46,6 +47,7 @@ namespace gcesfa::formats {
 
 void RegisterAll(esfa::interface::Registry& registry)
 {
+    RegisterBun(registry);
     RegisterBti(registry);
     RegisterMsm(registry);
     RegisterPdt(registry);

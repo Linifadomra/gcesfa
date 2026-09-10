@@ -193,7 +193,6 @@ int main()
 
         esfa::interface::Registry registry;
         gcesfa::RegisterDefaultFormats(registry);
-        gcesfa::formats::RegisterBun(registry);
 
         esfa::interface::AssetMeta meta;
         meta.name       = "test_bun_archive";
