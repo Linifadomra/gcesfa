@@ -306,7 +306,6 @@ void ExportKcl(
             writer.Write(b);
             written++;
         }
-        AlignWriter(writer, 4, written);
     }
 }
 

@@ -76,6 +76,15 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParsePlc(
         entry.code4 = reader.ReadUInt32();
     }
 
+    const size_t consumed =
+        sizeof(gcesfa::formats::PlcHeader) +
+        plc->entries.size() * sizeof(gcesfa::formats::PlcEntry);
+    if (meta.size > consumed) {
+        plc->trailing.resize(meta.size - consumed);
+        reader.Read(reinterpret_cast<char*>(plc->trailing.data()),
+                    static_cast<int32_t>(plc->trailing.size()));
+    }
+
     return plc;
 }
 
@@ -105,6 +114,11 @@ void ExportPlc(
         writer.Write(entry.code2);
         writer.Write(entry.code3);
         writer.Write(entry.code4);
+    }
+
+    if (!plc->trailing.empty()) {
+        writer.Write(reinterpret_cast<char*>(plc->trailing.data()),
+                     plc->trailing.size());
     }
 }
 
