@@ -62,7 +62,7 @@ struct BfnWid1Block {
     std::vector<BfnWidthEntry> entries;     ///< Width records; (size - 0x0C) / 2 of them
 };
 
-// Font Character Map Block (0x10 bytes header + method-dependent table).
+// Font Character Map Block (0x12 bytes header + method-dependent table).
 struct BfnMap1Block {
     uint32_t tag = 0x4D415031;              ///< FourCC section tag 'MAP1'
     uint32_t size = 0;                      ///< Block size in bytes (32-byte aligned)
@@ -70,6 +70,7 @@ struct BfnMap1Block {
     uint16_t startCode = 0;                 ///< First character code covered by the mapping
     uint16_t endCode = 0;                   ///< Last character code covered by the mapping
     uint16_t numEntries = 0;                ///< Number of entries in the mapping table
+    uint16_t leading = 0;                   ///< Leading / base lead word
     std::vector<uint16_t> table;            ///< Mapping table
 };
 

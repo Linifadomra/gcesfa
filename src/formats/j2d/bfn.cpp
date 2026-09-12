@@ -35,7 +35,7 @@ uint32_t BlockMetadataSize(gcesfa::formats::BfnBlockKind kind)
     switch (kind) {
     case gcesfa::formats::BfnBlockKind::Inf1: return 20; // 0x14
     case gcesfa::formats::BfnBlockKind::Wid1: return 12; // 0x0C
-    case gcesfa::formats::BfnBlockKind::Map1: return 16; // 0x10
+    case gcesfa::formats::BfnBlockKind::Map1: return 18; // 0x12
     case gcesfa::formats::BfnBlockKind::Gly1: return 32; // 0x20
     default: return 8;
     }
@@ -142,13 +142,14 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBfn(
             item.kind = gcesfa::formats::BfnBlockKind::Map1;
             item.map1.tag = tag;
             item.map1.size = size;
-            if (payload >= 8) {
+            if (payload >= 10) {
                 item.map1.mappingMethod = reader.ReadUInt16();
                 item.map1.startCode = reader.ReadUInt16();
                 item.map1.endCode = reader.ReadUInt16();
                 item.map1.numEntries = reader.ReadUInt16();
+                item.map1.leading = reader.ReadUInt16();
 
-                const uint32_t tableBytes = payload - 8;
+                const uint32_t tableBytes = payload - 10;
                 const uint32_t availWords = tableBytes / 2;
                 const uint32_t wanted = MapTableWordCount(
                     item.map1.mappingMethod, item.map1.startCode,
@@ -310,10 +311,11 @@ void ExportBfn(
             writer.Write(item.map1.startCode);
             writer.Write(item.map1.endCode);
             writer.Write(item.map1.numEntries);
+            writer.Write(item.map1.leading);
             for (uint16_t word : item.map1.table) {
                 writer.Write(word);
             }
-            contentSize = 16 + static_cast<uint32_t>(item.map1.table.size() * 2);
+            contentSize = 18 + static_cast<uint32_t>(item.map1.table.size() * 2);
             break;
         }
 

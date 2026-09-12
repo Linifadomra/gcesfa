@@ -131,6 +131,12 @@ void ExportBck(
         totalFileSize += blockSize;
     }
 
+    uint32_t soundOffset = 0xFFFFFFFF;
+    if (!bck->trailing.empty()) {
+        soundOffset = totalFileSize;
+        totalFileSize += static_cast<uint32_t>(bck->trailing.size());
+    }
+
     // 2. Write File Header (32 bytes)
     gcesfa::utils::WriteFourCC(writer, bck->header.magic1);
     gcesfa::utils::WriteFourCC(writer, bck->header.magic2);
@@ -144,7 +150,11 @@ void ExportBck(
                                   (static_cast<uint32_t>(bck->header.svnRevision[13]) << 16) |
                                   (static_cast<uint32_t>(bck->header.svnRevision[14]) << 8)  |
                                   static_cast<uint32_t>(bck->header.svnRevision[15]);
-        writer.Write(someDataOffset);
+        if (someDataOffset != 0xFFFFFFFF && soundOffset != 0xFFFFFFFF) {
+            writer.Write(soundOffset);
+        } else {
+            writer.Write(someDataOffset);
+        }
     } else {
         for (size_t i = 12; i < 16; ++i) {
             writer.Write(bck->header.svnRevision[i]);
