@@ -177,6 +177,7 @@ void SwapAssets(
     ProgressInformation cursor = progress;
     cursor.status = SwapStatus::Incomplete;
     ProgressTracker::Instance().Reset(cursor);
+    WriteProgressJournal(output_dir, cursor);
 
     if (num_threads == 0) {
         num_threads = std::thread::hardware_concurrency();
