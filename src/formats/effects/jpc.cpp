@@ -22,6 +22,7 @@
 #include "esfa/processing/binary/reader.hpp"
 #include "esfa/processing/binary/writer.hpp"
 #include "esfa/processing/stream/stream.hpp"
+#include "gcesfa/utils/error_utils.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
 
 namespace {
@@ -271,6 +272,10 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
 
     // 1. Read Header
     jpc->magic = reader.ReadUInt32();
+    if (jpc->magic != 0x4A504143 && jpc->magic != 0x4A50414E && jpc->magic != 0x4A504331) { // 'JPAC', 'JPAN', 'JPC1'
+        throw std::runtime_error("ParseJpc: Invalid header signature, expected 'JPAC'/'JPAN'/'JPC1', got " +
+                                 gcesfa::utils::FormatFourCC(jpc->magic));
+    }
     jpc->version = reader.ReadUInt32();
     uint16_t numParticles = reader.ReadUInt16();
     uint16_t numTextures = reader.ReadUInt16();

@@ -11,7 +11,7 @@
 #include "gcesfa/formats/j3d/blk.hpp"
 #include "gcesfa/utils/j3d_anim_swap.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
-
+#include "gcesfa/utils/error_utils.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -36,7 +36,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlk(
     reader.SetEndianness(esfa::bit::Endianness::Big);
 
     if (meta.size < 32) {
-        throw std::runtime_error("BLK file size too small for header");
+        throw std::runtime_error("BLK file size too small for header (minimum 32 bytes)");
     }
 
     auto blk = std::make_shared<gcesfa::formats::BlkFile>();
@@ -46,6 +46,13 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlk(
     blk->header.magic2 = reader.ReadUInt32();
     blk->header.fileSize = reader.ReadUInt32();
     blk->header.blockNum = reader.ReadUInt32();
+
+    if (blk->header.magic1 != 0x4A334431 && blk->header.magic1 != 0x4A334432) { // 'J3D1' / 'J3D2'
+        throw std::runtime_error(
+            "ParseBlk: Invalid magic1 " + gcesfa::utils::FormatFourCC(blk->header.magic1) +
+            ", expected 'J3D1' / 'J3D2'");
+    }
+
     for (size_t i = 0; i < 16; ++i) {
         blk->header.svnRevision[i] = reader.ReadUByte();
     }

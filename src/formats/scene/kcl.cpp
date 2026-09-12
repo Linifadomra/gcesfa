@@ -151,6 +151,10 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseKcl(
     const esfa::interface::AssetMeta& meta,
     std::any& /*ctx*/)
 {
+    if (meta.size < 56) {
+        throw std::runtime_error("ParseKcl: file size too small for 56-byte header");
+    }
+
     auto kcl = std::make_shared<gcesfa::formats::KclFile>();
 
     // 1. Read Header (56 bytes)

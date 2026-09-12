@@ -42,6 +42,10 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseDzb(
 {
     reader.SetEndianness(esfa::bit::Endianness::Big);
 
+    if (meta.size < 52) {
+        throw std::runtime_error("ParseDzb: file size too small for 52-byte header");
+    }
+
     auto dzb = std::make_shared<gcesfa::formats::DzbFile>();
 
     // 1. Read Header (52 bytes)

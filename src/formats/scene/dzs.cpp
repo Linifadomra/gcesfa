@@ -598,13 +598,17 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseDzs(
 {
     reader.SetEndianness(esfa::bit::Endianness::Big);
 
+    if (meta.size < 4) {
+        throw std::runtime_error("ParseDzs: file size too small for header");
+    }
+
     const bool isRoomNumberedDzs = IsRoomNumberedDzsName(meta.sourceFile.filename().string());
 
     auto dzs = std::make_shared<gcesfa::formats::DzsFile>();
 
     dzs->chunkCount = reader.ReadUInt32();
-    if (dzs->chunkCount > 5000) {
-        throw std::runtime_error("ParseDzs: invalid chunk count");
+    if (dzs->chunkCount > 5000 || (4 + static_cast<size_t>(dzs->chunkCount) * 12) > meta.size) {
+        throw std::runtime_error("ParseDzs: invalid chunk count " + std::to_string(dzs->chunkCount));
     }
 
     struct RawHeader {

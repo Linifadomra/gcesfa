@@ -10,6 +10,7 @@
 
 #include "gcesfa/formats/j3d/bmd.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
+#include "gcesfa/utils/error_utils.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -36,7 +37,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmd(
     reader.SetEndianness(esfa::bit::Endianness::Big);
 
     if (meta.size < 32) {
-        throw std::runtime_error("BMD/BDL file size too small for header");
+        throw std::runtime_error("BMD/BDL file size too small for header (minimum 32 bytes)");
     }
 
     auto bmd = std::make_shared<gcesfa::formats::BmdFile>();
@@ -46,6 +47,13 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmd(
     bmd->header.magic2 = reader.ReadUInt32();
     bmd->header.fileSize = reader.ReadUInt32();
     bmd->header.blockNum = reader.ReadUInt32();
+
+    if (bmd->header.magic1 != 0x4A334431 && bmd->header.magic1 != 0x4A334432) { // 'J3D1' / 'J3D2'
+        throw std::runtime_error(
+            "ParseBmd: Invalid magic1 " + gcesfa::utils::FormatFourCC(bmd->header.magic1) +
+            ", expected 'J3D1' / 'J3D2'");
+    }
+
     for (size_t i = 0; i < 16; ++i) {
         bmd->header.svnRevision[i] = reader.ReadUByte();
     }
