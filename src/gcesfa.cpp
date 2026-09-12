@@ -192,11 +192,20 @@ void SwapAssets(
     auto worker = [&]() {
         esfa::Processor processor(registry);
 
+        // 4MB per-thread scratch buffer for bump allocations
+        constexpr std::size_t kScratchBufferSize = 4 * 1024 * 1024;
+        std::vector<std::byte> scratchBuffer(kScratchBufferSize);
+
         while (true) {
             std::size_t i = nextIndex.fetch_add(1);
             if (i >= catalog.size()) {
                 break;
             }
+
+            // Reset PMR scratch bump allocator per asset
+            std::pmr::monotonic_buffer_resource memResource(
+                scratchBuffer.data(), scratchBuffer.size(),
+                std::pmr::null_memory_resource());
 
             const auto& meta = catalog[i];
             const auto& format = meta.name;
@@ -219,7 +228,7 @@ void SwapAssets(
                     destFile.string().c_str(),
                     meta.size);
 
-                std::any ctx = GcContext{ const_cast<esfa::interface::Registry*>(&registry) };
+                std::any ctx = GcContext{ const_cast<esfa::interface::Registry*>(&registry), &memResource };
 
                 std::shared_ptr<esfa::interface::ParsedAsset> asset;
 
@@ -255,6 +264,7 @@ void SwapAssets(
                     }
                     else
                     {
+                        // Direct streaming from bounded file stream into parser without full in-memory file copying
                         asset = processor.ParseAsset(
                             format,
                             bounded,
@@ -265,6 +275,7 @@ void SwapAssets(
                 }
                 else
                 {
+                    // Direct streaming from bounded file stream
                     asset = processor.ParseAsset(
                         format,
                         bounded,
@@ -277,6 +288,7 @@ void SwapAssets(
                 fileStream->Close();
                 fileStream.reset();
 
+                // Direct streaming export to destination file
                 processor.ExportAsset(
                     format,
                     std::move(asset),
