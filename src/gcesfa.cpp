@@ -8,6 +8,7 @@
 #include "esfa/processing/stream/file_stream.hpp"
 #include "esfa/processing/stream/bounded_stream.hpp"
 #include "esfa/processing/stream/memory_stream.hpp"
+#include "esfa/processing/stream/memory_view_stream.hpp"
 
 #include "gcesfa/gcesfa.hpp"
 #include "gcesfa/search/search.hpp"
@@ -18,6 +19,7 @@
 #include "gcesfa/formats/formats.hpp"
 #include "gcesfa/context.hpp"
 #include "gcesfa/utils/error_utils.hpp"
+#include "gcesfa/utils/mmap.hpp"
 
 #include "_progress_writer.hpp"
 
@@ -232,23 +234,21 @@ void SwapAssets(
 
                 std::shared_ptr<esfa::interface::ParsedAsset> asset;
 
-                auto fileStream = std::make_shared<esfa::stream::FileStream>(
-                    meta.sourceFile, esfa::stream::FileMode::Read);
-                auto bounded = std::make_shared<esfa::stream::BoundedStream>(
-                    fileStream, meta.offset, meta.size);
+                std::error_code ec;
+                std::shared_ptr<utils::MemoryMapping> mapping;
+                if (std::filesystem::is_regular_file(meta.sourceFile, ec) && meta.size > 0) {
+                    try {
+                        auto m = std::make_shared<utils::MemoryMapping>(meta.sourceFile, meta.offset, meta.size);
+                        if (m->IsValid()) {
+                            mapping = std::move(m);
+                        }
+                    } catch (...) {}
+                }
 
-                if (meta.size >= 16)
-                {
-                    uint8_t header[16];
-                    bounded->Read(reinterpret_cast<char*>(header), sizeof(header));
-                    bounded->Seek(0, esfa::stream::SeekOffsetType::Start);
-
-                    if (compression::IsYaz0(header, sizeof(header)))
-                    {
-                        std::vector<uint8_t> compressed(meta.size);
-                        bounded->Read(reinterpret_cast<char*>(compressed.data()), meta.size);
-
-                        std::vector<uint8_t> decompressed = compression::DecompressYaz0(compressed);
+                if (mapping) {
+                    auto span = mapping->GetSpan();
+                    if (span.size() >= 16 && compression::IsYaz0(span.data(), 16)) {
+                        std::vector<uint8_t> decompressed = compression::DecompressYaz0(span.data(), span.size());
                         auto memStream = std::make_shared<esfa::stream::MemoryStream>(std::move(decompressed));
 
                         esfa::interface::AssetMeta decompMeta = meta;
@@ -261,10 +261,52 @@ void SwapAssets(
                             decompMeta,
                             ctx,
                             esfa::bit::Endianness::Big);
+                    } else {
+                        auto viewStream = std::make_shared<esfa::stream::MemoryViewStream>(span);
+                        asset = processor.ParseAsset(
+                            format,
+                            viewStream,
+                            meta,
+                            ctx,
+                            esfa::bit::Endianness::Big);
                     }
-                    else
-                    {
-                        // Direct streaming from bounded file stream into parser without full in-memory file copying
+                } else {
+                    auto fileStream = std::make_shared<esfa::stream::FileStream>(
+                        meta.sourceFile, esfa::stream::FileMode::Read);
+                    auto bounded = std::make_shared<esfa::stream::BoundedStream>(
+                        fileStream, meta.offset, meta.size);
+
+                    if (meta.size >= 16) {
+                        uint8_t header[16];
+                        bounded->Read(reinterpret_cast<char*>(header), sizeof(header));
+                        bounded->Seek(0, esfa::stream::SeekOffsetType::Start);
+
+                        if (compression::IsYaz0(header, sizeof(header))) {
+                            std::vector<uint8_t> compressed(meta.size);
+                            bounded->Read(reinterpret_cast<char*>(compressed.data()), meta.size);
+
+                            std::vector<uint8_t> decompressed = compression::DecompressYaz0(compressed);
+                            auto memStream = std::make_shared<esfa::stream::MemoryStream>(std::move(decompressed));
+
+                            esfa::interface::AssetMeta decompMeta = meta;
+                            decompMeta.offset = 0;
+                            decompMeta.size = static_cast<uint32_t>(memStream->GetBuffer().size());
+
+                            asset = processor.ParseAsset(
+                                format,
+                                memStream,
+                                decompMeta,
+                                ctx,
+                                esfa::bit::Endianness::Big);
+                        } else {
+                            asset = processor.ParseAsset(
+                                format,
+                                bounded,
+                                meta,
+                                ctx,
+                                esfa::bit::Endianness::Big);
+                        }
+                    } else {
                         asset = processor.ParseAsset(
                             format,
                             bounded,
@@ -272,21 +314,11 @@ void SwapAssets(
                             ctx,
                             esfa::bit::Endianness::Big);
                     }
-                }
-                else
-                {
-                    // Direct streaming from bounded file stream
-                    asset = processor.ParseAsset(
-                        format,
-                        bounded,
-                        meta,
-                        ctx,
-                        esfa::bit::Endianness::Big);
-                }
 
-                bounded.reset();
-                fileStream->Close();
-                fileStream.reset();
+                    bounded.reset();
+                    fileStream->Close();
+                    fileStream.reset();
+                }
 
                 // Direct streaming export to destination file
                 processor.ExportAsset(

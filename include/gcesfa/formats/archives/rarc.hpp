@@ -4,6 +4,7 @@
  * @file rarc.hpp
  *
  * Data model and reader/writer for the Nintendo RARC (.arc) archive format.
+ * Uses mmap and std::span for zero-copy file entry access.
  *
  * References:
  *  - http://wiki.tockdom.com/wiki/RARC_(File_Format)
@@ -12,6 +13,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -40,7 +43,19 @@ struct RarcFileEntry {
     uint32_t dataSize = 0;                 ///< File data size in bytes (or node size if directory)
     uint32_t reserved = 0;                 ///< Reserved alignment field (0)
     std::string name;                      ///< Resolved file or directory name string
-    std::vector<uint8_t> data;             ///< File binary payload
+
+    std::span<const uint8_t> data;         ///< File binary payload span (view into mapped memory or ownedBuffer)
+    std::vector<uint8_t> ownedBuffer;      ///< Owning storage when payload is modified / decompressed
+
+    void SetView(std::span<const uint8_t> span) {
+        ownedBuffer.clear();
+        data = span;
+    }
+
+    void SetOwned(std::vector<uint8_t> bytes) {
+        ownedBuffer = std::move(bytes);
+        data = std::span<const uint8_t>(ownedBuffer.data(), ownedBuffer.size());
+    }
 };
 
 // U8 Archive Node Header (0x0C bytes).
@@ -50,13 +65,29 @@ struct U8Node {
     uint32_t dataOffset = 0;               ///< File: absolute offset to data; Directory: parent directory index
     uint32_t size = 0;                     ///< File: data size; Directory: next node index (or total nodes for root)
     std::string name;                      ///< Resolved node name string
-    std::vector<uint8_t> data;             ///< File payload (if file)
+
+    std::span<const uint8_t> data;         ///< File payload span (view into mapped memory or ownedBuffer)
+    std::vector<uint8_t> ownedBuffer;      ///< Owning storage when payload is modified / decompressed
+
+    void SetView(std::span<const uint8_t> span) {
+        ownedBuffer.clear();
+        data = span;
+    }
+
+    void SetOwned(std::vector<uint8_t> bytes) {
+        ownedBuffer = std::move(bytes);
+        data = std::span<const uint8_t>(ownedBuffer.data(), ownedBuffer.size());
+    }
 };
 
 // Top-Level Asset Representation for .arc and .szs (RARC / U8) archive files.
 class RarcArchive : public esfa::interface::ParsedAsset {
 public:
     bool isU8 = false;                     ///< True if loaded from U8 archive format
+
+    // Memory holder keeping mmap or decompressed memory alive
+    std::shared_ptr<void> mappedMemoryHolder; ///< Keeps mmap / backing resources alive
+    std::vector<uint8_t> backingStorage;      ///< Decompressed root or in-memory backing storage
 
     // U8 Archive Fields
     uint32_t u8RootNodeOffset = 0x20;      ///< U8 root node offset
@@ -88,7 +119,8 @@ public:
     std::vector<RarcNode> nodes;           ///< Directory nodes
     std::vector<RarcFileEntry> fileEntries;///< File entries
     std::vector<uint8_t> stringTable;      ///< String table byte pool
-    std::vector<uint8_t> rawPassthrough;   ///< Raw passthrough data payload
+    std::span<const uint8_t> rawPassthrough; ///< Raw passthrough data payload span
+    std::vector<uint8_t> ownedRawPassthrough;
 };
 
 void SwapRarcInPlace(uint8_t* data, size_t size, bool dataIsBigEndian = true);
