@@ -136,11 +136,11 @@ std::vector<uint8_t> CreateHierarchicalKcl()
         PushU32BE(buf, 0x80000020);
     }
 
-    // Offset 36..43: Leaf List 1 (Prism 1, Prism 2, 0)
-    PushU16BE(buf, 0x0001);
-    PushU16BE(buf, 0x0002);
-    PushU16BE(buf, 0x0000);
-    PushU16BE(buf, 0x0000);
+    // Offset 36..43: Leaf List 1 (Header/Count word = 0, followed by Prism 1, Prism 2, 0)
+    PushU16BE(buf, 0x0000); // Leaf list count / dummy header (at leafOffset)
+    PushU16BE(buf, 0x0001); // Prism 1 (at leafOffset + 2)
+    PushU16BE(buf, 0x0002); // Prism 2 (at leafOffset + 4)
+    PushU16BE(buf, 0x0000); // Terminator 0 (at leafOffset + 6)
 
     return buf;
 }
@@ -205,10 +205,12 @@ int main()
         uint32_t child0 = *reinterpret_cast<const uint32_t*>(&exportedBytes[blockStart + 4]);
         assert(child0 == 0x80000020);
 
-        // Leaf List at blockStart + 36 should have prism 1, prism 2, 0 in Little-Endian uint16:
-        uint16_t leafPrism1 = *reinterpret_cast<const uint16_t*>(&exportedBytes[blockStart + 36]);
-        uint16_t leafPrism2 = *reinterpret_cast<const uint16_t*>(&exportedBytes[blockStart + 38]);
-        uint16_t leafTerm = *reinterpret_cast<const uint16_t*>(&exportedBytes[blockStart + 40]);
+        // Leaf List at blockStart + 36: header word at +36, prism 1 at +38, prism 2 at +40, 0 at +42 in Little-Endian uint16:
+        uint16_t leafHeader = *reinterpret_cast<const uint16_t*>(&exportedBytes[blockStart + 36]);
+        uint16_t leafPrism1 = *reinterpret_cast<const uint16_t*>(&exportedBytes[blockStart + 38]);
+        uint16_t leafPrism2 = *reinterpret_cast<const uint16_t*>(&exportedBytes[blockStart + 40]);
+        uint16_t leafTerm = *reinterpret_cast<const uint16_t*>(&exportedBytes[blockStart + 42]);
+        assert(leafHeader == 0);
         assert(leafPrism1 == 1);
         assert(leafPrism2 == 2);
         assert(leafTerm == 0);
