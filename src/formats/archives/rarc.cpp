@@ -22,6 +22,7 @@
 #include "esfa/processing/stream/memory_stream.hpp"
 #include "esfa/interface/registry.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
+#include "gcesfa/utils/error_utils.hpp"
 
 namespace {
 
@@ -145,10 +146,14 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
                     node.data = DecompressYaz0(node.data.data(), node.data.size());
                     node.size = static_cast<uint32_t>(node.data.size());
                 } catch (const std::exception& e) {
+                    std::string fourcc = gcesfa::utils::FormatFourCCFromBytes(node.data.data(), node.data.size());
                     gcesfa::log(
                         gcesfa::LogLevel::Warning,
-                        "[GCESFA] Failed to decompress inner Yaz0 U8 asset '%s': %s",
-                        node.name.c_str(), e.what());
+                        "[GCESFA] Failed to decompress inner Yaz0 U8 asset (format: 'yaz0', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
+                        (meta.sourceFile / node.name).string().c_str(),
+                        node.dataOffset, node.dataOffset,
+                        fourcc.c_str(),
+                        e.what());
                 }
             }
 
@@ -242,10 +247,15 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
                         "[GCESFA] U8 nested asset '%s' (%s) swapped -> %zu bytes",
                         node.name.c_str(), ext.c_str(), node.data.size());
                 } catch (const std::exception& e) {
+                    std::string fourcc = gcesfa::utils::FormatFourCCFromBytes(node.data.data(), node.data.size());
                     gcesfa::log(
                         gcesfa::LogLevel::Warning,
-                        "[GCESFA] Failed to swap nested asset '%s' in '%s': %s",
-                        node.name.c_str(), meta.sourceFile.string().c_str(), e.what());
+                        "[GCESFA] Failed to swap nested asset (format: '%s', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
+                        ext.c_str(),
+                        (meta.sourceFile / node.name).string().c_str(),
+                        node.dataOffset, node.dataOffset,
+                        fourcc.c_str(),
+                        e.what());
                 }
             }
         }
@@ -427,10 +437,15 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                     entry.typeFlags &= ~0x84;
                     entry.dataSize = static_cast<uint32_t>(entry.data.size());
                 } catch (const std::exception& e) {
+                    const uint32_t fileAbsOffset = absFileDataBase + entry.dataOffset;
+                    std::string fourcc = gcesfa::utils::FormatFourCCFromBytes(entry.data.data(), entry.data.size());
                     gcesfa::log(
                         gcesfa::LogLevel::Warning,
-                        "[GCESFA] Failed to decompress inner Yaz0 asset '%s': %s",
-                        entry.name.c_str(), e.what());
+                        "[GCESFA] Failed to decompress inner Yaz0 asset (format: 'yaz0', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
+                        (meta.sourceFile / entry.name).string().c_str(),
+                        fileAbsOffset, fileAbsOffset,
+                        fourcc.c_str(),
+                        e.what());
                 }
             }
 
@@ -526,10 +541,16 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                         "[GCESFA] RARC nested asset '%s' (%s) swapped -> %zu bytes",
                         entry.name.c_str(), ext.c_str(), entry.data.size());
                 } catch (const std::exception& e) {
+                    const uint32_t fileAbsOffset = absFileDataBase + entry.dataOffset;
+                    std::string fourcc = gcesfa::utils::FormatFourCCFromBytes(entry.data.data(), entry.data.size());
                     gcesfa::log(
                         gcesfa::LogLevel::Warning,
-                        "[GCESFA] Failed to swap nested asset '%s' in '%s': %s",
-                        entry.name.c_str(), meta.sourceFile.string().c_str(), e.what());
+                        "[GCESFA] Failed to swap nested asset (format: '%s', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
+                        ext.c_str(),
+                        (meta.sourceFile / entry.name).string().c_str(),
+                        fileAbsOffset, fileAbsOffset,
+                        fourcc.c_str(),
+                        e.what());
                 }
             }
         }

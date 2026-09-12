@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <fstream>
 #include <limits>
 
 #include "esfa/esfa.hpp"
@@ -14,6 +15,7 @@
 
 #include "gcesfa/formats/formats.hpp"
 #include "gcesfa/context.hpp"
+#include "gcesfa/utils/error_utils.hpp"
 
 #include "_progress_writer.hpp"
 
@@ -272,11 +274,28 @@ void SwapAssets(
         }
         catch (const std::exception& e)
         {
+            std::string fourccStr = "<unknown>";
+            try {
+                std::ifstream peekFile(meta.sourceFile, std::ios::binary);
+                if (peekFile) {
+                    peekFile.seekg(meta.offset);
+                    uint8_t hdr[4] = {0};
+                    peekFile.read(reinterpret_cast<char*>(hdr), 4);
+                    std::streamsize readBytes = peekFile.gcount();
+                    if (readBytes > 0) {
+                        fourccStr = utils::FormatFourCCFromBytes(hdr, static_cast<size_t>(readBytes));
+                    }
+                }
+            } catch (...) {}
+
             gcesfa::log(
                 gcesfa::LogLevel::Error,
-                "[GCESFA] [%zu/%zu] failed swapping '%s': %s",
+                "[GCESFA] [%zu/%zu] failed swapping (format: '%s', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
                 i + 1, catalog.size(),
+                format.c_str(),
                 meta.sourceFile.string().c_str(),
+                meta.offset, meta.offset,
+                fourccStr.c_str(),
                 e.what());
 
             cursor.status = SwapStatus::Incomplete;
@@ -287,11 +306,28 @@ void SwapAssets(
         }
         catch (...)
         {
+            std::string fourccStr = "<unknown>";
+            try {
+                std::ifstream peekFile(meta.sourceFile, std::ios::binary);
+                if (peekFile) {
+                    peekFile.seekg(meta.offset);
+                    uint8_t hdr[4] = {0};
+                    peekFile.read(reinterpret_cast<char*>(hdr), 4);
+                    std::streamsize readBytes = peekFile.gcount();
+                    if (readBytes > 0) {
+                        fourccStr = utils::FormatFourCCFromBytes(hdr, static_cast<size_t>(readBytes));
+                    }
+                }
+            } catch (...) {}
+
             gcesfa::log(
                 gcesfa::LogLevel::Error,
-                "[GCESFA] [%zu/%zu] failed swapping '%s': unknown error",
+                "[GCESFA] [%zu/%zu] failed swapping (format: '%s', path: '%s', offset: 0x%X (%u), FourCC: %s): unknown error",
                 i + 1, catalog.size(),
-                meta.sourceFile.string().c_str());
+                format.c_str(),
+                meta.sourceFile.string().c_str(),
+                meta.offset, meta.offset,
+                fourccStr.c_str());
 
             cursor.status = SwapStatus::Incomplete;
             cursor.failedOn = relSource;
