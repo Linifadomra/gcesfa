@@ -9,10 +9,10 @@
  *  - JSystem / JStudio / stb-data.h
  *  - https://pikmintkb.com/wiki/STB_file
  *
- * All multi-byte integers in file streams are big-endian.
+ * All multi-byte integers in file streams are big-endian. The 'STB\0' signature
+ * is reversed on export so the runtime, which compares it as a native u32, matches.
  */
 
-#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -32,36 +32,15 @@ constexpr uint32_t kStbBlockParticle = 0x4A505443u;       ///< 'JPTC'
 constexpr uint32_t kStbBlockFunctionValue = 0x4A465642u;  ///< 'JFVB'
 constexpr uint32_t kStbBlockControl = 0x4A435442u;        ///< 'JCTB'
 
-constexpr uint16_t kStbByteOrderMark = 0xFEFFu;
+constexpr uint16_t kStbByteOrderMark = 0xFEFFu;           ///< Byte order mark at offset 0x04
 
-// STB target descriptor (0x10 bytes at file offset 0x10).
-struct StbTarget {
-    std::array<char, 8> name{};             ///< Always (?) "jstudio"
-    std::array<uint16_t, 3> unknown08{};    ///< Unknown block
-    uint16_t targetVersion = 0;             ///< JStudio target version (6 in Twilight Princess)
-};
-
-// STB File Header (0x20 bytes).
-struct StbHeader {
-    std::array<char, 4> signature{};        ///< Magic identifier 'STB\0'
-    uint16_t byteOrder = kStbByteOrderMark; ///< Byte order mark, 0xFEFF
-    uint16_t version = 0;                   ///< STB format version
-    uint32_t fileSize = 0;                  ///< Total file size in bytes
-    uint32_t blockCount = 0;                ///< Number of blocks following the header
-    StbTarget target;                       ///< Target runtime descriptor
-};
-
-// STB content block (0x08 byte header plus payload).
-struct StbBlock {
-    uint32_t size = 0;                      ///< Total block size in bytes, including this header
-    uint32_t type = 0;                      ///< Block type FourCC
-    std::vector<uint8_t> payload;           ///< Block body after the size and type words
-};
-
+/**
+ * Whole-file payload. STB is swapped in place rather than decomposed into a
+ * model, so the block structure is walked during the swap and not retained.
+ */
 class StbFile : public esfa::interface::ParsedAsset {
 public:
-    StbHeader header;
-    std::vector<StbBlock> blocks;
+    std::vector<uint8_t> data;              ///< Complete file image, swapped in place
 };
 
 void RegisterStb(esfa::interface::Registry& registry);
