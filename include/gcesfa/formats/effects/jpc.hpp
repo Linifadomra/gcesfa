@@ -27,7 +27,7 @@ struct JpaBlock {
     std::vector<uint8_t> data;              ///< Raw block payload excluding 8-byte header
 };
 
-// JPA Particle Resource Header (0x08 bytes).
+// JPA Particle Resource Header.
 struct JpaResource {
     uint16_t resourceId = 0;                ///< User index / particle effect ID
     uint16_t numBlocks = 0;                 ///< Number of sub-blocks in resource
@@ -35,6 +35,7 @@ struct JpaResource {
     uint8_t keyBlockNum = 0;                ///< Count of KFA1 keyframe blocks
     uint8_t tdb1Num = 0;                    ///< Count of TDB1 texture database blocks
     uint8_t padding = 0;                    ///< Reserved padding byte
+    std::vector<uint8_t> rawHeader;         ///< 0x20-byte JEFF header for JPAC1-00
     std::vector<JpaBlock> blocks;           ///< Sub-blocks in this JPA resource
 };
 
