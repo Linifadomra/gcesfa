@@ -5,6 +5,16 @@
  *
  * Data model and reader/writer for Nintendo JSystem JPC particle container and JPA particle formats.
  *
+ * ## Version Overview
+ *
+ * | Game | Version / Magic | Header Size | Description |
+ * |------|-----------------|-------------|-------------|
+ * | Super Mario Sunshine | `JEFFjpa1` | 0x20 | Early standalone JPA |
+ * | The Legend of Zelda: The Wind Waker | `JPAC1-00` | 0x20 | 0x20-byte JEFF particle sub-headers |
+ * | Pikmin 2 | `JPAC1-00` / `JPAC2-10` | 0x20 / 0x10 | `JPAC1-00` effects (`eff_*.jpc`), tools support `2-10` |
+ * | Mario Kart: Double Dash!!, The Legend of Zelda: Twilight Princess, Super Mario Galaxy, Super Mario Galaxy 2 | `JPAC2-10` | 0x10 | Compact 8-byte particle sub-headers |
+ * | The Legend of Zelda: Skyward Sword | `JPAC2-11` | 0x10 | Minor revision |
+ *
  * References:
  *  - https://github.com/LagoLunatic/GCFT
  *  - JSystem JParticle (JPAResourceLoader.h, JPAResourceManager.h, JPATexture.h)
