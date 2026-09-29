@@ -172,6 +172,58 @@ void ExportBcsv(
 
 namespace gcesfa::formats {
 
+bool LooksLikeBcsv(const uint8_t* data, size_t size)
+{
+    constexpr size_t kMaxFields = 0x400;
+    constexpr size_t kMaxEntrySize = 0x10000;
+    constexpr uint8_t kMaxType = 6;
+
+    if (data == nullptr || size < kHeaderSize) {
+        return false;
+    }
+
+    const uint32_t entryCount = ReadBE32(data + 0x00);
+    const uint32_t fieldCount = ReadBE32(data + 0x04);
+    const uint32_t dataOffset = ReadBE32(data + 0x08);
+    const uint32_t entrySize = ReadBE32(data + 0x0C);
+
+    if (fieldCount == 0 || fieldCount > kMaxFields) {
+        return false;
+    }
+    if (dataOffset != kHeaderSize + static_cast<uint64_t>(fieldCount) * kItemSize) {
+        return false;
+    }
+    if (entrySize == 0 || entrySize > kMaxEntrySize || entrySize % 4 != 0) {
+        return false;
+    }
+    if (dataOffset > size || static_cast<uint64_t>(dataOffset) + static_cast<uint64_t>(entryCount) * entrySize > size) {
+        return false;
+    }
+
+    for (uint32_t i = 0; i < fieldCount; ++i) {
+        const uint8_t* item = data + kHeaderSize + static_cast<size_t>(i) * kItemSize;
+        const uint16_t offset = static_cast<uint16_t>((static_cast<uint16_t>(item[0x08]) << 8) | item[0x09]);
+        const uint8_t type = item[0x0B];
+        if (type > kMaxType) {
+            return false;
+        }
+
+        size_t width = 1;
+        if (type == kTypeShort) {
+            width = 2;
+        } else if (type == 1) {
+            width = 32;
+        } else if (TypeWidth(type) != 0) {
+            width = TypeWidth(type);
+        }
+        if (static_cast<size_t>(offset) + width > entrySize) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 void RegisterBcsv(esfa::interface::Registry& registry)
 {
     registry.RegisterReader("bcsv", ParseBcsv);

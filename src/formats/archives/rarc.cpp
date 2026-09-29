@@ -13,6 +13,7 @@
 #include <string_view>
 
 #include "gcesfa/formats/archives/rarc.hpp"
+#include "gcesfa/formats/scene/bcsv.hpp"
 #include "gcesfa/compression/yaz0.hpp"
 #include "gcesfa/context.hpp"
 #include "gcesfa/logger.hpp"
@@ -215,6 +216,8 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
                                node.data[2] == 0xAF && node.data[3] == 0x30)
                     {
                         ext = "tpl";
+                    } else if (gcesfa::formats::LooksLikeBcsv(node.data.data(), node.data.size())) {
+                        ext = "bcsv";
                     }
                 }
             }
@@ -505,6 +508,8 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                                entry.data[2] == 0xAF && entry.data[3] == 0x30)
                     {
                         ext = "tpl";
+                    } else if (gcesfa::formats::LooksLikeBcsv(entry.data.data(), entry.data.size())) {
+                        ext = "bcsv";
                     }
                 }
             }

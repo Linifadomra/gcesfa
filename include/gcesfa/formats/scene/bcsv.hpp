@@ -17,4 +17,8 @@ public:
 
 void RegisterBcsv(esfa::interface::Registry& registry);
 
+/// BCSV has no magic, the entry data must start
+/// right after the field table and every field must fit inside its entry.
+bool LooksLikeBcsv(const uint8_t* data, size_t size);
+
 } // namespace gcesfa::formats
