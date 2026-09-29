@@ -7,6 +7,7 @@
 #include "gcesfa/formats/audio/pdt.hpp"
 #include "gcesfa/formats/audio/wsys.hpp"
 #include "gcesfa/formats/archives/rarc.hpp"
+#include "gcesfa/formats/camera/canm.hpp"
 #include "gcesfa/formats/effects/jpc.hpp"
 #include "gcesfa/formats/j2d/bfn.hpp"
 #include "gcesfa/formats/j2d/blo.hpp"
@@ -68,6 +69,7 @@ void RegisterAll(esfa::interface::Registry& registry)
     RegisterRlyt(registry);
     RegisterBrfnt(registry);
     RegisterRlan(registry);
+    RegisterCanm(registry);
     RegisterTpl(registry);
 }
 
