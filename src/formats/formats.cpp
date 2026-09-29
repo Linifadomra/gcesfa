@@ -23,11 +23,14 @@
 #include "gcesfa/formats/j3d/btp.hpp"
 #include "gcesfa/formats/j3d/bva.hpp"
 #include "gcesfa/formats/jstudio/stb.hpp"
+#include "gcesfa/formats/nw4r/rlyt.hpp"
+#include "gcesfa/formats/nw4r/rlan.hpp"
 #include "gcesfa/formats/scene/dat.hpp"
 #include "gcesfa/formats/scene/dzb.hpp"
 #include "gcesfa/formats/scene/dzs.hpp"
 #include "gcesfa/formats/scene/kcl.hpp"
 #include "gcesfa/formats/scene/plc.hpp"
+#include "gcesfa/formats/tpl.hpp"
 
 namespace gcesfa::formats {
 
@@ -59,6 +62,9 @@ void RegisterAll(esfa::interface::Registry& registry)
     RegisterBfn(registry);
     RegisterBaa(registry);
     RegisterStb(registry);
+    RegisterRlyt(registry);
+    RegisterRlan(registry);
+    RegisterTpl(registry);
 }
 
 } // namespace gcesfa::formats
