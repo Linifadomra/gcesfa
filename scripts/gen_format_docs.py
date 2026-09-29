@@ -53,6 +53,7 @@ class HeaderDoc:
     filename: str
     title: str
     description: str
+    warnings: List[str] = field(default_factory=list)
     references: List[str] = field(default_factory=list)
     structs: List[StructDoc] = field(default_factory=list)
 
@@ -185,6 +186,11 @@ def parse_header_file(file_path: Path) -> HeaderDoc:
             clean = re.sub(r"^\s*\*\s?", "", line).strip()
             if not clean or clean.startswith("@file"):
                 continue
+            if clean.startswith("@warning"):
+                warning = clean[len("@warning"):].strip()
+                if warning:
+                    doc.warnings.append(clean_description(warning))
+                continue
             if "References:" in clean or "References" in clean:
                 in_ref = True
                 continue
@@ -295,6 +301,11 @@ def generate_markdown(doc: HeaderDoc) -> str:
     md.append(f"# {doc.title}\n")
     if doc.description:
         md.append(f"{doc.description}\n")
+
+    for warning in doc.warnings:
+        md.append(f"> **Warning:** {warning}")
+    if doc.warnings:
+        md.append("")
 
     if doc.references:
         md.append("## References\n")
