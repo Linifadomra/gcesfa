@@ -39,59 +39,114 @@ static void SwapU16(uint8_t* data, size_t offset) {
     std::memcpy(data + offset, &value, sizeof(value));
 }
 
-static void SwapS16(uint8_t* data, size_t offset) {
-    uint16_t value = ReadBE16(data + offset);
-    std::memcpy(data + offset, &value, sizeof(value));
+static void SwapF32(uint8_t* data, size_t offset) {
+    SwapU32(data, offset);
 }
 
-static void SwapF32(uint8_t* data, size_t offset) {
-    uint32_t temp = ReadBE32(data + offset);
-    std::memcpy(data + offset, &temp, sizeof(temp));
+constexpr size_t kBlockHeaderSize = 8;
+constexpr uint32_t kRLVI = 0x524C5649;
+constexpr uint32_t kRLTP = 0x524C5450;
+
+static bool InBounds(size_t size, size_t offset, size_t length) {
+    return offset <= size && length <= size - offset;
+}
+
+static void SwapKeys(uint8_t* data, size_t size, size_t offset, size_t keyNum, bool step) {
+    size_t keySize = step ? 8 : 12;
+    for (size_t i = 0; i < keyNum && InBounds(size, offset + i * keySize, keySize); ++i) {
+        size_t key = offset + i * keySize;
+        SwapF32(data, key);
+        if (step) {
+            SwapU16(data, key + 4);
+        } else {
+            SwapF32(data, key + 4);
+            SwapF32(data, key + 8);
+        }
+    }
+}
+
+static void SwapAnimInfo(uint8_t* data, size_t size, size_t info) {
+    if (!InBounds(size, info, 8)) return;
+
+    uint32_t kind = ReadBE32(data + info);
+    uint8_t num = data[info + 4];
+    SwapU32(data, info);
+
+    bool step = kind == kRLVI || kind == kRLTP;
+    for (size_t i = 0; i < num && InBounds(size, info + 8 + i * 4, 4); ++i) {
+        uint32_t targetOffset = ReadBE32(data + info + 8 + i * 4);
+        SwapU32(data, info + 8 + i * 4);
+
+        size_t target = info + targetOffset;
+        if (!InBounds(size, target, 8)) continue;
+        uint16_t keyNum = ReadBE16(data + target + 4);
+        uint32_t keysOffset = ReadBE32(data + target + 8);
+        SwapU16(data, target + 4);
+        SwapU32(data, target + 8);
+        SwapKeys(data, size, target + keysOffset, keyNum, step);
+    }
+}
+
+static void SwapAnimContent(uint8_t* data, size_t size, size_t content) {
+    if (!InBounds(size, content, 24)) return;
+
+    uint8_t num = data[content + 20];
+    for (size_t i = 0; i < num && InBounds(size, content + 24 + i * 4, 4); ++i) {
+        uint32_t infoOffset = ReadBE32(data + content + 24 + i * 4);
+        SwapU32(data, content + 24 + i * 4);
+        SwapAnimInfo(data, size, content + infoOffset);
+    }
+}
+
+static void SwapAnimBlock(uint8_t* data, size_t size) {
+    if (size < 12) return;
+
+    uint16_t fileNum = ReadBE16(data + 4);
+    uint16_t animContNum = ReadBE16(data + 6);
+    uint32_t contOffsetsOffset = ReadBE32(data + 8);
+    SwapU16(data, 0);
+    SwapU16(data, 4);
+    SwapU16(data, 6);
+    SwapU32(data, 8);
+
+    for (size_t i = 0; i < fileNum && InBounds(size, 12 + i * 4, 4); ++i) {
+        SwapU32(data, 12 + i * 4);
+    }
+
+    if (contOffsetsOffset < kBlockHeaderSize) return;
+    size_t table = contOffsetsOffset - kBlockHeaderSize;
+    for (size_t i = 0; i < animContNum && InBounds(size, table + i * 4, 4); ++i) {
+        uint32_t contentOffset = ReadBE32(data + table + i * 4);
+        SwapU32(data, table + i * 4);
+        if (contentOffset >= kBlockHeaderSize) {
+            SwapAnimContent(data, size, contentOffset - kBlockHeaderSize);
+        }
+    }
 }
 
 static void SwapRlanBlockData(uint32_t blockKind, uint8_t* data, size_t size) {
-    if (size < 8) return;
-
-    const uint32_t pai1 = 0x70616931;  // 'pai1' - Pane Anim Info
-    const uint32_t pat1 = 0x70617431;  // 'pat1' - Pane Anim Tag
-    const uint32_t pah1 = 0x70616831;  // 'pah1' - Pane Anim Share
-    const uint32_t RLPA = 0x524C5041;  // 'RLPA' - Pane animation
-    const uint32_t RLVI = 0x524C5649;  // 'RLVI' - Visibility animation
-    const uint32_t RLVC = 0x524C5643;  // 'RLVC' - Vertex color animation
-    const uint32_t RLMC = 0x524C4D43;  // 'RLMC' - Material color animation
-    const uint32_t RLTS = 0x524C5453;  // 'RLTS' - Texture SRT animation
-    const uint32_t RLTP = 0x524C5450;  // 'RLTP' - Texture pattern animation
-    const uint32_t RLIM = 0x524C494D;  // 'RLIM' - Indirect animation
-
-    // pat1: tagOrder (u16), groupNum (u16), nameOffset (u32), groupsOffset (u32)
-    // startFrame (s16), endFrame (s16), flag (u8), padding[3]
-    if (blockKind == pat1 && size >= 20) {
-        SwapU16(data, 0);    // tagOrder
-        SwapU16(data, 2);    // groupNum
-        SwapU32(data, 4);    // nameOffset
-        SwapU32(data, 8);    // groupsOffset
-        SwapS16(data, 12);   // startFrame
-        SwapS16(data, 14);   // endFrame
-    }
-    // pah1: animShareInfoOffset (u32), shareNum (u16), padding (u16)
-    else if (blockKind == pah1 && size >= 8) {
-        SwapU32(data, 0);    // animShareInfoOffset
-        SwapU16(data, 4);    // shareNum
-    }
-    // Animation blocks: frameSize (u16), loop (u8), padding (u8), fileNum (u16), animContNum (u16)
-    // animContOffsetsOffset (u32)
-    else if ((blockKind == RLPA || blockKind == RLVI || blockKind == RLVC ||
-              blockKind == RLMC || blockKind == RLTS || blockKind == RLTP ||
-              blockKind == RLIM) && size >= 12) {
-        SwapU16(data, 0);    // frameSize
-        SwapU16(data, 4);    // fileNum
-        SwapU16(data, 6);    // animContNum
-        SwapU32(data, 8);    // animContOffsetsOffset
-    }
-    // pai1: Generic animation info block - swap offsets
-    else if (blockKind == pai1 && size >= 8) {
-        SwapU32(data, 0);    // kind
-        // Rest depends on animation content structure
+    switch (blockKind) {
+        case 0x70617431:  // pat1
+            if (size >= 16) {
+                SwapU16(data, 0);
+                SwapU16(data, 2);
+                SwapU32(data, 4);
+                SwapU32(data, 8);
+                SwapU16(data, 12);
+                SwapU16(data, 14);
+            }
+            break;
+        case 0x70616831:  // pah1
+            if (size >= 6) {
+                SwapU32(data, 0);
+                SwapU16(data, 4);
+            }
+            break;
+        case 0x70616931:  // pai1
+            SwapAnimBlock(data, size);
+            break;
+        default:
+            break;
     }
 }
 

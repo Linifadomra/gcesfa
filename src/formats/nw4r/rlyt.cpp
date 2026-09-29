@@ -43,213 +43,206 @@ static void SwapF32(uint8_t* data, size_t offset) {
     std::memcpy(data + offset, &temp, sizeof(temp));
 }
 
-static void SwapRlytBlockData(uint32_t blockKind, uint8_t* data, size_t size, gcesfa::formats::RlytFile* rlyt) {
-    if (size < 8) return;
+constexpr size_t kBlockHeaderSize = 8;
+constexpr size_t kPaneSize = 68;
 
-    const uint32_t lyt1 = 0x6C797431;  // 'lyt1'
-    const uint32_t pan1 = 0x70616E31;  // 'pan1'
-    const uint32_t pic1 = 0x70696331;  // 'pic1'
-    const uint32_t txt1 = 0x74787431;  // 'txt1'
-    const uint32_t wnd1 = 0x776E6431;  // 'wnd1'
-    const uint32_t bnd1 = 0x626E6431;  // 'bnd1'
-    const uint32_t mat1 = 0x6D617431;  // 'mat1'
-    const uint32_t txl1 = 0x74786C31;  // 'txl1'
-    const uint32_t fnl1 = 0x666E6C31;  // 'fnl1'
-    const uint32_t grp1 = 0x67727031;  // 'grp1'
-    const uint32_t grs1 = 0x67727331;  // 'grs1'
-    const uint32_t gre1 = 0x67726531;  // 'gre1'
-    const uint32_t pas1 = 0x70617331;  // 'pas1'
-    const uint32_t pae1 = 0x70616531;  // 'pae1'
-    const uint32_t usd1 = 0x75736431;  // 'usd1'
+static bool InBounds(size_t size, size_t offset, size_t length) {
+    return offset <= size && length <= size - offset;
+}
 
-    // lyt1: originType (u8), padding (3), layoutSize (f32, f32)
-    if (blockKind == lyt1 && size >= 12) {
-        SwapF32(data, 4);  // width
-        SwapF32(data, 8);  // height
+static void SwapF32Array(uint8_t* data, size_t size, size_t offset, size_t count) {
+    for (size_t i = 0; i < count && InBounds(size, offset + i * 4, 4); ++i) {
+        SwapF32(data, offset + i * 4);
     }
-    // pan1/pic1/txt1/wnd1/bnd1: Pane base structure (68 bytes of data after 8-byte header)
-    else if ((blockKind == pan1 || blockKind == pic1 || blockKind == txt1 ||
-              blockKind == wnd1 || blockKind == bnd1) && size >= 68) {
-        // Pane data: flag (u8), basePosition (u8), alpha (u8), padding (u8), name[16], userData[8]
-        // translate (f32*3), rotate (f32*3), scale (f32*2), size (f32*2)
-        // Floats start at offset 28 and end at offset 67 (total Pane data is 68 bytes)
-        for (size_t i = 28; i < 68 && i + 4 <= size; i += 4) {
-            SwapF32(data, i);  // All floats in pane
+}
+
+static void SwapPane(uint8_t* data, size_t size) {
+    SwapF32Array(data, size, 28, 10);
+}
+
+static void SwapPicture(uint8_t* data, size_t size) {
+    if (!InBounds(size, kPaneSize, 20)) return;
+    for (size_t i = 0; i < 4; ++i) SwapU32(data, kPaneSize + i * 4);
+    SwapU16(data, kPaneSize + 16);
+    SwapF32Array(data, size, kPaneSize + 20, data[kPaneSize + 18] * 8u);
+}
+
+static void SwapTextBox(uint8_t* data, size_t size) {
+    if (!InBounds(size, kPaneSize, 40)) return;
+    uint32_t textStrOffset = ReadBE32(data + 80);
+    uint16_t textStrBytes = ReadBE16(data + 70);
+    for (size_t i = 0; i < 4; ++i) SwapU16(data, 68 + i * 2);
+    SwapU32(data, 80);
+    SwapU32(data, 84);
+    SwapU32(data, 88);
+    SwapF32Array(data, size, 92, 4);
+
+    if (textStrOffset >= kBlockHeaderSize) {
+        size_t strStart = textStrOffset - kBlockHeaderSize;
+        for (size_t i = 0; i + 2 <= textStrBytes && InBounds(size, strStart + i, 2); i += 2) {
+            SwapU16(data, strStart + i);
         }
+    }
+}
 
-        // pic1: Picture extends Pane, so Pane data is 68 bytes
-        if (blockKind == pic1 && size >= 68) {
-            // Swap vtxCols[4]
-            for (size_t i = 68; i < 84 && i + 4 <= size; i += 4) {
-                SwapU32(data, i);  // vtxCols
-            }
-            // Swap materialIdx
-            if (size >= 86) {
-                SwapU16(data, 84);  // materialIdx
-            }
+static void SwapWindow(uint8_t* data, size_t size) {
+    if (!InBounds(size, kPaneSize, 28)) return;
+    SwapF32Array(data, size, 68, 4);
+
+    uint8_t frameNum = data[84];
+    uint32_t contentOffset = ReadBE32(data + 88);
+    uint32_t frameTableOffset = ReadBE32(data + 92);
+    SwapU32(data, 88);
+    SwapU32(data, 92);
+
+    if (contentOffset >= kBlockHeaderSize) {
+        size_t content = contentOffset - kBlockHeaderSize;
+        if (InBounds(size, content, 20)) {
+            for (size_t i = 0; i < 4; ++i) SwapU32(data, content + i * 4);
+            SwapU16(data, content + 16);
+            SwapF32Array(data, size, content + 20, data[content + 18] * 8u);
         }
-        // txt1: TextBox extends Pane, so Pane data is 68 bytes
-        else if (blockKind == txt1 && size >= 68) {
-            if (size >= 70) SwapU16(data, 68);   // textBufBytes
-            if (size >= 72) SwapU16(data, 70);   // textStrBytes
-            if (size >= 74) SwapU16(data, 72);   // materialIdx
-            if (size >= 76) SwapU16(data, 74);   // fontIdx
-            if (size >= 84) SwapU32(data, 80);   // textStrOffset
-            if (size >= 88) SwapU32(data, 84);   // textCols[0]
-            if (size >= 92) SwapU32(data, 88);   // textCols[1]
-            if (size >= 96) SwapF32(data, 92);   // fontSize.width
-            if (size >= 100) SwapF32(data, 96);  // fontSize.height
-            if (size >= 104) SwapF32(data, 100); // charSpace
-            if (size >= 108) SwapF32(data, 104); // lineSpace
-        }
-        // wnd1: Window extends Pane, so Pane data is 68 bytes (8 byte header)
-        // Then: inflation (f32*4), frameNum (u8), padding[3], contentOffset (u32), frameOffsetTableOffset (u32)
-        else if (blockKind == wnd1 && size >= 68) {
-            // Log pane name (at offset 4 in Pane data, after stripping DataBlockHeader)
-            // Pane: flag(1), basePosition(1), alpha(1), padding(1), name[16]
-            char paneName[17] = {0};
-            if (size >= 20) {
-                std::memcpy(paneName, data + 4, 16);
-                paneName[16] = '\0';
-            }
-            gcesfa::log(gcesfa::LogLevel::Debug, "[GCESFA] wnd1: Processing window '%s', size=%zu", paneName, size);
+    }
 
-            if (size >= 72) SwapF32(data, 68);   // inflation.l
-            if (size >= 76) SwapF32(data, 72);   // inflation.r
-            if (size >= 80) SwapF32(data, 76);   // inflation.t
-            if (size >= 84) SwapF32(data, 80);   // inflation.b
-
-            // Read offsets before swapping
-            uint32_t contentOffset = (size >= 92) ? ReadBE32(data + 88) : 0;
-            uint32_t frameOffsetTableOffset = (size >= 96) ? ReadBE32(data + 92) : 0;
-            uint8_t frameNum = (size >= 85) ? data[84] : 0;
-
-            gcesfa::log(gcesfa::LogLevel::Debug, "[GCESFA] wnd1 '%s': Read contentOffset=%u, frameOffsetTableOffset=%u, frameNum=%u", paneName, contentOffset, frameOffsetTableOffset, frameNum);
-
-            if (size >= 92) SwapU32(data, 88);   // contentOffset
-            if (size >= 96) SwapU32(data, 92);   // frameOffsetTableOffset
-
-            // Swap WindowContent structure at contentOffset
-            // contentOffset is relative to the Window structure, which starts at the block data
-            // Window structure is: Pane (68 bytes), then inflation/frameNum/padding/contentOffset/frameOffsetTableOffset
-            if (contentOffset > 0 && contentOffset + 20 <= size) {
-                uint16_t matIdx = ReadBE16(data + contentOffset + 16);
-                uint8_t byte0_before = data[contentOffset + 16];
-                uint8_t byte1_before = data[contentOffset + 17];
-
-                SwapU32(data, contentOffset + 0);   // vtxCols[0]
-                SwapU32(data, contentOffset + 4);   // vtxCols[1]
-                SwapU32(data, contentOffset + 8);   // vtxCols[2]
-                SwapU32(data, contentOffset + 12);  // vtxCols[3]
-                SwapU16(data, contentOffset + 16);  // materialIdx
-
-                uint8_t byte0_after = data[contentOffset + 16];
-                uint8_t byte1_after = data[contentOffset + 17];
-
-                if (strcmp(paneName, "ShaWindow") == 0) {
-                    gcesfa::log(gcesfa::LogLevel::Warning, "[GCESFA] ***** FILE='%s' wnd1 'ShaWindow': matIdx=%u, BEFORE: [%02X %02X], AFTER: [%02X %02X]",
-                        rlyt->sourceFile.c_str(), matIdx, byte0_before, byte1_before, byte0_after, byte1_after);
-                }
-                // texCoordNum (u8) and padding (u8) don't need swapping
-            }
-
-            // Swap WindowFrame structures
-            if (frameNum > 0 && frameOffsetTableOffset > 0 && frameOffsetTableOffset + frameNum * 4 <= size) {
-                for (size_t i = 0; i < frameNum; ++i) {
-                    uint32_t frameOffset = ReadBE32(data + frameOffsetTableOffset + i * 4);
-                    SwapU32(data, frameOffsetTableOffset + i * 4);  // Swap the offset itself
-
-                    // Swap WindowFrame at frameOffset
-                    if (frameOffset > 0 && frameOffset + 4 <= size) {
-                        SwapU16(data, frameOffset + 0);  // materialIdx
-                        // textureFlip (u8) and padding (u8) don't need swapping
-                    }
-                }
+    if (frameTableOffset >= kBlockHeaderSize) {
+        size_t table = frameTableOffset - kBlockHeaderSize;
+        for (size_t i = 0; i < frameNum && InBounds(size, table + i * 4, 4); ++i) {
+            uint32_t frameOffset = ReadBE32(data + table + i * 4);
+            SwapU32(data, table + i * 4);
+            if (frameOffset >= kBlockHeaderSize && InBounds(size, frameOffset - kBlockHeaderSize, 4)) {
+                SwapU16(data, frameOffset - kBlockHeaderSize);
             }
         }
     }
-    // mat1: materialNum (u16), padding (u16), then offsets table, then Material structures
-    else if (blockKind == mat1 && size >= 4) {
-        uint16_t matNum = ReadBE16(data);
-        SwapU16(data, 0);  // materialNum
+}
 
-        // First pass: collect all material offsets before swapping them
-        std::vector<uint32_t> matOffsets;
-        for (size_t i = 0; i < matNum && (4 + i * 4 + 4) <= size; ++i) {
-            matOffsets.push_back(ReadBE32(data + 4 + i * 4));
-        }
+static void SwapMaterial(uint8_t* mat, size_t avail) {
+    constexpr size_t kMaterialSize = 64;
+    if (avail < kMaterialSize) return;
 
-        // Swap the offset table
-        for (size_t i = 0; i < matNum && (4 + i * 4) < size; ++i) {
-            SwapU32(data, 4 + i * 4);
-        }
+    for (size_t i = 0; i < 12; ++i) SwapU16(mat, 20 + i * 2);
+    uint32_t bits = ReadBE32(mat + 60);
+    SwapU32(mat, 60);
 
-        // Swap each Material structure
-        // Offsets are relative to MaterialList structure start (including the 8-byte DataBlockHeader)
-        for (uint32_t matOffset : matOffsets) {
-            if (matOffset >= 8 && matOffset >= 4 + matNum * 4 && matOffset - 8 + 64 <= size) {
-                uint8_t* matData = data + matOffset - 8;
-                // res::Material: name[20], tevCols[3] (GXColorS10), tevKCols[4] (GXColor), resNum (u32)
-                // name[20] at offset 0. No swap needed (char array)
-                // tevCols[3] at offset 20: each GXColorS10 is 8 bytes (4 s16 values)
-                for (size_t j = 0; j < 3; ++j) {
-                    SwapU16(matData, 20 + j * 8 + 0);  // r
-                    SwapU16(matData, 20 + j * 8 + 2);  // g
-                    SwapU16(matData, 20 + j * 8 + 4);  // b
-                    SwapU16(matData, 20 + j * 8 + 6);  // a
-                }
-                // tevKCols[4] at offset 44: each GXColor is 4 bytes (u32)
-                for (size_t j = 0; j < 4; ++j) {
-                    SwapU32(matData, 44 + j * 4);
-                }
-                // resNum at offset 60: u32 bitfield
-                uint32_t resNum = ReadBE32(matData + 60);
-                SwapU32(matData, 60);
+    size_t texMapNum = bits & 0xF;
+    size_t texSrtNum = (bits >> 4) & 0xF;
+    size_t coordGenNum = (bits >> 8) & 0xF;
+    size_t indSrtNum = (bits >> 13) & 0x3;
+    size_t indStageNum = (bits >> 15) & 0x7;
+    size_t tevStageNum = (bits >> 18) & 0x1F;
 
-                // After the Material header (64 bytes), there are variable-length arrays
-                // TexMap array comes first: texMapNum entries, each 4 bytes (texIdx u16 + 2 bytes)
-                uint8_t texMapNum = (resNum & 0xF);  // GetTexMapNum: bits 0-3
-                size_t texMapArrayOffset = 64;
-                for (size_t j = 0; j < texMapNum && texMapArrayOffset + j * 4 + 2 <= (matOffset - 8 + 200); ++j) {
-                    SwapU16(matData, texMapArrayOffset + j * 4);  // TexMap.texIdx
-                }
+    size_t off = kMaterialSize;
+    for (size_t i = 0; i < texMapNum && InBounds(avail, off, 4); ++i, off += 4) {
+        SwapU16(mat, off);
+    }
+    for (size_t i = 0; i < texSrtNum && InBounds(avail, off, 20); ++i, off += 20) {
+        SwapF32Array(mat, avail, off, 5);
+    }
+    off += coordGenNum * 4;
+    off += ((bits >> 25) & 1) * 4;
+    off += ((bits >> 27) & 1) * 4;
+    off += ((bits >> 12) & 1) * 4;
+    for (size_t i = 0; i < indSrtNum && InBounds(avail, off, 20); ++i, off += 20) {
+        SwapF32Array(mat, avail, off, 5);
+    }
+    off += indStageNum * 4;
+    off += tevStageNum * 16;
+}
+
+static void SwapMaterialList(uint8_t* data, size_t size) {
+    if (size < 4) return;
+    uint16_t matNum = ReadBE16(data);
+    SwapU16(data, 0);
+
+    std::vector<uint32_t> offsets;
+    for (size_t i = 0; i < matNum && InBounds(size, 4 + i * 4, 4); ++i) {
+        offsets.push_back(ReadBE32(data + 4 + i * 4));
+        SwapU32(data, 4 + i * 4);
+    }
+
+    for (uint32_t offset : offsets) {
+        if (offset < kBlockHeaderSize) continue;
+        size_t start = offset - kBlockHeaderSize;
+        if (start < size) SwapMaterial(data + start, size - start);
+    }
+}
+
+static void SwapNameTable(uint8_t* data, size_t size) {
+    if (size < 4) return;
+    uint16_t num = ReadBE16(data);
+    SwapU16(data, 0);
+    for (size_t i = 0; i < num && InBounds(size, 4 + i * 8, 4); ++i) {
+        SwapU32(data, 4 + i * 8);
+    }
+}
+
+static void SwapUserData(uint8_t* data, size_t size) {
+    if (size < 4) return;
+    uint16_t num = ReadBE16(data);
+    SwapU16(data, 0);
+
+    for (size_t i = 0; i < num; ++i) {
+        size_t entry = 4 + i * 12;
+        if (!InBounds(size, entry, 12)) break;
+
+        uint32_t dataOffset = ReadBE32(data + entry + 4);
+        uint16_t dataNum = ReadBE16(data + entry + 8);
+        uint8_t type = data[entry + 10];
+        SwapU32(data, entry);
+        SwapU32(data, entry + 4);
+        SwapU16(data, entry + 8);
+
+        if (type == 1 || type == 2) {
+            size_t values = entry + dataOffset;
+            for (size_t j = 0; j < dataNum && InBounds(size, values + j * 4, 4); ++j) {
+                SwapU32(data, values + j * 4);
             }
         }
     }
-    // txl1: TextureList structure: DataBlockHeader (8 bytes), texNum (u16), padding (u16)
-    // Then inline Texture array (not via offsets): each Texture is 8 bytes (nameStrOffset u32 + type u8 + padding[3])
-    else if (blockKind == txl1 && size >= 4) {
-        uint16_t texNum = ReadBE16(data);
-        SwapU16(data, 0);  // texNum
+}
 
-        // Texture array starts at offset 4 (after texNum + padding)
-        // Each Texture: nameStrOffset (u32), type (u8), padding[3] = 8 bytes total
-        size_t textureArrayOffset = 4;
-        for (size_t i = 0; i < texNum && textureArrayOffset + i * 8 + 4 <= size; ++i) {
-            SwapU32(data, textureArrayOffset + i * 8);  // Texture.nameStrOffset
-        }
-    }
-    // fnl1: FontList structure: DataBlockHeader (8 bytes), fontNum (u16), padding (u16)
-    // Then inline Font array (not via offsets): each Font is 8 bytes (nameStrOffset u32 + type u8 + padding[3])
-    else if (blockKind == fnl1 && size >= 4) {
-        uint16_t fontNum = ReadBE16(data);
-        SwapU16(data, 0);  // fontNum
-
-        // Font array starts at offset 4 (after fontNum + padding)
-        // Each Font: nameStrOffset (u32), type (u8), padding[3] = 8 bytes total
-        size_t fontArrayOffset = 4;
-        for (size_t i = 0; i < fontNum && fontArrayOffset + i * 8 + 4 <= size; ++i) {
-            SwapU32(data, fontArrayOffset + i * 8);  // Font.nameStrOffset
-        }
-    }
-    // grp1: Group structure includes DataBlockHeader (8 bytes), then name[16], paneNum (u16), padding (u16), then offsets
-    // Offsets are relative to Group structure start, so relative to 'data' we subtract 8
-    else if (blockKind == grp1 && size >= 20) {
-        uint16_t paneNum = ReadBE16(data + 16);
-        SwapU16(data, 16);  // paneNum
-        for (size_t i = 0; i < paneNum && (20 + i * 4) < size; ++i) {
-            SwapU32(data, 20 + i * 4); // pane name offsets (already relative to block data in this case)
-        }
+static void SwapRlytBlockData(uint32_t blockKind, uint8_t* data, size_t size, gcesfa::formats::RlytFile* /*rlyt*/) {
+    switch (blockKind) {
+        case 0x6C797431:  // lyt1
+            if (size >= 12) SwapF32Array(data, size, 4, 2);
+            break;
+        case 0x70616E31:  // pan1
+        case 0x626E6431:  // bnd1
+            if (size >= kPaneSize) SwapPane(data, size);
+            break;
+        case 0x70696331:  // pic1
+            if (size >= kPaneSize) {
+                SwapPane(data, size);
+                SwapPicture(data, size);
+            }
+            break;
+        case 0x74787431:  // txt1
+            if (size >= kPaneSize) {
+                SwapPane(data, size);
+                SwapTextBox(data, size);
+            }
+            break;
+        case 0x776E6431:  // wnd1
+            if (size >= kPaneSize) {
+                SwapPane(data, size);
+                SwapWindow(data, size);
+            }
+            break;
+        case 0x6D617431:  // mat1
+            SwapMaterialList(data, size);
+            break;
+        case 0x74786C31:  // txl1
+        case 0x666E6C31:  // fnl1
+            SwapNameTable(data, size);
+            break;
+        case 0x67727031:  // grp1
+            if (size >= 20) SwapU16(data, 16);
+            break;
+        case 0x75736431:  // usd1
+            SwapUserData(data, size);
+            break;
+        default:
+            break;
     }
 }
 
