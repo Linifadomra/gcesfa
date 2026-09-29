@@ -11,6 +11,7 @@
 
 #include <cstring>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "esfa/processing/binary/reader.hpp"
@@ -111,6 +112,9 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
                     uint32_t extraBytes = item.inf1.entrySize - 4;
                     e.extra.resize(extraBytes);
                     safeRead(e.extra.data(), extraBytes);
+                    if (extraBytes >= 2) {
+                        std::swap(e.extra[0], e.extra[1]);
+                    }
                 }
             }
 
@@ -130,6 +134,9 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
             if (size > 8) {
                 item.dat1.data.resize(size - 8);
                 safeRead(item.dat1.data.data(), item.dat1.data.size());
+                for (size_t k = 0; k + 1 < item.dat1.data.size(); k += 2) {
+                    std::swap(item.dat1.data[k], item.dat1.data[k + 1]);
+                }
             }
             break;
         }
