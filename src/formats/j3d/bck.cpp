@@ -84,6 +84,20 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBck(
         currentOffset += block.size;
     }
 
+    const uint32_t seAnmOffset = (static_cast<uint32_t>(bck->header.svnRevision[12]) << 24) |
+                                 (static_cast<uint32_t>(bck->header.svnRevision[13]) << 16) |
+                                 (static_cast<uint32_t>(bck->header.svnRevision[14]) << 8)  |
+                                 static_cast<uint32_t>(bck->header.svnRevision[15]);
+
+    const uint32_t endOfFile = std::min<uint32_t>(bck->header.fileSize, meta.size);
+
+    if (seAnmOffset != 0xFFFFFFFFu && seAnmOffset >= 32 && seAnmOffset < endOfFile) {
+        const uint32_t seAnmSize = endOfFile - seAnmOffset;
+        reader.Seek(seAnmOffset, esfa::stream::SeekOffsetType::Start);
+        bck->seAnmData.resize(seAnmSize);
+        reader.Read(reinterpret_cast<char*>(bck->seAnmData.data()), static_cast<int32_t>(seAnmSize));
+    }
+
     return bck;
 }
 
@@ -109,6 +123,11 @@ void ExportBck(
         totalFileSize += blockSize;
     }
 
+    const uint32_t seAnmOffset = totalFileSize;
+    if (!bck->seAnmData.empty()) {
+        totalFileSize += static_cast<uint32_t>(bck->seAnmData.size());
+    }
+
     // 2. Write File Header (32 bytes)
     gcesfa::utils::WriteFourCC(writer, bck->header.magic1);
     gcesfa::utils::WriteFourCC(writer, bck->header.magic2);
@@ -117,7 +136,9 @@ void ExportBck(
     for (size_t i = 0; i < 12; ++i) {
         writer.Write(bck->header.svnRevision[i]);
     }
-    if (swapToLE) {
+    if (!bck->seAnmData.empty()) {
+        writer.Write(seAnmOffset);
+    } else if (swapToLE) {
         uint32_t someDataOffset = (static_cast<uint32_t>(bck->header.svnRevision[12]) << 24) |
                                   (static_cast<uint32_t>(bck->header.svnRevision[13]) << 16) |
                                   (static_cast<uint32_t>(bck->header.svnRevision[14]) << 8)  |
@@ -150,6 +171,10 @@ void ExportBck(
             std::vector<char> pad(padSize, 0);
             writer.Write(pad.data(), pad.size());
         }
+    }
+
+    if (!bck->seAnmData.empty()) {
+        writer.Write(reinterpret_cast<char*>(bck->seAnmData.data()), bck->seAnmData.size());
     }
 }
 
