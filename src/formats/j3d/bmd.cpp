@@ -141,6 +141,48 @@ void ExportBmd(
     }
 }
 
+class RawBmtFile : public esfa::interface::ParsedAsset {
+public:
+    std::vector<uint8_t> data;
+};
+
+std::shared_ptr<esfa::interface::ParsedAsset> ParseBmt(
+    esfa::binary::Reader& reader,
+    const esfa::interface::AssetMeta& meta,
+    std::any& ctx)
+{
+    char magic[4] = {};
+    if (meta.size >= sizeof(magic)) {
+        reader.Seek(0, esfa::stream::SeekOffsetType::Start);
+        reader.Read(magic, sizeof(magic));
+    }
+
+    if (std::memcmp(magic, "J3D2", sizeof(magic)) == 0) {
+        reader.Seek(0, esfa::stream::SeekOffsetType::Start);
+        return ParseBmd(reader, meta, ctx);
+    }
+
+    auto raw = std::make_shared<RawBmtFile>();
+    raw->data.resize(meta.size);
+    if (meta.size > 0) {
+        reader.Seek(0, esfa::stream::SeekOffsetType::Start);
+        reader.Read(reinterpret_cast<char*>(raw->data.data()), static_cast<int32_t>(meta.size));
+    }
+    return raw;
+}
+
+void ExportBmt(
+    esfa::binary::Writer& writer,
+    std::shared_ptr<esfa::interface::ParsedAsset> asset,
+    std::any& ctx)
+{
+    if (auto raw = std::dynamic_pointer_cast<RawBmtFile>(asset)) {
+        gcesfa::utils::WriteBytes(writer, raw->data.data(), raw->data.size());
+        return;
+    }
+    ExportBmd(writer, asset, ctx);
+}
+
 } // namespace
 
 namespace gcesfa::formats {
@@ -159,6 +201,8 @@ void RegisterBmd(esfa::interface::Registry& registry)
     registry.RegisterWriter("bdl4", ExportBmd);
     registry.RegisterReader("bdl3", ParseBmd);
     registry.RegisterWriter("bdl3", ExportBmd);
+    registry.RegisterReader("bmt", ParseBmt);
+    registry.RegisterWriter("bmt", ExportBmt);
 }
 
 } // namespace gcesfa::formats
