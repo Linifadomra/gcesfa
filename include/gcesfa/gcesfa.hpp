@@ -34,4 +34,10 @@ void InMemorySwap(
     void* data,
     std::size_t size);
 
+std::vector<uint8_t> InMemorySwapAlloc(
+    const esfa::interface::Registry& registry,
+    const std::string& format,
+    const void* data,
+    std::size_t size);
+
 }
