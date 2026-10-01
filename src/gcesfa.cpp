@@ -349,5 +349,32 @@ void InMemorySwap(
 
     std::memcpy(data, result.data(), result.size());
 }
+
+std::vector<uint8_t> InMemorySwapAlloc(
+    const esfa::interface::Registry& registry,
+    const std::string& format,
+    const void* data,
+    std::size_t size)
+{
+    esfa::Processor processor(registry);
+    std::any ctx = GcContext{ const_cast<esfa::interface::Registry*>(&registry) };
+
+    esfa::interface::AssetMeta meta;
+    meta.name = format;
+    meta.size = static_cast<uint32_t>(size);
+
+    std::vector<uint8_t> src(
+        static_cast<const uint8_t*>(data),
+        static_cast<const uint8_t*>(data) + size);
+    auto inStream = std::make_shared<esfa::stream::MemoryStream>(std::move(src));
+
+    auto asset = processor.ParseAsset(format, inStream, meta, ctx, esfa::bit::Endianness::Big);
+
+    auto outStream = std::make_shared<esfa::stream::MemoryStream>();
+    processor.ExportAsset(format, std::move(asset), outStream, ctx, esfa::bit::Endianness::Native,
+                          std::numeric_limits<uint64_t>::max());
+
+    return outStream->GetBuffer();
+}
   
 }
