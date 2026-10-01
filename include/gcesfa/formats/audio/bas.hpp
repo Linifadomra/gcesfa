@@ -1,5 +1,14 @@
 #pragma once
 
+/**
+ * @file bas.hpp
+ *
+ * JAudio2 sound animation table (.bas)
+ *
+ * References:
+ *  - JSystem JAudio2 (JAUSoundAnimator.hpp)
+ */
+
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -32,5 +41,8 @@ public:
 };
 
 void RegisterBas(esfa::interface::Registry& registry);
+
+/// Swaps a BAS sound animation table in place without changing its size or layout.
+void SwapBasInPlace(uint8_t* data, size_t size);
 
 } // namespace gcesfa::formats
