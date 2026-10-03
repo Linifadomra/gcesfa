@@ -266,7 +266,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseRlyt(
     rlyt->header.version = reader.ReadUInt16();
     rlyt->header.fileSize = reader.ReadUInt32();
     rlyt->header.headerSize = reader.ReadUInt16();
-    rlyt->header.dataBlocks = reader.ReadUInt16();
+    rlyt->header.sectionNum = reader.ReadUInt16();
 
     if (rlyt->header.signature != 0x524C5954) { // 'RLYT'
         gcesfa::log(
@@ -276,10 +276,10 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseRlyt(
     }
 
     // Read Blocks
-    rlyt->blocks.reserve(rlyt->header.dataBlocks);
+    rlyt->blocks.reserve(rlyt->header.sectionNum);
     uint32_t currentOffset = rlyt->header.headerSize;
 
-    for (uint16_t i = 0; i < rlyt->header.dataBlocks; ++i) {
+    for (uint16_t i = 0; i < rlyt->header.sectionNum; ++i) {
         if (currentOffset + 8 > meta.size) {
             break;
         }
