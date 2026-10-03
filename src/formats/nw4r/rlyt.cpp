@@ -308,11 +308,6 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseRlyt(
         currentOffset += block.size;
     }
 
-    gcesfa::log(
-        gcesfa::LogLevel::Warning,
-        "[GCESFA] *** RLYT PARSED: '%s' (%zu blocks)",
-        meta.sourceFile.string().c_str(), rlyt->blocks.size());
-
     return rlyt;
 }
 
@@ -352,11 +347,6 @@ void ExportRlyt(
             writer.Write(reinterpret_cast<char*>(block.data.data()), block.data.size());
         }
     }
-
-    gcesfa::log(
-        gcesfa::LogLevel::Warning,
-        "[GCESFA] *** RLYT EXPORTED: '%s' - %zu blocks (total %u bytes)",
-        rlyt->sourceFile.c_str(), rlyt->blocks.size(), totalFileSize);
 }
 
 } // namespace
