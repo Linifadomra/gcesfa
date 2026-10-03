@@ -3,6 +3,7 @@
 #include "gcesfa/formats/audio/baa.hpp"
 #include "gcesfa/formats/audio/bas.hpp"
 #include "gcesfa/formats/audio/bct.hpp"
+#include "gcesfa/formats/audio/cit.hpp"
 #include "gcesfa/formats/audio/csw.hpp"
 #include "gcesfa/formats/audio/bst.hpp"
 #include "gcesfa/formats/audio/ibnk.hpp"
@@ -70,6 +71,7 @@ void RegisterAll(esfa::interface::Registry& registry)
     RegisterBaa(registry);
     RegisterBas(registry);
     RegisterBct(registry);
+    RegisterCit(registry);
     RegisterCsw(registry);
     RegisterStb(registry);
     RegisterRlyt(registry);
