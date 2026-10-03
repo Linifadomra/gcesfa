@@ -24,8 +24,7 @@ namespace {
 
 using namespace gcesfa::test;
 
-// Header (0x10), two chord offsets, one scale pair offset, two chords, one
-// scale pair and two scales.
+// Header (0x10).
 std::vector<uint8_t> CreateSyntheticCit()
 {
     std::vector<uint8_t> buf;
