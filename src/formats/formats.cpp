@@ -2,6 +2,8 @@
 
 #include "gcesfa/formats/audio/baa.hpp"
 #include "gcesfa/formats/audio/bas.hpp"
+#include "gcesfa/formats/audio/bct.hpp"
+#include "gcesfa/formats/audio/csw.hpp"
 #include "gcesfa/formats/audio/bst.hpp"
 #include "gcesfa/formats/audio/ibnk.hpp"
 #include "gcesfa/formats/audio/msm.hpp"
@@ -67,6 +69,8 @@ void RegisterAll(esfa::interface::Registry& registry)
     RegisterBfn(registry);
     RegisterBaa(registry);
     RegisterBas(registry);
+    RegisterBct(registry);
+    RegisterCsw(registry);
     RegisterStb(registry);
     RegisterRlyt(registry);
     RegisterBrfnt(registry);
