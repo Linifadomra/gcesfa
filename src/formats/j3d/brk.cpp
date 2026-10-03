@@ -195,7 +195,7 @@ void ExportBrk(
 
         if (!block.data.empty()) {
             if (swapToLE && block.tag == 0x54524B31) {
-                gcesfa::formats::SwapTRK1(block.data.data(), static_cast<uint32_t>(block.data.size()));
+                gcesfa::utils::SwapTRK1(block.data.data(), static_cast<uint32_t>(block.data.size()));
             }
 
             writer.Write(reinterpret_cast<char*>(block.data.data()), block.data.size());
