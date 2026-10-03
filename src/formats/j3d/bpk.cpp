@@ -175,7 +175,7 @@ void ExportBpk(
 
         if (!block.data.empty()) {
             if (swapToLE && block.tag == 0x50414B31) {
-                gcesfa::formats::SwapPAK1(block.data.data(), static_cast<uint32_t>(block.data.size()));
+                gcesfa::utils::SwapPAK1(block.data.data(), static_cast<uint32_t>(block.data.size()));
             }
 
             writer.Write(reinterpret_cast<char*>(block.data.data()), block.data.size());
