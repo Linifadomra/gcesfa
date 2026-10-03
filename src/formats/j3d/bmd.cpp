@@ -8,7 +8,9 @@
  *  - JSystem J3DGraphLoader (J3DModelLoader.h, J3DModelFileData)
  */
 
+#include "gcesfa/formats/audio/bmt.hpp"
 #include "gcesfa/formats/j3d/bmd.hpp"
+#include "gcesfa/utils/magic_utils.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
 
 #include <algorithm>
@@ -151,13 +153,15 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmt(
     const esfa::interface::AssetMeta& meta,
     std::any& ctx)
 {
-    char magic[4] = {};
+    uint8_t magic[4] = {};
     if (meta.size >= sizeof(magic)) {
         reader.Seek(0, esfa::stream::SeekOffsetType::Start);
-        reader.Read(magic, sizeof(magic));
+        reader.Read(reinterpret_cast<char*>(magic), sizeof(magic));
     }
 
-    if (std::memcmp(magic, "J3D2", sizeof(magic)) == 0) {
+    // The bmt extension is shared with the RhythmLib melody table, which has
+    // no magic. Only the J3D material table is a J3D2 container.
+    if (gcesfa::utils::HasMagic(magic, sizeof(magic), "J3D2", 4)) {
         reader.Seek(0, esfa::stream::SeekOffsetType::Start);
         return ParseBmd(reader, meta, ctx);
     }
@@ -168,6 +172,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmt(
         reader.Seek(0, esfa::stream::SeekOffsetType::Start);
         reader.Read(reinterpret_cast<char*>(raw->data.data()), static_cast<int32_t>(meta.size));
     }
+    gcesfa::formats::SwapBmtInPlace(raw->data.data(), raw->data.size());
     return raw;
 }
 
