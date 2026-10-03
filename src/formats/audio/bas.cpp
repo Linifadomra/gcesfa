@@ -41,14 +41,19 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBas(
     bas->sounds.resize(bas->numSounds);
     for (auto& sound : bas->sounds) {
         sound.soundId = reader.ReadUInt32();
-        sound.noteOnTime = reader.ReadSingle();
-        sound.noteOffTime = reader.ReadSingle();
-        sound.basePitch = reader.ReadSingle();
+        sound.startFrame = reader.ReadSingle();
+        sound.endFrame = reader.ReadSingle();
+        sound.pitch = reader.ReadSingle();
         sound.flags = reader.ReadUInt32();
-        for (auto& value : sound.params) {
-            value = reader.ReadUByte();
-        }
-        sound.reserved = reader.ReadUInt32();
+        sound.volume = reader.ReadUByte();
+        sound.pitchFactor = reader.ReadUByte();
+        sound.loopCount = reader.ReadUByte();
+        sound.panning = reader.ReadUByte();
+        sound.volumeFactor = reader.ReadUByte();
+        sound.repeatInterval = reader.ReadUByte();
+        sound.unknown1A = reader.ReadUByte();
+        sound.padding = reader.ReadUByte();
+        sound.unknown1C = reader.ReadUInt32();
     }
 
     const size_t tailBytes = meta.size - gcesfa::formats::kBasHeaderSize - soundBytes;
@@ -77,14 +82,19 @@ void ExportBas(
 
     for (const auto& sound : bas->sounds) {
         writer.Write(sound.soundId);
-        writer.Write(sound.noteOnTime);
-        writer.Write(sound.noteOffTime);
-        writer.Write(sound.basePitch);
+        writer.Write(sound.startFrame);
+        writer.Write(sound.endFrame);
+        writer.Write(sound.pitch);
         writer.Write(sound.flags);
-        for (const uint8_t value : sound.params) {
-            writer.Write(value);
-        }
-        writer.Write(sound.reserved);
+        writer.Write(sound.volume);
+        writer.Write(sound.pitchFactor);
+        writer.Write(sound.loopCount);
+        writer.Write(sound.panning);
+        writer.Write(sound.volumeFactor);
+        writer.Write(sound.repeatInterval);
+        writer.Write(sound.unknown1A);
+        writer.Write(sound.padding);
+        writer.Write(sound.unknown1C);
     }
 
     for (const uint8_t value : bas->tail) {
@@ -164,12 +174,12 @@ void SwapBasInPlace(uint8_t* data, size_t size)
     for (uint16_t i = 0; i < numSounds; ++i) {
         const size_t base = kBasHeaderSize + static_cast<size_t>(i) * kBasSoundSize;
         Reverse32(data, size, base + 0x00, context);  // soundId
-        Reverse32(data, size, base + 0x04, context);  // noteOnTime
-        Reverse32(data, size, base + 0x08, context);  // noteOffTime
-        Reverse32(data, size, base + 0x0C, context);  // basePitch
+        Reverse32(data, size, base + 0x04, context);  // startFrame
+        Reverse32(data, size, base + 0x08, context);  // endFrame
+        Reverse32(data, size, base + 0x0C, context);  // pitch
         Reverse32(data, size, base + 0x10, context);  // flags
-        // 0x14..0x1B: eight param bytes, endian-neutral
-        Reverse32(data, size, base + 0x1C, context);  // reserved
+        // 0x14..0x1B: byte fields, endian-neutral
+        Reverse32(data, size, base + 0x1C, context);  // unknown1C
     }
 }
 

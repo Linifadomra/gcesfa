@@ -3,9 +3,11 @@
 /**
  * @file bas.hpp
  *
- * JAudio2 sound animation table (.bas)
+ * BAS (Binary Animation Sound) files list the sound effects to play at frames
+ * of a BCK animation of the same name.
  *
  * References:
+ *  - https://www.lumasworkshop.com/wiki/BAS_(File_Format)
  *  - JSystem JAudio2 (JAUSoundAnimator.hpp)
  */
 
@@ -21,14 +23,22 @@ namespace gcesfa::formats {
 constexpr uint32_t kBasHeaderSize = 0x08u;
 constexpr uint32_t kBasSoundSize = 0x20u;
 
+// Sound entry (0x20 bytes, including padding).
 struct BasSound {
-    uint32_t soundId = 0;
-    float noteOnTime = 0.0f;
-    float noteOffTime = 0.0f;
-    float basePitch = 0.0f;
-    uint32_t flags = 0;
-    std::array<uint8_t, 8> params = {};
-    uint32_t reserved = 0;
+    uint32_t soundId = 0;        ///< Sound ID
+    float startFrame = 0.0f;     ///< Start frame
+    float endFrame = 0.0f;       ///< End frame
+    float pitch = 0.0f;          ///< Pitch
+    uint32_t flags = 0;          ///< Flags, bit 6 is use end frame
+    uint8_t volume = 0;          ///< Volume
+    uint8_t pitchFactor = 0;     ///< Pitch factor
+    uint8_t loopCount = 0;       ///< Loop count
+    uint8_t panning = 0;         ///< Panning
+    uint8_t volumeFactor = 0;    ///< Volume factor
+    uint8_t repeatInterval = 0;  ///< Repeat interval
+    uint8_t unknown1A = 0;       ///< Unknown
+    uint8_t padding = 0;         ///< Padding to align the trailing word
+    uint32_t unknown1C = 0;      ///< Unknown
 };
 
 class BasFile : public esfa::interface::ParsedAsset {

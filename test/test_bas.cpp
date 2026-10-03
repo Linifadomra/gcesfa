@@ -105,12 +105,12 @@ int main()
         assert(bas->control == 0);
         assert(bas->sounds.size() == 2);
         assert(bas->sounds[0].soundId == 0x20000001);
-        assert(bas->sounds[0].noteOnTime == 1.5f);
-        assert(bas->sounds[0].noteOffTime == 2.5f);
-        assert(bas->sounds[0].basePitch == 1.0f);
+        assert(bas->sounds[0].startFrame == 1.5f);
+        assert(bas->sounds[0].endFrame == 2.5f);
+        assert(bas->sounds[0].pitch == 1.0f);
         assert(bas->sounds[0].flags == 0x00000084);
-        assert(bas->sounds[0].params[0] == 0x10);
-        assert(bas->sounds[0].reserved == 0xAABBCCDD);
+        assert(bas->sounds[0].volume == 0x10);
+        assert(bas->sounds[0].unknown1C == 0xAABBCCDD);
         assert(bas->sounds[1].soundId == 0x20000002);
 
         // 2. Export native / little-endian
@@ -126,7 +126,7 @@ int main()
         assert(ReadU32LE(exported.data() + 4) == 0);
         assert(ReadU32LE(exported.data() + 8) == 0x20000001);
         assert(ReadF32LE(exported.data() + 12) == 1.5f);
-        assert(exported[0x14] == 0x10);  // first param byte unchanged
+        assert(exported[0x1C] == 0x10);
 
         // 3. In-place swap matches export
         auto swapped = synthetic;
