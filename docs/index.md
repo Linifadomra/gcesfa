@@ -22,6 +22,7 @@ Welcome to the **gcesfa** binary format documentation.
 | **BMG** | `.bmg` | JSystem text message and flow format | [BMG Specification](formats/bmg.md) |
 | **BMT** | `.bmt` | RhythmLib chord parameter table (melody table) | [BMT Specification](formats/bmt.md) |
 | **BPK** | `.bpk` | J3D material color keyframe animation | [BPK Specification](formats/bpk.md) |
+| **BRFNT** | `.brfnt` | NW4R binary bitmap font | [BRFNT Specification](formats/brfnt.md) |
 | **BRK** | `.brk` | J3D TEV color register keyframe animation | [BRK Specification](formats/brk.md) |
 | **BRS** | `.brs` | Binary Remix Sequence for the NoteFairy | [BRS Specification](formats/brs.md) |
 | **BST** | `.bst` | JAudio2 sound table, name table and sequence collection | [BST Specification](formats/bst.md) |
@@ -45,6 +46,7 @@ Welcome to the **gcesfa** binary format documentation.
 | **RLAN** | `.rlan`, `.brlan` | NW4R layout animation | [RLAN Specification](formats/rlan.md) |
 | **RLYT** | `.rlyt`, `.brlyt` | NW4R layout | [RLYT Specification](formats/rlyt.md) |
 | **STB** | `.stb` | JStudio script bytecode container | [STB Specification](formats/stb.md) |
+| **TPL** | `.tpl` | Texture palette library | [TPL Specification](formats/tpl.md) |
 | **WSYS** | `.wsys` | JAudio2 wave system, embedded in a .baa archive | [WSYS Specification](formats/wsys.md) |
 
 ## Automatic Generation

@@ -169,7 +169,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseRlan(
     rlan->header.version = reader.ReadUInt16();
     rlan->header.fileSize = reader.ReadUInt32();
     rlan->header.headerSize = reader.ReadUInt16();
-    rlan->header.dataBlocks = reader.ReadUInt16();
+    rlan->header.sectionNum = reader.ReadUInt16();
 
     if (rlan->header.signature != 0x524C414E) { // 'RLAN'
         gcesfa::log(
@@ -179,10 +179,10 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseRlan(
     }
 
     // Read Blocks
-    rlan->blocks.reserve(rlan->header.dataBlocks);
+    rlan->blocks.reserve(rlan->header.sectionNum);
     uint32_t currentOffset = rlan->header.headerSize;
 
-    for (uint16_t i = 0; i < rlan->header.dataBlocks; ++i) {
+    for (uint16_t i = 0; i < rlan->header.sectionNum; ++i) {
         if (currentOffset + 8 > meta.size) {
             break;
         }
