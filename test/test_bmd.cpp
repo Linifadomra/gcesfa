@@ -45,13 +45,30 @@ std::vector<uint8_t> CreateSyntheticBmd()
         PushU8(buf, 0x00);
     }
 
-    // 2. VTX1 Block (size = 64 bytes)
+    // 2. VTX1 Block (size = 0x72 bytes)
     PushTagBE(buf, "VTX1");
-    PushU32BE(buf, 64);
-    // Payload (56 bytes): 14x u32 array offsets (all 0 = empty)
-    for (int i = 0; i < 56; ++i) {
-        PushU8(buf, 0x00);
+    PushU32BE(buf, 0x72);
+    // Payload: 14 u32 array offsets ([0] = format table, [1] = positions),
+    PushU32BE(buf, 0x52); // format table offset
+    PushU32BE(buf, 0x40); // position array offset
+    for (int i = 0; i < 12; ++i) {
+        PushU32BE(buf, 0);
     }
+
+    const uint16_t positions[9] = {0x1234, 0x5678, 0x9ABC, 0x1111, 0x2222,
+                                   0x3333, 0x4444, 0x5555, 0x6666};
+    for (uint16_t value : positions) {
+        PushU16BE(buf, value);
+    }
+
+    PushU32BE(buf, 9);    // GX_VA_POS
+    PushU32BE(buf, 1);    // GX_POS_XYZ
+    PushU32BE(buf, 3);    // GX_S16
+    PushU32BE(buf, 0);    // fraction + padding
+    PushU32BE(buf, 0xFF); // GX_VA_NULL
+    PushU32BE(buf, 0);
+    PushU32BE(buf, 0);
+    PushU32BE(buf, 0);
 
     // 3. TEX1 Block (size = 32 bytes)
     PushTagBE(buf, "TEX1");
@@ -61,7 +78,7 @@ std::vector<uint8_t> CreateSyntheticBmd()
         PushU8(buf, 0x00);
     }
 
-    // Fix file size in header (32 + 32 + 64 + 32 = 160)
+    // Fix file size in header (32 + 32 + 0x72 + 32)
     uint32_t totalSize = static_cast<uint32_t>(buf.size());
     buf[8] = static_cast<uint8_t>((totalSize >> 24) & 0xFF);
     buf[9] = static_cast<uint8_t>((totalSize >> 16) & 0xFF);
@@ -136,9 +153,17 @@ int main()
         assert(bmd->blocks[0].tag == 0x494E4631); // 'INF1'
         assert(bmd->blocks[0].data.size() == 24);
         assert(bmd->blocks[1].tag == 0x56545831); // 'VTX1'
-        assert(bmd->blocks[1].data.size() == 56);
+        assert(bmd->blocks[1].data.size() == 0x6A);
         assert(bmd->blocks[2].tag == 0x54455831); // 'TEX1'
         assert(bmd->blocks[2].data.size() == 24);
+        const auto& vtx = bmd->blocks[1].data;
+        assert(vtx[0x00] == 0x52);
+        assert(vtx[0x04] == 0x40);
+        assert(vtx[0x38] == 0x34 && vtx[0x39] == 0x12);
+        assert(vtx[0x3A] == 0x78 && vtx[0x3B] == 0x56);
+        assert(vtx[0x48] == 0x66 && vtx[0x49] == 0x66);
+        assert(vtx[0x4A] == 0x09);                      // GX_VA_POS
+        assert(vtx[0x52] == 0x03);                      // GX_S16
 
         // 2. Test BMD Export
         auto bmdOutStream = std::make_shared<esfa::stream::MemoryStream>();
