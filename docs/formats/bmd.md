@@ -4,6 +4,9 @@ Data model and reader/writer for Nintendo J3D BMD and BDL 3D model formats.
 @warning The J3D material table shares the bmt extension with the RhythmLib
 melody table, which has no magic.
 
+**Warning:** The J3D material table shares the bmt extension with the RhythmLib
+melody table, which has no magic.
+
 ## References
 
 - [https://wiki.cloudmodding.com/zgcn/BMD_and_BDL](https://wiki.cloudmodding.com/zgcn/BMD_and_BDL)
