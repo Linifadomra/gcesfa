@@ -37,6 +37,7 @@
 #include "gcesfa/formats/scene/dat.hpp"
 #include "gcesfa/formats/scene/dzb.hpp"
 #include "gcesfa/formats/scene/dzs.hpp"
+#include "gcesfa/formats/scene/gst.hpp"
 #include "gcesfa/formats/scene/kcl.hpp"
 #include "gcesfa/formats/scene/plc.hpp"
 #include "gcesfa/formats/tpl.hpp"
@@ -55,6 +56,7 @@ void RegisterAll(esfa::interface::Registry& registry)
     RegisterBcsv(registry);
     RegisterDzs(registry);
     RegisterDzb(registry);
+    RegisterGst(registry);
     RegisterKcl(registry);
     RegisterPlc(registry);
     RegisterBmd(registry);
