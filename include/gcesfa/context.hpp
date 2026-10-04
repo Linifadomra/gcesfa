@@ -1,6 +1,7 @@
 #pragma once
 
 #include <any>
+#include <memory_resource>
 #include <stdexcept>
 
 #include "esfa/interface/registry.hpp"
@@ -11,6 +12,7 @@ namespace gcesfa {
 struct GcContext
 {
     esfa::interface::Registry* registry = nullptr;
+    std::pmr::memory_resource* memoryResource = nullptr;
     // GC-specific addressing and parsing context state
 };
 
