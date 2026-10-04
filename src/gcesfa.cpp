@@ -1,8 +1,8 @@
 #include <algorithm>
+#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
 #include <atomic>
-#include <fstream>
-#include <limits>
 #include <thread>
+#endif
 
 #include "esfa/esfa.hpp"
 #include "esfa/processing/stream/file_stream.hpp"
@@ -179,6 +179,7 @@ void SwapAssets(
     ProgressTracker::Instance().Reset(cursor);
     WriteProgressJournal(output_dir, cursor);
 
+#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
     if (num_threads == 0) {
         num_threads = std::thread::hardware_concurrency();
         if (num_threads == 0) {
@@ -191,6 +192,11 @@ void SwapAssets(
 
     std::atomic<std::size_t> nextIndex(startIndex);
     std::atomic<bool> hasFailures(false);
+#else
+    (void)num_threads;
+    std::size_t nextIndex = startIndex;
+    bool hasFailures = false;
+#endif
 
     auto worker = [&]() {
         esfa::Processor processor(registry);
@@ -200,7 +206,11 @@ void SwapAssets(
         std::vector<std::byte> scratchBuffer(kScratchBufferSize);
 
         while (true) {
+#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
             std::size_t i = nextIndex.fetch_add(1);
+#else
+            std::size_t i = nextIndex++;
+#endif
             if (i >= catalog.size()) {
                 break;
             }
@@ -363,7 +373,11 @@ void SwapAssets(
                     e.what());
 
                 ProgressTracker::Instance().UpdateFailure(relSource);
+#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
                 hasFailures.store(true, std::memory_order_relaxed);
+#else
+                hasFailures = true;
+#endif
                 continue;
             }
             catch (...)
@@ -392,7 +406,11 @@ void SwapAssets(
                     fourccStr.c_str());
 
                 ProgressTracker::Instance().UpdateFailure(relSource);
+#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
                 hasFailures.store(true, std::memory_order_relaxed);
+#else
+                hasFailures = true;
+#endif
                 continue;
             }
 
@@ -400,6 +418,7 @@ void SwapAssets(
         }
     };
 
+#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
     std::vector<std::thread> workers;
     workers.reserve(actualThreads);
     for (unsigned int t = 0; t < actualThreads; ++t) {
@@ -415,6 +434,13 @@ void SwapAssets(
     if (!hasFailures.load(std::memory_order_relaxed)) {
         ProgressTracker::Instance().MarkComplete();
     }
+#else
+    worker();
+
+    if (!hasFailures) {
+        ProgressTracker::Instance().MarkComplete();
+    }
+#endif
 
     // Write a batch journal only on completion or failure
     WriteProgressJournal(output_dir, ProgressTracker::Instance().GetProgress());

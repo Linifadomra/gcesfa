@@ -16,20 +16,26 @@ ProgressTracker& ProgressTracker::Instance()
 
 void ProgressTracker::Reset(const ProgressInformation& initial)
 {
+#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
     std::lock_guard<std::mutex> lock(mMutex);
+#endif
     mProgress = initial;
 }
 
 void ProgressTracker::UpdateSuccess(const std::filesystem::path& successFile)
 {
+#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
     std::lock_guard<std::mutex> lock(mMutex);
+#endif
     mProgress.status = SwapStatus::Incomplete;
     mProgress.lastSuccess = successFile;
 }
 
 void ProgressTracker::UpdateFailure(const std::filesystem::path& failedFile)
 {
+#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
     std::lock_guard<std::mutex> lock(mMutex);
+#endif
     mProgress.status = SwapStatus::Incomplete;
     if (mProgress.failedOn.empty()) {
         mProgress.failedOn = failedFile;
@@ -38,14 +44,18 @@ void ProgressTracker::UpdateFailure(const std::filesystem::path& failedFile)
 
 void ProgressTracker::MarkComplete()
 {
+#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
     std::lock_guard<std::mutex> lock(mMutex);
+#endif
     mProgress.status = SwapStatus::Complete;
     mProgress.failedOn.clear();
 }
 
 ProgressInformation ProgressTracker::GetProgress() const
 {
+#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
     std::lock_guard<std::mutex> lock(mMutex);
+#endif
     return mProgress;
 }
 
