@@ -11,7 +11,7 @@
 #include "gcesfa/formats/j3d/bck.hpp"
 #include "gcesfa/utils/j3d_anim_swap.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
-
+#include "gcesfa/utils/error_utils.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -36,7 +36,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBck(
     reader.SetEndianness(esfa::bit::Endianness::Big);
 
     if (meta.size < 32) {
-        throw std::runtime_error("BCK file size too small for header");
+        throw std::runtime_error("BCK file size too small for header (minimum 32 bytes)");
     }
 
     auto bck = std::make_shared<gcesfa::formats::BckFile>();
@@ -46,6 +46,13 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBck(
     bck->header.magic2 = reader.ReadUInt32();
     bck->header.fileSize = reader.ReadUInt32();
     bck->header.blockNum = reader.ReadUInt32();
+
+    if (bck->header.magic1 != 0x4A334431 && bck->header.magic1 != 0x4A334432) { // 'J3D1' / 'J3D2'
+        throw std::runtime_error(
+            "ParseBck: Invalid magic1 " + gcesfa::utils::FormatFourCC(bck->header.magic1) +
+            ", expected 'J3D1' / 'J3D2'");
+    }
+
     for (size_t i = 0; i < 16; ++i) {
         bck->header.svnRevision[i] = reader.ReadUByte();
     }
@@ -84,6 +91,20 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBck(
         currentOffset += block.size;
     }
 
+    const uint32_t seAnmOffset = (static_cast<uint32_t>(bck->header.svnRevision[12]) << 24) |
+                                 (static_cast<uint32_t>(bck->header.svnRevision[13]) << 16) |
+                                 (static_cast<uint32_t>(bck->header.svnRevision[14]) << 8)  |
+                                 static_cast<uint32_t>(bck->header.svnRevision[15]);
+
+    const uint32_t endOfFile = std::min<uint32_t>(bck->header.fileSize, meta.size);
+
+    if (seAnmOffset != 0xFFFFFFFFu && seAnmOffset >= 32 && seAnmOffset < endOfFile) {
+        const uint32_t seAnmSize = endOfFile - seAnmOffset;
+        reader.Seek(seAnmOffset, esfa::stream::SeekOffsetType::Start);
+        bck->seAnmData.resize(seAnmSize);
+        reader.Read(reinterpret_cast<char*>(bck->seAnmData.data()), static_cast<int32_t>(seAnmSize));
+    }
+
     return bck;
 }
 
@@ -109,6 +130,11 @@ void ExportBck(
         totalFileSize += blockSize;
     }
 
+    const uint32_t seAnmOffset = totalFileSize;
+    if (!bck->seAnmData.empty()) {
+        totalFileSize += static_cast<uint32_t>(bck->seAnmData.size());
+    }
+
     // 2. Write File Header (32 bytes)
     gcesfa::utils::WriteFourCC(writer, bck->header.magic1);
     gcesfa::utils::WriteFourCC(writer, bck->header.magic2);
@@ -117,7 +143,9 @@ void ExportBck(
     for (size_t i = 0; i < 12; ++i) {
         writer.Write(bck->header.svnRevision[i]);
     }
-    if (swapToLE) {
+    if (!bck->seAnmData.empty()) {
+        writer.Write(seAnmOffset);
+    } else if (swapToLE) {
         uint32_t someDataOffset = (static_cast<uint32_t>(bck->header.svnRevision[12]) << 24) |
                                   (static_cast<uint32_t>(bck->header.svnRevision[13]) << 16) |
                                   (static_cast<uint32_t>(bck->header.svnRevision[14]) << 8)  |
@@ -150,6 +178,10 @@ void ExportBck(
             std::vector<char> pad(padSize, 0);
             writer.Write(pad.data(), pad.size());
         }
+    }
+
+    if (!bck->seAnmData.empty()) {
+        writer.Write(reinterpret_cast<char*>(bck->seAnmData.data()), bck->seAnmData.size());
     }
 }
 

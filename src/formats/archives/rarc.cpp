@@ -3,12 +3,15 @@
  *
  * Reader/writer for the Nintendo RARC (.arc) archive format.
  * Delegates inner asset swapping to formats registered in the ESFA registry.
+ * Uses mmap + spans for zero-copy file entry parsing and streaming export.
  */
 
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <filesystem>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string_view>
 
@@ -23,6 +26,9 @@
 #include "esfa/processing/stream/memory_stream.hpp"
 #include "esfa/interface/registry.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
+#include "gcesfa/utils/error_utils.hpp"
+#include "gcesfa/utils/mmap.hpp"
+#include "esfa/processing/stream/memory_view_stream.hpp"
 
 namespace {
 
@@ -46,7 +52,8 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
     esfa::binary::Reader& reader,
     const esfa::interface::AssetMeta& meta,
     std::any& ctx,
-    std::shared_ptr<gcesfa::formats::RarcArchive> rarc)
+    std::shared_ptr<gcesfa::formats::RarcArchive> rarc,
+    std::span<const uint8_t> baseSpan)
 {
     rarc->isU8 = true;
     reader.Seek(0, esfa::stream::SeekOffsetType::Start);
@@ -109,30 +116,21 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
         node.name = getString(node.nameOffset);
     }
 
-    // Read File Payloads
+    // Assign File Payload Spans (zero-copy)
     for (auto& node : rarc->u8Nodes) {
         if (node.type == 0 && node.size > 0) {
-            if (node.dataOffset + node.size <= meta.size) {
-                reader.Seek(node.dataOffset, esfa::stream::SeekOffsetType::Start);
-                node.data.resize(node.size);
-                reader.Read(reinterpret_cast<char*>(node.data.data()), static_cast<int32_t>(node.size));
+            if (node.dataOffset + node.size <= baseSpan.size()) {
+                node.SetView(baseSpan.subspan(node.dataOffset, node.size));
             }
         }
     }
 
-
     // Delegate nested format swaps
     esfa::interface::Registry* registry = nullptr;
-    if (ctx.has_value()) {
-        try {
-            if (ctx.type() == typeid(gcesfa::GcContext)) {
-                registry = std::any_cast<gcesfa::GcContext>(&ctx)->registry;
-            } else if (ctx.type() == typeid(esfa::interface::Registry*)) {
-                registry = std::any_cast<esfa::interface::Registry*>(ctx);
-            }
-        } catch (...) {
-            registry = nullptr;
-        }
+    try {
+        registry = &gcesfa::GetRegistry(ctx);
+    } catch (...) {
+        registry = nullptr;
     }
 
     if (registry && reader.GetEndianness() != esfa::bit::Endianness::Native) {
@@ -143,13 +141,18 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
 
             if (IsYaz0(node.data.data(), node.data.size())) {
                 try {
-                    node.data = DecompressYaz0(node.data.data(), node.data.size());
+                    std::vector<uint8_t> decomp = DecompressYaz0(node.data.data(), node.data.size());
+                    node.SetOwned(std::move(decomp));
                     node.size = static_cast<uint32_t>(node.data.size());
                 } catch (const std::exception& e) {
+                    std::string fourcc = gcesfa::utils::FormatFourCCFromBytes(node.data.data(), node.data.size());
                     gcesfa::log(
                         gcesfa::LogLevel::Warning,
-                        "[GCESFA] Failed to decompress inner Yaz0 U8 asset '%s': %s",
-                        node.name.c_str(), e.what());
+                        "[GCESFA] Failed to decompress inner Yaz0 U8 asset (format: 'yaz0', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
+                        (meta.sourceFile / node.name).string().c_str(),
+                        node.dataOffset, node.dataOffset,
+                        fourcc.c_str(),
+                        e.what());
                 }
             }
 
@@ -166,6 +169,53 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
                         ext = "";
                     }
                 } else {
+                    ext = "";
+                }
+            } else if (ext == "plc") {
+                if (node.data.size() < 8 || node.data[0] != 'S' || node.data[1] != 'P' ||
+                    node.data[2] != 'L' || node.data[3] != 'C') {
+                    ext = "";
+                }
+            } else if (ext == "blo") {
+                if (node.data.size() < 8 || node.data[0] != 'S' || node.data[1] != 'C' ||
+                    node.data[2] != 'R' || node.data[3] != 'N') {
+                    ext = "";
+                }
+            } else if (ext == "bmg") {
+                if (node.data.size() < 8 || node.data[0] != 'M' || node.data[1] != 'E' ||
+                    node.data[2] != 'S' || node.data[3] != 'G') {
+                    ext = "";
+                }
+            } else if (ext == "bfn") {
+                if (node.data.size() < 8 || node.data[0] != 'F' || node.data[1] != 'O' ||
+                    node.data[2] != 'N' || node.data[3] != 'T') {
+                    ext = "";
+                }
+            } else if (ext == "jpc") {
+                if (node.data.size() < 8 || node.data[0] != 'J' || node.data[1] != 'P' ||
+                    node.data[2] != 'A' || node.data[3] != 'C') {
+                    ext = "";
+                }
+            } else if (ext == "bmd" || ext == "bdl" || ext == "bck" || ext == "btk" || ext == "brk" ||
+                       ext == "bpk" || ext == "btp" || ext == "bca" || ext == "bva" || ext == "blk" || ext == "bls") {
+                if (node.data.size() < 32) {
+                    ext = "";
+                } else {
+                    bool isJ3D = (node.data[0] == 'J' && node.data[1] == '3' && node.data[2] == 'D' &&
+                                  (node.data[3] == '1' || node.data[3] == '2')) ||
+                                 ((node.data[0] == '1' || node.data[0] == '2') && node.data[1] == 'D' &&
+                                  node.data[2] == '3' && node.data[3] == 'J');
+                    if (!isJ3D) {
+                        ext = "";
+                    }
+                }
+            } else if (ext == "baa") {
+                if (node.data.size() < 8 || node.data[0] != 'A' || node.data[1] != 'A' ||
+                    node.data[2] != '_' || node.data[3] != '<') {
+                    ext = "";
+                }
+            } else if (ext == "bti") {
+                if (node.data.size() < 32) {
                     ext = "";
                 }
             } else if (ext.empty() || !registry->ContainsReader(ext)) {
@@ -229,7 +279,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
                         "[GCESFA] U8 swapping nested asset '%s' (%s)",
                         node.name.c_str(), ext.c_str());
 
-                    auto inStream = std::make_shared<esfa::stream::MemoryStream>(node.data);
+                    auto inStream = std::make_shared<esfa::stream::MemoryViewStream>(node.data);
                     esfa::binary::Reader innerReader(inStream);
                     innerReader.SetEndianness(reader.GetEndianness());
 
@@ -249,7 +299,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
                     registry->Export(ext, innerWriter, innerParsed, innerCtx);
                     innerWriter.Close();
 
-                    node.data = outStream->GetBuffer();
+                    node.SetOwned(outStream->GetBuffer());
                     node.size = static_cast<uint32_t>(node.data.size());
 
                     gcesfa::log(
@@ -257,10 +307,15 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
                         "[GCESFA] U8 nested asset '%s' (%s) swapped -> %zu bytes",
                         node.name.c_str(), ext.c_str(), node.data.size());
                 } catch (const std::exception& e) {
+                    std::string fourcc = gcesfa::utils::FormatFourCCFromBytes(node.data.data(), node.data.size());
                     gcesfa::log(
                         gcesfa::LogLevel::Warning,
-                        "[GCESFA] Failed to swap nested asset '%s' in '%s': %s",
-                        node.name.c_str(), meta.sourceFile.string().c_str(), e.what());
+                        "[GCESFA] Failed to swap nested asset (format: '%s', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
+                        ext.c_str(),
+                        (meta.sourceFile / node.name).string().c_str(),
+                        node.dataOffset, node.dataOffset,
+                        fourcc.c_str(),
+                        e.what());
                 }
             }
         }
@@ -277,10 +332,10 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
 static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
     esfa::binary::Reader& reader,
     const esfa::interface::AssetMeta& meta,
-    std::any& ctx)
+    std::any& ctx,
+    std::shared_ptr<gcesfa::formats::RarcArchive> rarc,
+    std::span<const uint8_t> baseSpan)
 {
-    auto rarc = std::make_shared<gcesfa::formats::RarcArchive>();
-
     // 1. Read SArcHeader (0x20 bytes)
     reader.SetEndianness(esfa::bit::Endianness::Big);
     rarc->signature        = reader.ReadUInt32();
@@ -294,7 +349,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
     }
 
     if (rarc->signature == 0x55AA382D) { // 'U.8-'
-        return ParseU8Internal(reader, meta, ctx, rarc);
+        return ParseU8Internal(reader, meta, ctx, rarc, baseSpan);
     }
 
     rarc->fileLength       = reader.ReadUInt32();
@@ -319,9 +374,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
             gcesfa::LogLevel::Debug,
             "[GCESFA] Non-RARC signature 0x%08X in '%s' (treating as raw passthrough)",
             rarc->signature, meta.sourceFile.string().c_str());
-        rarc->rawPassthrough.resize(meta.size);
-        reader.Seek(0, esfa::stream::SeekOffsetType::Start);
-        reader.Read(reinterpret_cast<char*>(rarc->rawPassthrough.data()), static_cast<int32_t>(meta.size));
+        rarc->rawPassthrough = baseSpan;
         return rarc;
     }
 
@@ -391,7 +444,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
         entry.name = getString(entry.nameOffset);
     }
 
-    // 6. Read File Payloads
+    // 6. Assign File Payload Spans (zero-copy)
     const uint32_t absFileDataBase = rarc->headerLength + rarc->fileDataOffset;
 
     for (auto& entry : rarc->fileEntries) {
@@ -402,34 +455,25 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
         }
 
         const uint32_t fileAbsOffset = absFileDataBase + entry.dataOffset;
-        if (meta.size > 0 && fileAbsOffset + entry.dataSize > meta.size) {
+        if (fileAbsOffset + entry.dataSize <= baseSpan.size()) {
+            entry.SetView(baseSpan.subspan(fileAbsOffset, entry.dataSize));
+        } else {
             gcesfa::log(
                 gcesfa::LogLevel::Warning,
-                "[GCESFA] File entry '%s' offset %u size %u exceeds archive size %u",
-                entry.name.c_str(), fileAbsOffset, entry.dataSize, meta.size);
-            continue;
+                "[GCESFA] File entry '%s' offset %u size %u exceeds archive size %zu",
+                entry.name.c_str(), fileAbsOffset, entry.dataSize, baseSpan.size());
         }
-        reader.Seek(fileAbsOffset, esfa::stream::SeekOffsetType::Start);
-        entry.data.resize(entry.dataSize);
-        reader.Read(reinterpret_cast<char*>(entry.data.data()), static_cast<int32_t>(entry.dataSize));
     }
-
 
     // 7. Delegate nested format swaps via ESFA Registry
     esfa::interface::Registry* registry = nullptr;
-    if (ctx.has_value()) {
-        try {
-            if (ctx.type() == typeid(gcesfa::GcContext)) {
-                registry = std::any_cast<gcesfa::GcContext>(&ctx)->registry;
-            } else if (ctx.type() == typeid(esfa::interface::Registry*)) {
-                registry = std::any_cast<esfa::interface::Registry*>(ctx);
-            }
-        } catch (...) {
-            registry = nullptr;
-        }
+    try {
+        registry = &gcesfa::GetRegistry(ctx);
+    } catch (...) {
+        registry = nullptr;
     }
 
-    if (registry) {
+    if (registry && reader.GetEndianness() != esfa::bit::Endianness::Native) {
         for (auto& entry : rarc->fileEntries) {
             bool isDirectory = (entry.typeFlags & 0x02) != 0;
             if (isDirectory || entry.data.empty()) {
@@ -438,14 +482,20 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
 
             if (IsYaz0(entry.data.data(), entry.data.size())) {
                 try {
-                    entry.data = DecompressYaz0(entry.data.data(), entry.data.size());
+                    std::vector<uint8_t> decomp = DecompressYaz0(entry.data.data(), entry.data.size());
+                    entry.SetOwned(std::move(decomp));
                     entry.typeFlags &= ~0x84;
                     entry.dataSize = static_cast<uint32_t>(entry.data.size());
                 } catch (const std::exception& e) {
+                    const uint32_t fileAbsOffset = absFileDataBase + entry.dataOffset;
+                    std::string fourcc = gcesfa::utils::FormatFourCCFromBytes(entry.data.data(), entry.data.size());
                     gcesfa::log(
                         gcesfa::LogLevel::Warning,
-                        "[GCESFA] Failed to decompress inner Yaz0 asset '%s': %s",
-                        entry.name.c_str(), e.what());
+                        "[GCESFA] Failed to decompress inner Yaz0 asset (format: 'yaz0', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
+                        (meta.sourceFile / entry.name).string().c_str(),
+                        fileAbsOffset, fileAbsOffset,
+                        fourcc.c_str(),
+                        e.what());
                 }
             }
 
@@ -455,12 +505,58 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                 if (entry.data.size() >= 4) {
                     bool isRarc = (entry.data[0] == 'R' && entry.data[1] == 'A' &&
                                    entry.data[2] == 'R' && entry.data[3] == 'C');
-                    bool isYaz0 = (entry.data[0] == 'Y' && entry.data[1] == 'a' &&
-                                   entry.data[2] == 'z' && entry.data[3] == '0');
+                    bool isYaz0 = (entry.data[0] == 'Y' && IsYaz0(entry.data.data(), entry.data.size()));
                     if (!isRarc && !isYaz0) {
                         ext = "";
                     }
                 } else {
+                    ext = "";
+                }
+            } else if (ext == "plc") {
+                if (entry.data.size() < 8 || entry.data[0] != 'S' || entry.data[1] != 'P' ||
+                    entry.data[2] != 'L' || entry.data[3] != 'C') {
+                    ext = "";
+                }
+            } else if (ext == "blo") {
+                if (entry.data.size() < 8 || entry.data[0] != 'S' || entry.data[1] != 'C' ||
+                    entry.data[2] != 'R' || entry.data[3] != 'N') {
+                    ext = "";
+                }
+            } else if (ext == "bmg") {
+                if (entry.data.size() < 8 || entry.data[0] != 'M' || entry.data[1] != 'E' ||
+                    entry.data[2] != 'S' || entry.data[3] != 'G') {
+                    ext = "";
+                }
+            } else if (ext == "bfn") {
+                if (entry.data.size() < 8 || entry.data[0] != 'F' || entry.data[1] != 'O' ||
+                    entry.data[2] != 'N' || entry.data[3] != 'T') {
+                    ext = "";
+                }
+            } else if (ext == "jpc") {
+                if (entry.data.size() < 8 || entry.data[0] != 'J' || entry.data[1] != 'P' ||
+                    entry.data[2] != 'A' || entry.data[3] != 'C') {
+                    ext = "";
+                }
+            } else if (ext == "bmd" || ext == "bdl" || ext == "bck" || ext == "btk" || ext == "brk" ||
+                       ext == "bpk" || ext == "btp" || ext == "bca" || ext == "bva" || ext == "blk" || ext == "bls") {
+                if (entry.data.size() < 32) {
+                    ext = "";
+                } else {
+                    bool isJ3D = (entry.data[0] == 'J' && entry.data[1] == '3' && entry.data[2] == 'D' &&
+                                  (entry.data[3] == '1' || entry.data[3] == '2')) ||
+                                 ((entry.data[0] == '1' || entry.data[0] == '2') && entry.data[1] == 'D' &&
+                                  entry.data[2] == '3' && entry.data[3] == 'J');
+                    if (!isJ3D) {
+                        ext = "";
+                    }
+                }
+            } else if (ext == "baa") {
+                if (entry.data.size() < 8 || entry.data[0] != 'A' || entry.data[1] != 'A' ||
+                    entry.data[2] != '_' || entry.data[3] != '<') {
+                    ext = "";
+                }
+            } else if (ext == "bti") {
+                if (entry.data.size() < 32) {
                     ext = "";
                 }
             } else if (ext.empty() || !registry->ContainsReader(ext)) {
@@ -520,13 +616,10 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                         "[GCESFA] RARC swapping nested asset '%s' (%s)",
                         entry.name.c_str(), ext.c_str());
 
-                    // 7a. Parse nested asset from memory in the source endianness
-                    auto inStream = std::make_shared<esfa::stream::MemoryStream>(entry.data);
+                    // Parse nested asset directly from span view (zero copy input stream)
+                    auto inStream = std::make_shared<esfa::stream::MemoryViewStream>(entry.data);
                     esfa::binary::Reader innerReader(inStream);
                     esfa::bit::Endianness innerEndianness = reader.GetEndianness();
-                    if (innerEndianness == esfa::bit::Endianness::Native) {
-                        innerEndianness = esfa::bit::Endianness::Big;
-                    }
                     innerReader.SetEndianness(innerEndianness);
 
                     esfa::interface::AssetMeta innerMeta;
@@ -538,7 +631,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                     std::any innerCtx = ctx;
                     auto innerParsed = registry->Parse(ext, innerReader, innerMeta, innerCtx);
 
-                    // 7b. Export nested asset to memory in Native/Little Endian
+                    // Export nested asset to memory in Native/Little Endian
                     auto outStream = std::make_shared<esfa::stream::MemoryStream>();
                     esfa::binary::Writer innerWriter(outStream);
                     innerWriter.SetEndianness(esfa::bit::Endianness::Native);
@@ -546,8 +639,8 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                     registry->Export(ext, innerWriter, innerParsed, innerCtx);
                     innerWriter.Close();
 
-                    // 7c. Update payload buffer
-                    entry.data = outStream->GetBuffer();
+                    // Update payload buffer with owned swapped data
+                    entry.SetOwned(outStream->GetBuffer());
                     entry.dataSize = static_cast<uint32_t>(entry.data.size());
 
                     gcesfa::log(
@@ -555,10 +648,16 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                         "[GCESFA] RARC nested asset '%s' (%s) swapped -> %zu bytes",
                         entry.name.c_str(), ext.c_str(), entry.data.size());
                 } catch (const std::exception& e) {
+                    const uint32_t fileAbsOffset = absFileDataBase + entry.dataOffset;
+                    std::string fourcc = gcesfa::utils::FormatFourCCFromBytes(entry.data.data(), entry.data.size());
                     gcesfa::log(
                         gcesfa::LogLevel::Warning,
-                        "[GCESFA] Failed to swap nested asset '%s' in '%s': %s",
-                        entry.name.c_str(), meta.sourceFile.string().c_str(), e.what());
+                        "[GCESFA] Failed to swap nested asset (format: '%s', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
+                        ext.c_str(),
+                        (meta.sourceFile / entry.name).string().c_str(),
+                        fileAbsOffset, fileAbsOffset,
+                        fourcc.c_str(),
+                        e.what());
                 }
             }
         }
@@ -572,31 +671,60 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
     return rarc;
 }
 
+} // anonymous namespace
+
+namespace gcesfa::formats {
+
 std::shared_ptr<esfa::interface::ParsedAsset> ParseRarc(
     esfa::binary::Reader& reader,
     const esfa::interface::AssetMeta& meta,
     std::any& ctx)
 {
-    uint32_t magic = reader.ReadUInt32();
-    reader.Seek(0, esfa::stream::SeekOffsetType::Start);
+    auto rarc = std::make_shared<gcesfa::formats::RarcArchive>();
+    std::span<const uint8_t> baseSpan;
 
-    if (magic == 0x59617A30) { // 'Yaz0'
-        uint32_t totalSize = meta.size;
-        std::vector<uint8_t> compressed(totalSize);
-        reader.Seek(0, esfa::stream::SeekOffsetType::Start);
-        reader.Read(reinterpret_cast<char*>(compressed.data()), static_cast<int32_t>(totalSize));
-
-        std::vector<uint8_t> decompressed = DecompressYaz0(compressed.data(), compressed.size());
-        auto memStream = std::make_shared<esfa::stream::MemoryStream>(decompressed);
-        esfa::binary::Reader decompReader(memStream);
-        decompReader.SetEndianness(reader.GetEndianness());
-
-        esfa::interface::AssetMeta decompMeta = meta;
-        decompMeta.size = static_cast<uint32_t>(decompressed.size());
-        return ParseRarcInternal(decompReader, decompMeta, ctx);
+    // 1. Try to memory map directly from source file on disk if it exists
+    std::error_code ec;
+    if (!meta.sourceFile.empty() && std::filesystem::is_regular_file(meta.sourceFile, ec) && meta.size > 0) {
+        try {
+            auto mapping = std::make_shared<gcesfa::utils::MemoryMapping>(
+                meta.sourceFile, meta.offset, meta.size);
+            if (mapping->IsValid()) {
+                baseSpan = mapping->GetSpan();
+                rarc->mappedMemoryHolder = mapping;
+            }
+        } catch (...) {
+            // Fall back to stream reading
+        }
     }
 
-    return ParseRarcInternal(reader, meta, ctx);
+    // 2. If not mapped from disk, read stream into rarc->backingStorage
+    if (baseSpan.empty()) {
+        reader.Seek(0, esfa::stream::SeekOffsetType::Start);
+        uint32_t totalSize = meta.size;
+        rarc->backingStorage.resize(totalSize);
+        if (totalSize > 0) {
+            reader.Read(reinterpret_cast<char*>(rarc->backingStorage.data()), static_cast<int32_t>(totalSize));
+        }
+        baseSpan = std::span<const uint8_t>(rarc->backingStorage.data(), rarc->backingStorage.size());
+    }
+
+    // 3. Decompress Yaz0 if applicable
+    if (baseSpan.size() >= 4 && baseSpan[0] == 'Y' && baseSpan[1] == 'a' && baseSpan[2] == 'z' && baseSpan[3] == '0') {
+        rarc->backingStorage = DecompressYaz0(baseSpan.data(), baseSpan.size());
+        rarc->mappedMemoryHolder.reset(); // Spans now point into rarc->backingStorage
+        baseSpan = std::span<const uint8_t>(rarc->backingStorage.data(), rarc->backingStorage.size());
+    }
+
+    // 4. Create zero-copy MemoryViewStream over baseSpan and parse
+    auto viewStream = std::make_shared<esfa::stream::MemoryViewStream>(baseSpan);
+    esfa::binary::Reader viewReader(viewStream);
+    viewReader.SetEndianness(reader.GetEndianness());
+
+    esfa::interface::AssetMeta subMeta = meta;
+    subMeta.size = static_cast<uint32_t>(baseSpan.size());
+
+    return ParseRarcInternal(viewReader, subMeta, ctx, rarc, baseSpan);
 }
 
 static void ExportU8Internal(
@@ -671,7 +799,7 @@ static void ExportU8Internal(
         writer.Write(pad.data(), pad.size());
     }
 
-    // 7. Write File Data Payloads
+    // 7. Write File Data Payloads directly from spans/memory
     uint32_t dataWritten = dataOffset;
     for (const auto& node : rarc->u8Nodes) {
         if (node.type == 0 && !node.data.empty()) {
@@ -711,10 +839,9 @@ void ExportRarc(
     }
 
     if (!rarc->rawPassthrough.empty()) {
-        writer.Write(reinterpret_cast<char*>(rarc->rawPassthrough.data()), rarc->rawPassthrough.size());
+        writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(rarc->rawPassthrough.data())), rarc->rawPassthrough.size());
         return;
     }
-
 
     // 1. Calculate Layout Offsets
     const uint32_t headerLength = 0x20;
@@ -730,6 +857,7 @@ void ExportRarc(
 
     const uint32_t unalignedDataOffset = stringTableOffset + stringTableSize;
     const uint32_t fileDataOffset = static_cast<uint32_t>(Align32(unalignedDataOffset));
+
     // 2. Compute File Data Offsets and Total File Data Length
     uint32_t currentFileDataOffset = 0;
     for (auto& entry : rarc->fileEntries) {
@@ -802,7 +930,7 @@ void ExportRarc(
         writer.Write(pad.data(), pad.size());
     }
 
-    // 8. Write File Payloads (with 32-byte alignment padding)
+    // 8. Write File Payloads directly from spans/memory (with 32-byte alignment padding)
     uint32_t currentWrittenOffset = 0;
     for (const auto& entry : rarc->fileEntries) {
         bool isDirectory = (entry.typeFlags & 0x02) != 0;
@@ -834,7 +962,7 @@ void ExportRarc(
         rarc->fileEntries.size(), totalFileLength);
 }
 
-} // anonymous namespace
+} // namespace gcesfa::formats
 
 namespace {
 
@@ -874,7 +1002,7 @@ void SwapAt16(uint8_t* data, size_t size, size_t offset)
     std::memcpy(data + offset, &value, sizeof(value));
 }
 
-}
+} // anonymous namespace
 
 void gcesfa::formats::SwapRarcInPlace(uint8_t* data, size_t size, bool dataIsBigEndian)
 {

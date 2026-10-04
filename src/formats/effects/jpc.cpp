@@ -22,6 +22,7 @@
 #include "esfa/processing/binary/reader.hpp"
 #include "esfa/processing/binary/writer.hpp"
 #include "esfa/processing/stream/stream.hpp"
+#include "gcesfa/utils/error_utils.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
 
 namespace {
@@ -269,23 +270,52 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
 
     auto jpc = std::make_shared<gcesfa::formats::JpcFile>();
 
-    // 1. Read Header (16 bytes)
+    // 1. Read Header
     jpc->magic = reader.ReadUInt32();
+    if (jpc->magic != 0x4A504143 && jpc->magic != 0x4A50414E && jpc->magic != 0x4A504331) { // 'JPAC', 'JPAN', 'JPC1'
+        throw std::runtime_error("ParseJpc: Invalid header signature, expected 'JPAC'/'JPAN'/'JPC1', got " +
+                                 gcesfa::utils::FormatFourCC(jpc->magic));
+    }
     jpc->version = reader.ReadUInt32();
     uint16_t numParticles = reader.ReadUInt16();
     uint16_t numTextures = reader.ReadUInt16();
     uint32_t texOffset = reader.ReadUInt32();
 
+    const bool isV1 = (jpc->version == 0x312D3030u); // '1-00'
+    uint32_t currentOffset = isV1 ? 32 : 16;
+    if (isV1) {
+        // In JPAC1-00, header is 32 bytes (skip remaining 16 bytes of header)
+        reader.Seek(32, esfa::stream::SeekOffsetType::Start);
+    }
+
     // 2. Read Particles
     jpc->particles.reserve(numParticles);
     for (uint16_t p = 0; p < numParticles; ++p) {
         gcesfa::formats::JpaResource res;
-        res.resourceId = reader.ReadUInt16();
-        res.numBlocks = reader.ReadUInt16();
-        res.fieldBlockNum = reader.ReadUByte();
-        res.keyBlockNum = reader.ReadUByte();
-        res.tdb1Num = reader.ReadUByte();
-        res.padding = reader.ReadUByte();
+        if (isV1) {
+            // Read 0x20-byte JEFF header
+            res.rawHeader.resize(0x20);
+            reader.Read(reinterpret_cast<char*>(res.rawHeader.data()), 0x20);
+
+            // In JEFFjpa1:
+            // 0x00..0x03: 'JEFF'
+            // 0x04..0x07: 'jpa1'
+            // 0x08..0x0B: flags / padding
+            // 0x0C..0x0F: numBlocks (u32)
+            // 0x10..0x11: resourceId (u16)
+            res.numBlocks = static_cast<uint16_t>((static_cast<uint16_t>(res.rawHeader[0x0E]) << 8) | static_cast<uint16_t>(res.rawHeader[0x0F]));
+            res.resourceId = static_cast<uint16_t>((static_cast<uint16_t>(res.rawHeader[0x10]) << 8) | static_cast<uint16_t>(res.rawHeader[0x11]));
+            res.tdb1Num = 1; // default for V1
+            currentOffset += 0x20;
+        } else {
+            res.resourceId = reader.ReadUInt16();
+            res.numBlocks = reader.ReadUInt16();
+            res.fieldBlockNum = reader.ReadUByte();
+            res.keyBlockNum = reader.ReadUByte();
+            res.tdb1Num = reader.ReadUByte();
+            res.padding = reader.ReadUByte();
+            currentOffset += 8;
+        }
 
         res.blocks.reserve(res.numBlocks);
         for (uint16_t b = 0; b < res.numBlocks; ++b) {
@@ -303,6 +333,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
                 reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
                 SwapJpaBlockInPlace(block.tag, block.data.data(), payloadSize, res.tdb1Num);
             }
+            currentOffset += block.size;
             res.blocks.push_back(std::move(block));
         }
 
@@ -310,6 +341,13 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
     }
 
     // 3. Read Textures
+    if (isV1) {
+        // In JPAC1-00, textures follow immediately after particles (or texOffset if specified)
+        if (texOffset == 0) {
+            texOffset = currentOffset;
+        }
+    }
+
     if (texOffset > 0 && texOffset < meta.size && numTextures > 0) {
         reader.Seek(texOffset, esfa::stream::SeekOffsetType::Start);
         jpc->textures.reserve(numTextures);
@@ -350,33 +388,48 @@ void ExportJpc(
     std::any& /*ctx*/)
 {
     auto jpc = std::static_pointer_cast<gcesfa::formats::JpcFile>(asset);
+    const bool isV1 = (jpc->version == 0x312D3030u); // '1-00'
 
     // 1. Calculate Particle Section Size
-    uint32_t particleBytes = 16; // Header size
+    uint32_t particleBytes = isV1 ? 32 : 16; // Header size
     for (const auto& res : jpc->particles) {
-        particleBytes += 8; // JPA resource header
+        particleBytes += isV1 ? 32 : 8; // JPA resource header
         for (const auto& block : res.blocks) {
             particleBytes += 8 + static_cast<uint32_t>(block.data.size());
         }
     }
 
-    uint32_t texOffset = Align32(particleBytes);
+    uint32_t texOffset = isV1 ? 0 : Align32(particleBytes);
 
-    // 2. Write Header (16 bytes)
+    // 2. Write Header
     WriteFourCC(writer, jpc->magic);
     WriteFourCC(writer, jpc->version);
     writer.Write(static_cast<uint16_t>(jpc->particles.size()));
     writer.Write(static_cast<uint16_t>(jpc->textures.size()));
     writer.Write(texOffset);
 
+    if (isV1) {
+        std::vector<char> pad16(16, 0);
+        writer.Write(pad16.data(), pad16.size());
+    }
+
     // 3. Write Particles
     for (const auto& res : jpc->particles) {
-        writer.Write(res.resourceId);
-        writer.Write(static_cast<uint16_t>(res.blocks.size()));
-        writer.Write(res.fieldBlockNum);
-        writer.Write(res.keyBlockNum);
-        writer.Write(res.tdb1Num);
-        writer.Write(res.padding);
+        if (isV1) {
+            if (!res.rawHeader.empty()) {
+                writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(res.rawHeader.data())), res.rawHeader.size());
+            } else {
+                std::vector<char> defHdr(32, 0);
+                writer.Write(defHdr.data(), defHdr.size());
+            }
+        } else {
+            writer.Write(res.resourceId);
+            writer.Write(static_cast<uint16_t>(res.blocks.size()));
+            writer.Write(res.fieldBlockNum);
+            writer.Write(res.keyBlockNum);
+            writer.Write(res.tdb1Num);
+            writer.Write(res.padding);
+        }
 
         for (const auto& block : res.blocks) {
             uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
@@ -388,11 +441,13 @@ void ExportJpc(
         }
     }
 
-    // 4. Align to 32 bytes for Texture Section
-    uint32_t currentPos = particleBytes;
-    if (texOffset > currentPos) {
-        std::vector<char> pad(texOffset - currentPos, 0);
-        writer.Write(pad.data(), pad.size());
+    // 4. Align if needed
+    if (!isV1) {
+        uint32_t currentPos = particleBytes;
+        if (texOffset > currentPos) {
+            std::vector<char> pad(texOffset - currentPos, 0);
+            writer.Write(pad.data(), pad.size());
+        }
     }
 
     // 5. Write Textures

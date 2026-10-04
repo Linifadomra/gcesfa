@@ -10,6 +10,7 @@
 
 #include "gcesfa/formats/j2d/bfn.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
+#include "gcesfa/utils/error_utils.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -47,7 +48,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBfn(
     std::any& /*ctx*/)
 {
     if (meta.size < kBfnHeaderSize) {
-        throw std::runtime_error("BFN file size too small for header");
+        throw std::runtime_error("BFN file size too small for header (minimum 32 bytes)");
     }
 
     auto bfn = std::make_shared<gcesfa::formats::BfnFile>();
@@ -64,7 +65,11 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBfn(
     currentOffset += kBfnHeaderSize;
 
     if (bfn->header.magic != 0x464F4E5462666E31ULL) { // 'FONT' 'bfn1'
-        throw std::runtime_error("ParseBfn: Invalid signature, expected 'FONTbfn1'");
+        uint32_t magicHigh = static_cast<uint32_t>(bfn->header.magic >> 32);
+        uint32_t magicLow = static_cast<uint32_t>(bfn->header.magic & 0xFFFFFFFFULL);
+        throw std::runtime_error(
+            "ParseBfn: Invalid signature " + gcesfa::utils::FormatFourCC(magicHigh) + " " +
+            gcesfa::utils::FormatFourCC(magicLow) + ", expected 'FONTbfn1'");
     }
 
     auto safeRead = [&](void* dst, size_t len) {

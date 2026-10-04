@@ -1,13 +1,15 @@
 #pragma once
 
 #include <filesystem>
+#include <mutex>
+#include <string>
 
 namespace gcesfa {
 
 enum class SwapStatus
 {
-    NotStarted, // no .gcesfa file present in the target directory
-    Incomplete, // a run was started and did not finish cleanly
+    NotStarted, // no progress record / journal present
+    Incomplete, // a run was started and did not finish cleanly or failed
     Complete,   // the last run finished successfully
 };
 
@@ -18,6 +20,25 @@ struct ProgressInformation
     std::filesystem::path lastSuccess; // empty if nothing has succeeded yet
 };
 
+// Thread-safe in-memory progress tracker
+class ProgressTracker
+{
+public:
+    static ProgressTracker& Instance();
+
+    void Reset(const ProgressInformation& initial = {});
+    void UpdateSuccess(const std::filesystem::path& successFile);
+    void UpdateFailure(const std::filesystem::path& failedFile);
+    void MarkComplete();
+    ProgressInformation GetProgress() const;
+
+private:
+    ProgressTracker() = default;
+    mutable std::mutex mMutex;
+    ProgressInformation mProgress;
+};
+
 ProgressInformation IsSwapped(const std::filesystem::path& dir);
+void WriteProgressJournal(const std::filesystem::path& dir, const ProgressInformation& info);
 
 } // namespace gcesfa

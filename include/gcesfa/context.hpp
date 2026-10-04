@@ -1,6 +1,7 @@
 #pragma once
 
 #include <any>
+#include <memory_resource>
 #include <stdexcept>
 
 #include "esfa/interface/registry.hpp"
@@ -11,6 +12,7 @@ namespace gcesfa {
 struct GcContext
 {
     esfa::interface::Registry* registry = nullptr;
+    std::pmr::memory_resource* memoryResource = nullptr;
     // GC-specific addressing and parsing context state
 };
 
@@ -21,22 +23,27 @@ inline esfa::interface::Registry& GetRegistry(std::any& ctx)
         throw std::runtime_error("gcesfa::GetRegistry: ctx has no value");
     }
 
-    GcContext* gcCtx = nullptr;
-    try
+    if (ctx.type() == typeid(GcContext))
     {
-        gcCtx = &std::any_cast<GcContext&>(ctx);
-    }
-    catch (const std::bad_any_cast&)
-    {
-        throw std::runtime_error("gcesfa::GetRegistry: ctx does not hold a GcContext");
-    }
-
-    if (gcCtx->registry == nullptr)
-    {
-        throw std::runtime_error("gcesfa::GetRegistry: GcContext holds a null Registry*");
+        auto& gcCtx = std::any_cast<GcContext&>(ctx);
+        if (gcCtx.registry == nullptr)
+        {
+            throw std::runtime_error("gcesfa::GetRegistry: GcContext holds a null Registry*");
+        }
+        return *gcCtx.registry;
     }
 
-    return *gcCtx->registry;
+    if (ctx.type() == typeid(esfa::interface::Registry*))
+    {
+        auto* reg = std::any_cast<esfa::interface::Registry*>(ctx);
+        if (reg == nullptr)
+        {
+            throw std::runtime_error("gcesfa::GetRegistry: Registry* is null");
+        }
+        return *reg;
+    }
+
+    throw std::runtime_error("gcesfa::GetRegistry: ctx does not hold a typed GcContext");
 }
 
 struct GcSession

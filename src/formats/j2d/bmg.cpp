@@ -17,6 +17,7 @@
 #include "esfa/processing/binary/reader.hpp"
 #include "esfa/processing/binary/writer.hpp"
 #include "gcesfa/formats/j2d/bmg.hpp"
+#include "gcesfa/utils/error_utils.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
 
 namespace {
@@ -45,7 +46,11 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
     currentOffset += 32;
 
     if (bmg->header.magic != 0x4D455347626D6731ULL) { // 'MESGbmg1'
-        throw std::runtime_error("ParseBmg: Invalid signature, expected 'MESGbmg1'");
+        uint32_t high = static_cast<uint32_t>(bmg->header.magic >> 32);
+        uint32_t low = static_cast<uint32_t>(bmg->header.magic & 0xFFFFFFFFULL);
+        throw std::runtime_error("ParseBmg: Invalid signature, expected 'MESGbmg1', got " +
+                                 gcesfa::utils::FormatFourCC(high) + " " +
+                                 gcesfa::utils::FormatFourCC(low));
     }
 
     auto safeRead = [&](void* dst, size_t len) {

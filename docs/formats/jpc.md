@@ -1,6 +1,14 @@
 # JPC Format Specification
 
 Data model and reader/writer for Nintendo JSystem JPC particle container and JPA particle formats.
+## Version Overview
+| Game | Version / Magic | Header Size | Description |
+|------|-----------------|-------------|-------------|
+| Super Mario Sunshine | `JEFFjpa1` | 0x20 | Early standalone JPA |
+| The Legend of Zelda: The Wind Waker | `JPAC1-00` | 0x20 | 0x20-byte JEFF particle sub-headers |
+| Pikmin 2 | `JPAC1-00` / `JPAC2-10` | 0x20 / 0x10 | `JPAC1-00` effects (`eff_*.jpc`), tools support `2-10` |
+| Mario Kart: Double Dash!!, The Legend of Zelda: Twilight Princess, Super Mario Galaxy, Super Mario Galaxy 2 | `JPAC2-10` | 0x10 | Compact 8-byte particle sub-headers |
+| The Legend of Zelda: Skyward Sword | `JPAC2-11` | 0x10 | Minor revision |
 
 ## References
 
@@ -23,7 +31,7 @@ JPA Particle Section Block (0x08 bytes).
 
 ### `JpaResource` (0x8 bytes)
 
-JPA Particle Resource Header (0x08 bytes).
+JPA Particle Resource Header.
 
 | Offset | Type | Name | Description |
 |--------|------|------|-------------|
@@ -33,6 +41,7 @@ JPA Particle Resource Header (0x08 bytes).
 | 0x05 | `u8` | `keyBlockNum` | Count of KFA1 keyframe blocks |
 | 0x06 | `u8` | `tdb1Num` | Count of TDB1 texture database blocks |
 | 0x07 | `u8` | `padding` | Reserved padding byte |
+| - | `vector<u8>` | `rawHeader` | 0x20-byte JEFF header for JPAC1-00 |
 | - | `vector<JpaBlock>` | `blocks` | Sub-blocks in this JPA resource |
 
 ---

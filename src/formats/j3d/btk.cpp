@@ -12,7 +12,7 @@
 #include "gcesfa/formats/j3d/btk.hpp"
 #include "gcesfa/utils/j3d_anim_swap.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
-
+#include "gcesfa/utils/error_utils.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -37,7 +37,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBtk(
     reader.SetEndianness(esfa::bit::Endianness::Big);
 
     if (meta.size < 32) {
-        throw std::runtime_error("BTK file size too small for header");
+        throw std::runtime_error("BTK file size too small for header (minimum 32 bytes)");
     }
 
     auto btk = std::make_shared<gcesfa::formats::BtkFile>();
@@ -47,6 +47,13 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBtk(
     btk->header.magic2 = reader.ReadUInt32();
     btk->header.fileSize = reader.ReadUInt32();
     btk->header.blockNum = reader.ReadUInt32();
+
+    if (btk->header.magic1 != 0x4A334431 && btk->header.magic1 != 0x4A334432) { // 'J3D1' / 'J3D2'
+        throw std::runtime_error(
+            "ParseBtk: Invalid magic1 " + gcesfa::utils::FormatFourCC(btk->header.magic1) +
+            ", expected 'J3D1' / 'J3D2'");
+    }
+
     for (size_t i = 0; i < 16; ++i) {
         btk->header.svnRevision[i] = reader.ReadUByte();
     }

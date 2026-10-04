@@ -40,6 +40,7 @@ class BckFile : public esfa::interface::ParsedAsset {
 public:
     BckFileHeader header;                   ///< File header (0x20 bytes)
     std::vector<BckBlock> blocks;           ///< Animation data blocks
+    std::vector<uint8_t> seAnmData;
 };
 
 void RegisterBck(esfa::interface::Registry& registry);
