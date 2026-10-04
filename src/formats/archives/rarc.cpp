@@ -124,16 +124,10 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
 
     // Delegate nested format swaps
     esfa::interface::Registry* registry = nullptr;
-    if (ctx.has_value()) {
-        try {
-            if (ctx.type() == typeid(gcesfa::GcContext)) {
-                registry = std::any_cast<gcesfa::GcContext>(&ctx)->registry;
-            } else if (ctx.type() == typeid(esfa::interface::Registry*)) {
-                registry = std::any_cast<esfa::interface::Registry*>(ctx);
-            }
-        } catch (...) {
-            registry = nullptr;
-        }
+    try {
+        registry = &gcesfa::GetRegistry(ctx);
+    } catch (...) {
+        registry = nullptr;
     }
 
     if (registry && reader.GetEndianness() != esfa::bit::Endianness::Native) {
@@ -427,16 +421,10 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
 
     // 7. Delegate nested format swaps via ESFA Registry
     esfa::interface::Registry* registry = nullptr;
-    if (ctx.has_value()) {
-        try {
-            if (ctx.type() == typeid(gcesfa::GcContext)) {
-                registry = std::any_cast<gcesfa::GcContext>(&ctx)->registry;
-            } else if (ctx.type() == typeid(esfa::interface::Registry*)) {
-                registry = std::any_cast<esfa::interface::Registry*>(ctx);
-            }
-        } catch (...) {
-            registry = nullptr;
-        }
+    try {
+        registry = &gcesfa::GetRegistry(ctx);
+    } catch (...) {
+        registry = nullptr;
     }
 
     if (registry) {
