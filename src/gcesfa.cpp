@@ -33,7 +33,7 @@ std::vector<esfa::interface::AssetMeta> BuildAssetCatalog(
         return catalog; // nothing to do
     }
 
-    gcesfa::search::search(config, registry, dir.string(), catalog);
+    gcesfa::search::search(config, registry, dir, catalog);
 
     return catalog;
 }
