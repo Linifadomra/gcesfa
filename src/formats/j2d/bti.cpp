@@ -42,9 +42,12 @@ const BlockInfo* GetBlockInfo(uint8_t imageFormat)
     auto it = table.find(imageFormat);
     if (it == table.end())
     {
+        char hex[16];
+        std::snprintf(hex, sizeof(hex), "0x%02X", imageFormat);
         throw std::runtime_error(
-            "ParseBti: unknown or unsupported imageFormat 0x" +
-            std::to_string(static_cast<int>(imageFormat)));
+            "ParseBti: unknown or unsupported imageFormat " + std::string(hex) +
+            " (decimal " + std::to_string(static_cast<int>(imageFormat)) +
+            ", expected one of 0x00..0x06, 0x08..0x0A, 0x0E)");
     }
     return &it->second;
 }

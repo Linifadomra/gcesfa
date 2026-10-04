@@ -18,6 +18,7 @@
 #include "esfa/processing/binary/writer.hpp"
 #include "gcesfa/formats/j2d/blo.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
+#include "gcesfa/utils/error_utils.hpp"
 
 namespace {
 
@@ -99,7 +100,9 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
     reader.Read(reinterpret_cast<char*>(blo->header.padding), 16);
 
     if (blo->header.tag != 0x5343524E) { // 'SCRN'
-        throw std::runtime_error("ParseBlo: Invalid signature, expected 'SCRN'");
+        throw std::runtime_error(
+            "ParseBlo: Invalid signature " + gcesfa::utils::FormatFourCC(blo->header.tag) +
+            ", expected 'SCRN' (0x5343524E)");
     }
 
     // 2. Read each block
