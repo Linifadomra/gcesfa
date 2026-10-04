@@ -133,9 +133,7 @@ void SwapAssets(
                     "      in the asset catalog; starting from the beginning",
                     progress.failedOn.string().c_str());
             }
-
             progress.failedOn.clear();
-            detail::WriteProgress(output_dir, progress);
         }
     }
     else if (!progress.lastSuccess.empty())
@@ -173,8 +171,9 @@ void SwapAssets(
 
     ProgressInformation cursor = progress;
     cursor.status = SwapStatus::Incomplete;
-    detail::WriteProgress(output_dir, cursor);
+    ProgressTracker::Instance().Reset(cursor);
 
+    bool hasFailures = false;
     esfa::Processor processor(registry);
 
     for (std::size_t i = startIndex; i < catalog.size(); ++i)
@@ -298,10 +297,8 @@ void SwapAssets(
                 fourccStr.c_str(),
                 e.what());
 
-            cursor.status = SwapStatus::Incomplete;
-            cursor.failedOn = relSource;
-
-            detail::WriteProgress(output_dir, cursor);
+            ProgressTracker::Instance().UpdateFailure(relSource);
+            hasFailures = true;
             continue;
         }
         catch (...)
@@ -329,23 +326,20 @@ void SwapAssets(
                 meta.offset, meta.offset,
                 fourccStr.c_str());
 
-            cursor.status = SwapStatus::Incomplete;
-            cursor.failedOn = relSource;
-
-            detail::WriteProgress(output_dir, cursor);
+            ProgressTracker::Instance().UpdateFailure(relSource);
+            hasFailures = true;
             continue;
         }
 
-        cursor.lastSuccess = relSource;
-        cursor.failedOn.clear();
-
-        detail::WriteProgress(output_dir, cursor);
+        ProgressTracker::Instance().UpdateSuccess(relSource);
     }
 
-    cursor.status = SwapStatus::Complete;
-    cursor.failedOn.clear();
+    if (!hasFailures) {
+        ProgressTracker::Instance().MarkComplete();
+    }
 
-    detail::WriteProgress(output_dir, cursor);
+    // Write a batch journal only on completion or failure
+    WriteProgressJournal(output_dir, ProgressTracker::Instance().GetProgress());
 }
 
 void RegisterDefaultFormats(esfa::interface::Registry& registry)
