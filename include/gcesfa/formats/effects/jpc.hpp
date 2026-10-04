@@ -5,6 +5,16 @@
  *
  * Data model and reader/writer for Nintendo JSystem JPC particle container and JPA particle formats.
  *
+ * ## Version Overview
+ *
+ * | Game | Version / Magic | Header Size | Description |
+ * |------|-----------------|-------------|-------------|
+ * | Super Mario Sunshine | `JEFFjpa1` | 0x20 | Early standalone JPA |
+ * | The Legend of Zelda: The Wind Waker | `JPAC1-00` | 0x20 | 0x20-byte JEFF particle sub-headers |
+ * | Pikmin 2 | `JPAC1-00` / `JPAC2-10` | 0x20 / 0x10 | `JPAC1-00` effects (`eff_*.jpc`), tools support `2-10` |
+ * | Mario Kart: Double Dash!!, The Legend of Zelda: Twilight Princess, Super Mario Galaxy, Super Mario Galaxy 2 | `JPAC2-10` | 0x10 | Compact 8-byte particle sub-headers |
+ * | The Legend of Zelda: Skyward Sword | `JPAC2-11` | 0x10 | Minor revision |
+ *
  * References:
  *  - https://github.com/LagoLunatic/GCFT
  *  - JSystem JParticle (JPAResourceLoader.h, JPAResourceManager.h, JPATexture.h)
@@ -27,7 +37,7 @@ struct JpaBlock {
     std::vector<uint8_t> data;              ///< Raw block payload excluding 8-byte header
 };
 
-// JPA Particle Resource Header (0x08 bytes).
+// JPA Particle Resource Header.
 struct JpaResource {
     uint16_t resourceId = 0;                ///< User index / particle effect ID
     uint16_t numBlocks = 0;                 ///< Number of sub-blocks in resource
@@ -35,6 +45,7 @@ struct JpaResource {
     uint8_t keyBlockNum = 0;                ///< Count of KFA1 keyframe blocks
     uint8_t tdb1Num = 0;                    ///< Count of TDB1 texture database blocks
     uint8_t padding = 0;                    ///< Reserved padding byte
+    std::vector<uint8_t> rawHeader;         ///< 0x20-byte JEFF header for JPAC1-00
     std::vector<JpaBlock> blocks;           ///< Sub-blocks in this JPA resource
 };
 
