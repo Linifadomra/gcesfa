@@ -8,6 +8,46 @@
 
 namespace gcesfa {
 
+ProgressTracker& ProgressTracker::Instance()
+{
+    static ProgressTracker sInstance;
+    return sInstance;
+}
+
+void ProgressTracker::Reset(const ProgressInformation& initial)
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+    mProgress = initial;
+}
+
+void ProgressTracker::UpdateSuccess(const std::filesystem::path& successFile)
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+    mProgress.status = SwapStatus::Incomplete;
+    mProgress.lastSuccess = successFile;
+    mProgress.failedOn.clear();
+}
+
+void ProgressTracker::UpdateFailure(const std::filesystem::path& failedFile)
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+    mProgress.status = SwapStatus::Incomplete;
+    mProgress.failedOn = failedFile;
+}
+
+void ProgressTracker::MarkComplete()
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+    mProgress.status = SwapStatus::Complete;
+    mProgress.failedOn.clear();
+}
+
+ProgressInformation ProgressTracker::GetProgress() const
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+    return mProgress;
+}
+
 namespace {
 
 constexpr std::string_view kProgressFileName = ".gcesfa";
@@ -20,8 +60,14 @@ constexpr std::string_view kLastSuccessKey   = "last_success:";
 
 ProgressInformation IsSwapped(const std::filesystem::path& dir)
 {
-    ProgressInformation info;
+    // First check in-memory tracker if active
+    const auto inMem = ProgressTracker::Instance().GetProgress();
+    if (inMem.status != SwapStatus::NotStarted)
+    {
+        return inMem;
+    }
 
+    ProgressInformation info;
     const auto progressFile = dir / kProgressFileName;
 
     std::error_code ec;
@@ -59,9 +105,7 @@ ProgressInformation IsSwapped(const std::filesystem::path& dir)
     return info;
 }
 
-namespace detail {
-
-void WriteProgress(const std::filesystem::path& dir, const ProgressInformation& info)
+void WriteProgressJournal(const std::filesystem::path& dir, const ProgressInformation& info)
 {
     const auto progressFile = dir / kProgressFileName;
     const auto tempFile     = dir / (std::string(kProgressFileName) + ".tmp");
@@ -100,6 +144,13 @@ void WriteProgress(const std::filesystem::path& dir, const ProgressInformation& 
                 "gcesfa: unable to commit progress file: " + progressFile.string());
         }
     }
+}
+
+namespace detail {
+
+void WriteProgress(const std::filesystem::path& dir, const ProgressInformation& info)
+{
+    WriteProgressJournal(dir, info);
 }
 
 } // namespace detail
