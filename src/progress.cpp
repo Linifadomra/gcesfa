@@ -25,14 +25,15 @@ void ProgressTracker::UpdateSuccess(const std::filesystem::path& successFile)
     std::lock_guard<std::mutex> lock(mMutex);
     mProgress.status = SwapStatus::Incomplete;
     mProgress.lastSuccess = successFile;
-    mProgress.failedOn.clear();
 }
 
 void ProgressTracker::UpdateFailure(const std::filesystem::path& failedFile)
 {
     std::lock_guard<std::mutex> lock(mMutex);
     mProgress.status = SwapStatus::Incomplete;
-    mProgress.failedOn = failedFile;
+    if (mProgress.failedOn.empty()) {
+        mProgress.failedOn = failedFile;
+    }
 }
 
 void ProgressTracker::MarkComplete()

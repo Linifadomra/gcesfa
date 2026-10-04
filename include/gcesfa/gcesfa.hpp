@@ -25,7 +25,8 @@ void SwapAssets(
     const esfa::interface::Registry& registry,
     const std::filesystem::path& in_dir,
     const std::vector<esfa::interface::AssetMeta>& catalog,
-    const std::filesystem::path& out_dir = {}
+    const std::filesystem::path& out_dir = {},
+    unsigned int num_threads = 0
 );
 
 void InMemorySwap(
