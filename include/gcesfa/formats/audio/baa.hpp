@@ -7,7 +7,8 @@
  *
  * References:
  *  - JSystem JAudio2 (JAUAudioArcInterpreter.cpp)
- *  - Twilight Princess Z2AudioLib (Z2AudioArcLoader.cpp, 'bfca' extension)
+ *  - Twilight Princess Z2AudioLib (Z2AudioArcLoader.cpp, Z2FxLineMgr.cpp)
+ *  - vgmstream (src/meta/jaudio.c)
  *
  * A stream of FourCC commands between the 'AA_<' and '>_AA' tags, followed by the
  * sub-blobs their offset arguments point at. Only the command stream is swapped,
@@ -17,6 +18,7 @@
  */
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -43,6 +45,26 @@ public:
     std::vector<BaaCommand> commands;   ///< Command stream entries in file order
     std::vector<uint8_t> payload;       ///< Sub-blob bytes, copied through unmodified
 };
+
+// Reverb / FX line configuration single channel record (0x18 bytes).
+struct Z2FxLineConfigSingle {
+    uint8_t mode = 0;               ///< FX mode / enable flag
+    uint8_t inputBus = 0;           ///< Input bus send table index
+    uint8_t outputBus = 0;          ///< Output bus send table index
+    uint8_t delayBufferSize = 0;    ///< Delay buffer size factor (in units of 0xA0 bytes)
+    int16_t primaryGain = 0;        ///< Primary feedback / wet gain
+    int16_t secondaryGain = 0;      ///< Secondary feedback gain
+    std::array<int16_t, 8> filterCoeffs{}; ///< 8-tap IIR/FIR filter coefficients
+};
+
+// Full Dual-channel Reverb / FX line configuration (0x30 bytes) stored inside 'bfca' RARC.
+struct Z2FxLineConfig {
+    Z2FxLineConfigSingle lineA;     ///< Left / primary line stereo configuration (0x18 bytes)
+    Z2FxLineConfigSingle lineB;     ///< Right / secondary line stereo configuration (0x18 bytes)
+};
+
+// Swaps the RARC container of a 'bfca' audio archive in place.
+void SwapBfcaInPlace(uint8_t* data, size_t size, bool dataIsBigEndian = true);
 
 void RegisterBaa(esfa::interface::Registry& registry);
 
