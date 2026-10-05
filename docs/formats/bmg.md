@@ -113,7 +113,7 @@ Dialogue Flow Node (0x08 bytes).
 
 | Offset | Type | Name | Description |
 |--------|------|------|-------------|
-| 0x00 | `u8` | `type` | Flow node type (0 = branch, 1 = event, 2 = jump) |
+| 0x00 | `u8` | `type` | Flow node type (1 = message, 2 = branch, 3 = event) |
 | 0x01 | `u8` | `field01` | Node flags or action index |
 | 0x02 | `u16` | `msgIndex` | Message index in INF1 table |
 | 0x04 | `u16` | `nextNodeIndex` | Default next node index in flow graph |

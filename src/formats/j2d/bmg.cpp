@@ -197,8 +197,15 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
                 n.type = reader.ReadUByte();
                 n.field01 = reader.ReadUByte();
                 n.msgIndex = reader.ReadUInt16();
-                n.nextNodeIndex = reader.ReadUInt16();
-                n.param = reader.ReadUInt16();
+
+                if (n.type == static_cast<uint8_t>(gcesfa::formats::BmgFlowNodeType::Event)) {
+                    const uint32_t unionValue = reader.ReadUInt32();
+                    n.nextNodeIndex = static_cast<uint16_t>(unionValue >> 16);
+                    n.param = static_cast<uint16_t>(unionValue & 0xFFFF);
+                } else {
+                    n.nextNodeIndex = reader.ReadUInt16();
+                    n.param = reader.ReadUInt16();
+                }
                 currentOffset += 8;
             }
 
@@ -386,8 +393,14 @@ void ExportBmg(
                 writer.Write(n.type);
                 writer.Write(n.field01);
                 writer.Write(n.msgIndex);
-                writer.Write(n.nextNodeIndex);
-                writer.Write(n.param);
+
+                if (n.type == static_cast<uint8_t>(gcesfa::formats::BmgFlowNodeType::Event)) {
+                    const uint32_t unionValue = (static_cast<uint32_t>(n.nextNodeIndex) << 16) | n.param;
+                    writer.Write(unionValue);
+                } else {
+                    writer.Write(n.nextNodeIndex);
+                    writer.Write(n.param);
+                }
             }
 
             for (uint16_t b : item.flw1.branches) {
