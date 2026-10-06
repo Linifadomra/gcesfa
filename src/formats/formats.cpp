@@ -34,7 +34,6 @@
 #include "gcesfa/formats/nw4r/rlyt.hpp"
 #include "gcesfa/formats/nw4r/rlan.hpp"
 #include "gcesfa/formats/scene/bcsv.hpp"
-#include "gcesfa/formats/scene/dat.hpp"
 #include "gcesfa/formats/scene/dzb.hpp"
 #include "gcesfa/formats/scene/dzs.hpp"
 #include "gcesfa/formats/scene/gst.hpp"
@@ -52,7 +51,6 @@ void RegisterAll(esfa::interface::Registry& registry)
     RegisterRarc(registry);
     RegisterBlo(registry);
     RegisterBmg(registry);
-    RegisterDat(registry);
     RegisterBcsv(registry);
     RegisterDzs(registry);
     RegisterDzb(registry);
