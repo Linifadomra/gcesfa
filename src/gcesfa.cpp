@@ -1,29 +1,100 @@
 #include <algorithm>
-#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
 #include <atomic>
+
+#if GCESFA_ENABLE_THREADS
+#include <cstring>
+#include <filesystem>
+#include <functional>
+#include <limits>
+#include <optional>
 #include <thread>
 #endif
 
 #include "esfa/esfa.hpp"
-#include "esfa/processing/stream/file_stream.hpp"
-#include "esfa/processing/stream/bounded_stream.hpp"
 #include "esfa/processing/stream/memory_stream.hpp"
-#include "esfa/processing/stream/memory_view_stream.hpp"
 
 #include "gcesfa/gcesfa.hpp"
 #include "gcesfa/search/search.hpp"
 #include "gcesfa/progress.hpp"
 #include "gcesfa/logger.hpp"
-#include "gcesfa/compression/yaz0.hpp"
 
 #include "gcesfa/formats/formats.hpp"
 #include "gcesfa/context.hpp"
-#include "gcesfa/utils/error_utils.hpp"
-#include "gcesfa/utils/mmap.hpp"
 
 #include "_progress_writer.hpp"
+#include "worker.hpp"
 
 namespace gcesfa {
+
+namespace {
+
+using esfa::interface::AssetMeta;
+using Catalog = std::vector<AssetMeta>;
+
+std::optional<std::size_t> FindCatalogIndex(
+    const Catalog& catalog,
+    const std::filesystem::path& in_dir,
+    const std::filesystem::path& rel)
+{
+    const auto it = std::find_if(catalog.begin(), catalog.end(),
+        [&](const AssetMeta& meta)
+        {
+            std::error_code ec;
+            const auto r = std::filesystem::relative(meta.sourceFile, in_dir, ec);
+            return !ec && r == rel;
+        });
+
+    if (it == catalog.end())
+        return std::nullopt;
+
+    return static_cast<std::size_t>(std::distance(catalog.begin(), it));
+}
+
+std::size_t ResolveStartIndex(
+    const Catalog& catalog,
+    const std::filesystem::path& in_dir,
+    ProgressInformation& progress)
+{
+    if (!progress.failedOn.empty())
+    {
+        if (auto idx = FindCatalogIndex(catalog, in_dir, progress.failedOn))
+            return *idx; // retry the failed asset
+
+        gcesfa::log(gcesfa::LogLevel::Warning,
+            "[GCESFA] failed asset '%s' is no longer present in the asset catalog",
+            progress.failedOn.string().c_str());
+        progress.failedOn.clear();
+    }
+
+    if (!progress.lastSuccess.empty())
+    {
+        if (auto idx = FindCatalogIndex(catalog, in_dir, progress.lastSuccess))
+            return *idx + 1;
+
+        gcesfa::log(gcesfa::LogLevel::Warning,
+            "[GCESFA] last successful asset '%s' is no longer present in the "
+            "asset catalog; starting from the beginning",
+            progress.lastSuccess.string().c_str());
+    }
+
+    return 0;
+}
+
+#if GCESFA_ENABLE_THREADS
+unsigned int PickThreadCount(unsigned int requested, std::size_t remainingAssets)
+{
+    if (requested == 0)
+    {
+        requested = std::thread::hardware_concurrency();
+        if (requested == 0)
+            requested = 4;
+    }
+    const auto cap = static_cast<unsigned int>(std::max<std::size_t>(1, remainingAssets));
+    return std::min(requested, cap);
+}
+#endif
+
+} // namespace
 
 std::vector<esfa::interface::AssetMeta> BuildAssetCatalog(
     esfa::interface::Registry& registry,
@@ -51,378 +122,36 @@ void SwapAssets(
     const std::filesystem::path& out_dir,
     unsigned int num_threads)
 {
-    // TODO: split responsibilities, copy unswapped files when out_dir != in_dir
-    const auto output_dir =
-        out_dir.empty() ? in_dir : out_dir;
+    // TODO: copy unswapped files when out_dir != in_dir
+    const auto output_dir = out_dir.empty() ? in_dir : out_dir;
 
     ProgressInformation progress = IsSwapped(output_dir);
+    if (progress.status == SwapStatus::Complete) return;
 
-    if (progress.status == SwapStatus::Complete)
-    {
-        return;
-    }
-
-    std::size_t startIndex = 0;
-
-    if (!progress.failedOn.empty())
-    {
-        const auto failedIt = std::find_if(
-            catalog.begin(),
-            catalog.end(),
-            [&](const esfa::interface::AssetMeta& meta)
-            {
-                std::error_code ec;
-                const auto rel =
-                    std::filesystem::relative(
-                        meta.sourceFile,
-                        in_dir,
-                        ec);
-
-                return !ec && rel == progress.failedOn;
-            });
-
-        if (failedIt != catalog.end())
-        {
-            startIndex =
-                static_cast<std::size_t>(
-                    std::distance(catalog.begin(), failedIt));
-        }
-        else
-        {
-            if (!progress.lastSuccess.empty())
-            {
-                const auto successIt = std::find_if(
-                    catalog.begin(),
-                    catalog.end(),
-                    [&](const esfa::interface::AssetMeta& meta)
-                    {
-                        std::error_code ec;
-                        const auto rel =
-                            std::filesystem::relative(
-                                meta.sourceFile,
-                                in_dir,
-                                ec);
-
-                        return !ec && rel == progress.lastSuccess;
-                    });
-
-                if (successIt != catalog.end())
-                {
-                    startIndex =
-                        static_cast<std::size_t>(
-                            std::distance(catalog.begin(), successIt)) + 1;
-
-                    gcesfa::log(
-                        gcesfa::LogLevel::Warning,
-                        "[GCESFA] failed asset '%s' is no longer present\n"
-                        "      in the asset catalog; resuming after '%s'",
-                        progress.failedOn.string().c_str(),
-                        progress.lastSuccess.string().c_str());
-                }
-                else
-                {
-                    gcesfa::log(
-                        gcesfa::LogLevel::Warning,
-                        "[GCESFA] failed asset '%s' and last successful\n"
-                        "      asset '%s' are no longer present in the asset catalog\n"
-                        "      starting from the beginning",
-                        progress.failedOn.string().c_str(),
-                        progress.lastSuccess.string().c_str());
-                }
-            }
-            else
-            {
-                gcesfa::log(
-                    gcesfa::LogLevel::Warning,
-                    "[GCESFA] failed asset '%s' is no longer present\n"
-                    "      in the asset catalog; starting from the beginning",
-                    progress.failedOn.string().c_str());
-            }
-            progress.failedOn.clear();
-        }
-    }
-    else if (!progress.lastSuccess.empty())
-    {
-        const auto successIt = std::find_if(
-            catalog.begin(),
-            catalog.end(),
-            [&](const esfa::interface::AssetMeta& meta)
-            {
-                std::error_code ec;
-                const auto rel =
-                    std::filesystem::relative(
-                        meta.sourceFile,
-                        in_dir,
-                        ec);
-
-                return !ec && rel == progress.lastSuccess;
-            });
-
-        if (successIt != catalog.end())
-        {
-            startIndex =
-                static_cast<std::size_t>(
-                    std::distance(catalog.begin(), successIt)) + 1;
-        }
-        else
-        {
-            gcesfa::log(
-                gcesfa::LogLevel::Warning,
-                "[GCESFA] last successful asset '%s' is no longer "
-                "present in the asset catalog; starting from the beginning",
-                progress.lastSuccess.string().c_str());
-        }
-    }
+    const std::size_t startIndex = ResolveStartIndex(catalog, in_dir, progress);
 
     ProgressInformation cursor = progress;
     cursor.status = SwapStatus::Incomplete;
     ProgressTracker::Instance().Reset(cursor);
     WriteProgressJournal(output_dir, cursor);
 
-#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
-    if (num_threads == 0) {
-        num_threads = std::thread::hardware_concurrency();
-        if (num_threads == 0) {
-            num_threads = 4;
-        }
-    }
-
-    const std::size_t remainingAssets = (startIndex < catalog.size()) ? (catalog.size() - startIndex) : 0;
-    const unsigned int actualThreads = std::min<unsigned int>(num_threads, static_cast<unsigned int>(std::max<std::size_t>(1, remainingAssets)));
-
     std::atomic<std::size_t> nextIndex(startIndex);
     std::atomic<bool> hasFailures(false);
-#else
-    (void)num_threads;
-    std::size_t nextIndex = startIndex;
-    bool hasFailures = false;
-#endif
 
-    auto worker = [&]() {
-        esfa::Processor processor(registry);
+#if GCESFA_ENABLE_THREADS
+    const std::size_t remaining =
+        startIndex < catalog.size() ? catalog.size() - startIndex : 0;
 
-        // 4MB per-thread scratch buffer for bump allocations
-        constexpr std::size_t kScratchBufferSize = 4 * 1024 * 1024;
-        std::vector<std::byte> scratchBuffer(kScratchBufferSize);
+    const unsigned int threadCount = PickThreadCount(num_threads, remaining);
 
-        while (true) {
-#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
-            std::size_t i = nextIndex.fetch_add(1);
-#else
-            std::size_t i = nextIndex++;
-#endif
-            if (i >= catalog.size()) {
-                break;
-            }
-
-            // Reset PMR scratch bump allocator per asset
-            std::pmr::monotonic_buffer_resource memResource(
-                scratchBuffer.data(), scratchBuffer.size(),
-                std::pmr::null_memory_resource());
-
-            const auto& meta = catalog[i];
-            const auto& format = meta.name;
-
-            const auto relSource =
-                std::filesystem::relative(
-                    meta.sourceFile,
-                    in_dir);
-
-            const auto destFile =
-                output_dir / relSource;
-
-            try
-            {
-                gcesfa::log(
-                    gcesfa::LogLevel::Debug,
-                    "[GCESFA] [%zu/%zu] swapping '%s' -> '%s' (size %u)",
-                    i + 1, catalog.size(),
-                    meta.sourceFile.string().c_str(),
-                    destFile.string().c_str(),
-                    meta.size);
-
-                std::any ctx = GcContext{ const_cast<esfa::interface::Registry*>(&registry), &memResource };
-
-                std::shared_ptr<esfa::interface::ParsedAsset> asset;
-
-                std::error_code ec;
-                std::shared_ptr<utils::MemoryMapping> mapping;
-                if (std::filesystem::is_regular_file(meta.sourceFile, ec) && meta.size > 0) {
-                    try {
-                        auto m = std::make_shared<utils::MemoryMapping>(meta.sourceFile, meta.offset, meta.size);
-                        if (m->IsValid()) {
-                            mapping = std::move(m);
-                        }
-                    } catch (...) {}
-                }
-
-                if (mapping) {
-                    auto span = mapping->GetSpan();
-                    if (span.size() >= 16 && compression::IsYaz0(span.data(), 16)) {
-                        std::vector<uint8_t> decompressed = compression::DecompressYaz0(span.data(), span.size());
-                        auto memStream = std::make_shared<esfa::stream::MemoryStream>(std::move(decompressed));
-
-                        esfa::interface::AssetMeta decompMeta = meta;
-                        decompMeta.offset = 0;
-                        decompMeta.size = static_cast<uint32_t>(memStream->GetBuffer().size());
-
-                        asset = processor.ParseAsset(
-                            format,
-                            memStream,
-                            decompMeta,
-                            ctx,
-                            esfa::bit::Endianness::Big);
-                    } else {
-                        auto viewStream = std::make_shared<esfa::stream::MemoryViewStream>(span);
-                        asset = processor.ParseAsset(
-                            format,
-                            viewStream,
-                            meta,
-                            ctx,
-                            esfa::bit::Endianness::Big);
-                    }
-                } else {
-                    auto fileStream = std::make_shared<esfa::stream::FileStream>(
-                        meta.sourceFile, esfa::stream::FileMode::Read);
-                    auto bounded = std::make_shared<esfa::stream::BoundedStream>(
-                        fileStream, meta.offset, meta.size);
-
-                    if (meta.size >= 16) {
-                        uint8_t header[16];
-                        bounded->Read(reinterpret_cast<char*>(header), sizeof(header));
-                        bounded->Seek(0, esfa::stream::SeekOffsetType::Start);
-
-                        if (compression::IsYaz0(header, sizeof(header))) {
-                            std::vector<uint8_t> compressed(meta.size);
-                            bounded->Read(reinterpret_cast<char*>(compressed.data()), meta.size);
-
-                            std::vector<uint8_t> decompressed = compression::DecompressYaz0(compressed);
-                            auto memStream = std::make_shared<esfa::stream::MemoryStream>(std::move(decompressed));
-
-                            esfa::interface::AssetMeta decompMeta = meta;
-                            decompMeta.offset = 0;
-                            decompMeta.size = static_cast<uint32_t>(memStream->GetBuffer().size());
-
-                            asset = processor.ParseAsset(
-                                format,
-                                memStream,
-                                decompMeta,
-                                ctx,
-                                esfa::bit::Endianness::Big);
-                        } else {
-                            asset = processor.ParseAsset(
-                                format,
-                                bounded,
-                                meta,
-                                ctx,
-                                esfa::bit::Endianness::Big);
-                        }
-                    } else {
-                        asset = processor.ParseAsset(
-                            format,
-                            bounded,
-                            meta,
-                            ctx,
-                            esfa::bit::Endianness::Big);
-                    }
-
-                    bounded.reset();
-                    fileStream->Close();
-                    fileStream.reset();
-                }
-
-                // Direct streaming export to destination file
-                processor.ExportAsset(
-                    format,
-                    std::move(asset),
-                    destFile,
-                    ctx,
-                    esfa::bit::Endianness::Native,
-                    meta.maxOutputSize.value_or(std::numeric_limits<uint64_t>::max()));
-
-                gcesfa::log(
-                    gcesfa::LogLevel::Debug,
-                    "[GCESFA] [%zu/%zu] successfully swapped '%s'",
-                    i + 1, catalog.size(),
-                    meta.sourceFile.string().c_str());
-            }
-            catch (const std::exception& e)
-            {
-                std::string fourccStr = "<unknown>";
-                try {
-                    std::ifstream peekFile(meta.sourceFile, std::ios::binary);
-                    if (peekFile) {
-                        peekFile.seekg(meta.offset);
-                        uint8_t hdr[4] = {0};
-                        peekFile.read(reinterpret_cast<char*>(hdr), 4);
-                        std::streamsize readBytes = peekFile.gcount();
-                        if (readBytes > 0) {
-                            fourccStr = utils::FormatFourCCFromBytes(hdr, static_cast<size_t>(readBytes));
-                        }
-                    }
-                } catch (...) {}
-
-                gcesfa::log(
-                    gcesfa::LogLevel::Error,
-                    "[GCESFA] [%zu/%zu] failed swapping (format: '%s', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
-                    i + 1, catalog.size(),
-                    format.c_str(),
-                    meta.sourceFile.string().c_str(),
-                    meta.offset, meta.offset,
-                    fourccStr.c_str(),
-                    e.what());
-
-                ProgressTracker::Instance().UpdateFailure(relSource);
-#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
-                hasFailures.store(true, std::memory_order_relaxed);
-#else
-                hasFailures = true;
-#endif
-                continue;
-            }
-            catch (...)
-            {
-                std::string fourccStr = "<unknown>";
-                try {
-                    std::ifstream peekFile(meta.sourceFile, std::ios::binary);
-                    if (peekFile) {
-                        peekFile.seekg(meta.offset);
-                        uint8_t hdr[4] = {0};
-                        peekFile.read(reinterpret_cast<char*>(hdr), 4);
-                        std::streamsize readBytes = peekFile.gcount();
-                        if (readBytes > 0) {
-                            fourccStr = utils::FormatFourCCFromBytes(hdr, static_cast<size_t>(readBytes));
-                        }
-                    }
-                } catch (...) {}
-
-                gcesfa::log(
-                    gcesfa::LogLevel::Error,
-                    "[GCESFA] [%zu/%zu] failed swapping (format: '%s', path: '%s', offset: 0x%X (%u), FourCC: %s): unknown error",
-                    i + 1, catalog.size(),
-                    format.c_str(),
-                    meta.sourceFile.string().c_str(),
-                    meta.offset, meta.offset,
-                    fourccStr.c_str());
-
-                ProgressTracker::Instance().UpdateFailure(relSource);
-#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
-                hasFailures.store(true, std::memory_order_relaxed);
-#else
-                hasFailures = true;
-#endif
-                continue;
-            }
-
-            ProgressTracker::Instance().UpdateSuccess(relSource);
-        }
-    };
-
-#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
     std::vector<std::thread> workers;
-    workers.reserve(actualThreads);
-    for (unsigned int t = 0; t < actualThreads; ++t) {
-        workers.emplace_back(worker);
+    workers.reserve(threadCount);
+    for (unsigned int t = 0; t < threadCount; ++t)
+    {
+        workers.emplace_back(detail::RunWorker,
+                            std::cref(registry), std::cref(catalog),
+                            std::cref(in_dir), std::cref(output_dir),
+                            std::ref(nextIndex), std::ref(hasFailures));
     }
 
     for (auto& t : workers) {
@@ -430,17 +159,14 @@ void SwapAssets(
             t.join();
         }
     }
+#else
+    (void)num_threads;
+    detail::RunWorker(registry, catalog, in_dir, output_dir, nextIndex, hasFailures);
+#endif
 
     if (!hasFailures.load(std::memory_order_relaxed)) {
         ProgressTracker::Instance().MarkComplete();
     }
-#else
-    worker();
-
-    if (!hasFailures) {
-        ProgressTracker::Instance().MarkComplete();
-    }
-#endif
 
     // Write a batch journal only on completion or failure
     WriteProgressJournal(output_dir, ProgressTracker::Instance().GetProgress());
@@ -457,31 +183,43 @@ void InMemorySwap(
     void* data,
     std::size_t size)
 {
+    std::vector<uint8_t> result = InMemorySwapAlloc(registry, format, data, size);
+
+    if (result.size() != size) {
+        throw std::runtime_error(
+            "InMemorySwap: output size does not match input size (in " +
+            std::to_string(size) + ", out " + std::to_string(result.size()) + ")");
+    }
+
+    std::memcpy(data, result.data(), result.size());
+}
+
+std::vector<uint8_t> InMemorySwapAlloc(
+    const esfa::interface::Registry& registry,
+    const std::string& format,
+    const void* data,
+    std::size_t size)
+{
     esfa::Processor processor(registry);
     std::any ctx = GcContext{ const_cast<esfa::interface::Registry*>(&registry) };
 
-    esfa::interface::AssetMeta meta;
+    AssetMeta meta;
     meta.name = format;
     meta.size = static_cast<uint32_t>(size);
 
     std::vector<uint8_t> src(
-        static_cast<uint8_t*>(data),
-        static_cast<uint8_t*>(data) + size);
+        static_cast<const uint8_t*>(data),
+        static_cast<const uint8_t*>(data) + size);
     auto inStream = std::make_shared<esfa::stream::MemoryStream>(std::move(src));
 
     auto asset = processor.ParseAsset(format, inStream, meta, ctx, esfa::bit::Endianness::Big);
 
     auto outStream = std::make_shared<esfa::stream::MemoryStream>();
     processor.ExportAsset(format, std::move(asset), outStream, ctx,
-                           esfa::bit::Endianness::Native, size);
+                          esfa::bit::Endianness::Native,
+                          std::numeric_limits<uint64_t>::max());
 
-    std::vector<uint8_t> result = outStream->GetBuffer();
-    if (result.size() != size)
-        throw std::runtime_error(
-            "InMemorySwap: output size does not match input size (in " +
-            std::to_string(size) + ", out " + std::to_string(result.size()) + ")");
+    return outStream->GetBuffer();
+}
 
-    std::memcpy(data, result.data(), result.size());
-}
-  
-}
+} // namespace gcesfa
