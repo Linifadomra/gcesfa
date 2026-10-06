@@ -1,6 +1,7 @@
 #include <algorithm>
-#if GCESFA_ENABLE_THREADS
 #include <atomic>
+
+#if GCESFA_ENABLE_THREADS
 #include <cstring>
 #include <filesystem>
 #include <functional>
@@ -134,28 +135,23 @@ void SwapAssets(
     ProgressTracker::Instance().Reset(cursor);
     WriteProgressJournal(output_dir, cursor);
 
+    std::atomic<std::size_t> nextIndex(startIndex);
+    std::atomic<bool> hasFailures(false);
+
 #if GCESFA_ENABLE_THREADS
     const std::size_t remaining =
         startIndex < catalog.size() ? catalog.size() - startIndex : 0;
+
     const unsigned int threadCount = PickThreadCount(num_threads, remaining);
 
-    std::atomic<std::size_t> nextIndex(startIndex);
-    std::atomic<bool> hasFailures(false);
-#else
-    (void)num_threads;
-    std::size_t nextIndex = startIndex;
-    bool hasFailures = false;
-#endif
-
-#if GCESFA_ENABLE_THREADS
     std::vector<std::thread> workers;
     workers.reserve(threadCount);
     for (unsigned int t = 0; t < threadCount; ++t)
     {
         workers.emplace_back(detail::RunWorker,
-            std::cref(registry), std::cref(catalog),
-            std::cref(in_dir), std::cref(output_dir),
-            std::ref(nextIndex), std::ref(hasFailures));
+                            std::cref(registry), std::cref(catalog),
+                            std::cref(in_dir), std::cref(output_dir),
+                            std::ref(nextIndex), std::ref(hasFailures));
     }
 
     for (auto& t : workers) {
@@ -163,17 +159,14 @@ void SwapAssets(
             t.join();
         }
     }
+#else
+    (void)num_threads;
+    detail::RunWorker(registry, catalog, in_dir, output_dir, nextIndex, hasFailures);
+#endif
 
     if (!hasFailures.load(std::memory_order_relaxed)) {
         ProgressTracker::Instance().MarkComplete();
     }
-#else
-    detail::RunWorker(registry, catalog, in_dir, output_dir, nextIndex, hasFailures);
-
-    if (!hasFailures) {
-        ProgressTracker::Instance().MarkComplete();
-    }
-#endif
 
     // Write a batch journal only on completion or failure
     WriteProgressJournal(output_dir, ProgressTracker::Instance().GetProgress());
