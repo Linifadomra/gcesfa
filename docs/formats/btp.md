@@ -82,3 +82,14 @@ Top-Level Asset Representation for .btp files.
 | - | `vector<BtpBlock>` | `blocks` | Raw section blocks |
 
 ---
+
+### `BtpFile` (0x20 bytes)
+
+Top-Level Asset Representation for .btp files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `BtpFileHeader` | `header` | File header (0x20 bytes) |
+| - | `vector<BtpBlock>` | `blocks` | Animation data blocks |
+
+---

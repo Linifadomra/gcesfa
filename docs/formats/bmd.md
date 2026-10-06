@@ -476,3 +476,14 @@ Top-Level Asset Representation for .bmd and .bdl files.
 | - | `vector<BmdBlock>` | `blocks` | Raw section blocks |
 
 ---
+
+### `BmdFile` (0x20 bytes)
+
+Top-Level Asset Representation for .bmd and .bdl files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `BmdFileHeader` | `header` | File header (0x20 bytes) |
+| - | `vector<BmdBlock>` | `blocks` | Model data blocks |
+
+---
