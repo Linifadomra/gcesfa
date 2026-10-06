@@ -32,3 +32,15 @@ Sound entry (0x20 bytes, including padding).
 | 0x1C | `u32` | `unknown1C` | Unknown |
 
 ---
+
+### `BasFile` (0x8 bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `u16` | `numSounds` | Number of sound entries |
+| 0x02 | `u16` | `padding` | Alignment padding |
+| 0x04 | `u32` | `control` | Control / flags word |
+| - | `vector<BasSound>` | `sounds` | Sound animation entries |
+| - | `vector<u8>` | `tail` | Trailing bytes after the last entry |
+
+---

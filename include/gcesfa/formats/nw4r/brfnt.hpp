@@ -87,7 +87,7 @@ struct RfntCmap {
 
 class BrfntFile : public esfa::interface::ParsedAsset {
 public:
-    std::vector<uint8_t> data;
+    std::vector<uint8_t> data;  ///<@nodoc
 };
 
 void RegisterBrfnt(esfa::interface::Registry& registry);

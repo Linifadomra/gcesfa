@@ -38,8 +38,8 @@ struct RlanBlock {
 
 class RlanFile : public esfa::interface::ParsedAsset {
 public:
-    RlanFileHeader header;
-    std::vector<RlanBlock> blocks;
+    RlanFileHeader header;              ///< NW4R layout animation header
+    std::vector<RlanBlock> blocks;      ///< pat1 / pai1 animation blocks
 };
 
 void RegisterRlan(esfa::interface::Registry& registry);

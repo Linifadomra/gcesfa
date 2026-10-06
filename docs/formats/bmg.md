@@ -178,3 +178,14 @@ Generic Message Block Header (0x08 bytes).
 | - | `vector<u8>` | `data` | Raw block payload |
 
 ---
+
+### `BmgFile` (0x20 bytes)
+
+Top-Level Asset Representation for .bmg files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `BmgHeader` | `header` | Message file header (0x20 bytes) |
+| - | `vector<BmgBlockItem>` | `blocks` | Message text and metadata sections |
+
+---

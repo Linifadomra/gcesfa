@@ -105,3 +105,14 @@ Generic Font Block Header (0x08 bytes).
 | - | `vector<u8>` | `data` | Raw block data payload |
 
 ---
+
+### `BfnFile` (0x20 bytes)
+
+Top-Level Asset Representation for .bfn files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `BfnHeader` | `header` | File header (0x20 bytes) |
+| - | `vector<BfnBlockItem>` | `blocks` | Font resource blocks |
+
+---

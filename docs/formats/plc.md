@@ -34,3 +34,12 @@ Polygon code entry (0x14 bytes), one per collision polygon.
 | 0x10 | `u32` | `code4` | Room, sound group, water and room info |
 
 ---
+
+### `PlcFile` (0x8 bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `PlcHeader` | `header` | Background polygon code header |
+| - | `vector<PlcEntry>` | `entries` | Polygon code entries |
+
+---

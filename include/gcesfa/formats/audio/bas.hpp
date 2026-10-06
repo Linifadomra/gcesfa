@@ -43,11 +43,11 @@ struct BasSound {
 
 class BasFile : public esfa::interface::ParsedAsset {
 public:
-    uint16_t numSounds = 0;
-    uint16_t padding = 0;
-    uint32_t control = 0;
-    std::vector<BasSound> sounds;
-    std::vector<uint8_t> tail;
+    uint16_t numSounds = 0;             ///< Number of sound entries
+    uint16_t padding = 0;               ///< Alignment padding
+    uint32_t control = 0;               ///< Control / flags word
+    std::vector<BasSound> sounds;       ///< Sound animation entries
+    std::vector<uint8_t> tail;          ///< Trailing bytes after the last entry
 };
 
 void RegisterBas(esfa::interface::Registry& registry);

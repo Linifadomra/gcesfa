@@ -58,7 +58,7 @@ struct TplImageHeader {
 };
 
 struct TplFile : esfa::interface::ParsedAsset {
-    std::vector<uint8_t> data;
+    std::vector<uint8_t> data;  ///<@nodoc
 };
 
 void RegisterTpl(esfa::interface::Registry& registry);

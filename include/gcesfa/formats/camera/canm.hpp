@@ -4,9 +4,6 @@
  * @file canm.hpp
  *
  * In place byte swapper for camera animation files (CANM / CKAN).
- *
- * The file starts with the 'ANDO' magic and a four character type, and every
- * field after that is a 32 bit word (header fields, frame info, value table).
  */
 
 #include <cstdint>
@@ -17,9 +14,15 @@
 
 namespace gcesfa::formats {
 
+// Camera animation header (0x08 bytes).
+struct CanmHeader {
+    uint32_t magic = 0;  ///< 'ANDO' file identifier
+    uint32_t type = 0;   ///< Four-character camera animation type
+};
+
 class CanmFile : public esfa::interface::ParsedAsset {
 public:
-    std::vector<uint8_t> data;
+    std::vector<uint8_t> data;  ///<@nodoc
 };
 
 void RegisterCanm(esfa::interface::Registry& registry);

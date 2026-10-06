@@ -91,11 +91,22 @@ Scene Layer Chunk Section Header (0x0C bytes).
 | 0x00 | `u32` | `tag` | FourCC chunk identifier ('STAG', 'SCLS', 'AROB', 'SOUN') |
 | 0x04 | `u32` | `entryCount` | Number of entries in chunk |
 | 0x08 | `u32` | `offset` | Original file offset to chunk entries |
-| 0x0C | `DzsChunkKind` | `kind` | - |
+| 0x0C | `DzsChunkKind` | `kind` | Decoded chunk kind |
 | - | `vector<u8>` | `data` | Raw chunk entry payload |
-| - | `vector<DzsStagEntry>` | `stagEntries` | - |
-| - | `vector<DzsSclsEntry>` | `sclsEntries` | - |
-| - | `vector<DzsArrowEntry>` | `arrowEntries` | - |
-| - | `vector<DzsSoundEntry>` | `soundEntries` | - |
+| - | `vector<DzsStagEntry>` | `stagEntries` | STAG actor placement entries |
+| - | `vector<DzsSclsEntry>` | `sclsEntries` | SCLS multi-actor set entries |
+| - | `vector<DzsArrowEntry>` | `arrowEntries` | AROB camera/arrow entries |
+| - | `vector<DzsSoundEntry>` | `soundEntries` | SOUN sound source entries |
+
+---
+
+### `DzsFile` (0x4 bytes)
+
+Top-Level Asset Representation for .dzs and .dzr files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `u32` | `chunkCount` | Total number of chunks in file |
+| - | `vector<DzsChunk>` | `chunks` | List of scene definition chunks |
 
 ---

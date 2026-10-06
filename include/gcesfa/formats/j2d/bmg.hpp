@@ -150,6 +150,7 @@ struct BmgGenericBlock {
     std::vector<uint8_t> data;              ///< Raw block payload
 };
 
+/// @nodoc Internal tagged holder for the decoded block payloads.
 struct BmgBlockItem {
     uint32_t tag = 0;
     BmgBlockKind kind = BmgBlockKind::Generic;

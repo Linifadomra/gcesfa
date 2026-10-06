@@ -44,3 +44,13 @@ Enclosed File Entry.
 | - | `vector<u8>` | `data` | Enclosed binary file payload |
 
 ---
+
+### `BunArchive`
+
+Top-Level Asset Representation for .bun and .anm files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| - | `vector<BunItem>` | `items` | List of enclosed file entries |
+
+---

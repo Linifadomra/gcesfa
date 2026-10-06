@@ -37,8 +37,8 @@ struct RlytBlock {
 
 class RlytFile : public esfa::interface::ParsedAsset {
 public:
-    RlytFileHeader header;
-    std::vector<RlytBlock> blocks;
+    RlytFileHeader header;              ///< NW4R layout header
+    std::vector<RlytBlock> blocks;      ///< lyt1 / pan1 / pic1 layout blocks
     std::string sourceFile;  // For debugging
 };
 

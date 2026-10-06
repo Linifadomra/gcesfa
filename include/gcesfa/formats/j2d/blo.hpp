@@ -116,30 +116,30 @@ struct BloMat1Block {
     uint16_t padding = 0;              ///< Alignment padding
     uint32_t offsets[23] = {0};        ///< Section offset pointers table
 
-    std::vector<BloMatInitData> initData;
-    std::vector<uint16_t> matIndices;
-    std::vector<uint8_t> resNTAB;
-    std::vector<uint8_t> indData;
-    std::vector<uint32_t> cullModes;
-    std::vector<uint8_t> matColors;
-    std::vector<uint8_t> colorChanNum;
-    std::vector<uint8_t> colorChanInfo;
-    std::vector<uint8_t> texGenNum;
-    std::vector<uint8_t> texCoordInfo;
-    std::vector<BloTexMtxInfo> texMtxInfo;
-    std::vector<uint16_t> texNumbers;
-    std::vector<uint16_t> fontNumbers;
-    std::vector<uint8_t> tevOrderInfo;
-    std::vector<int16_t> tevColors;
-    std::vector<uint8_t> tevKColors;
-    std::vector<uint8_t> tevStageNum;
-    std::vector<uint8_t> tevStageInfo;
-    std::vector<uint8_t> tevSwapModeInfo;
-    std::vector<uint8_t> tevSwapModeTableInfo;
-    std::vector<uint8_t> alphaCompInfo;
-    std::vector<uint8_t> blendInfo;
-    std::vector<uint8_t> dither;
-    std::vector<uint8_t> extraPadding;
+    std::vector<BloMatInitData> initData;      ///< Material initialization entries
+    std::vector<uint16_t> matIndices;          ///< Material index list
+    std::vector<uint8_t> resNTAB;              ///< Resource name table (resNTAB)
+    std::vector<uint8_t> indData;              ///< Indirect texture data
+    std::vector<uint32_t> cullModes;           ///< Per-material culling mode
+    std::vector<uint8_t> matColors;            ///< Material color table
+    std::vector<uint8_t> colorChanNum;         ///< Color channel count
+    std::vector<uint8_t> colorChanInfo;        ///< Color channel control
+    std::vector<uint8_t> texGenNum;            ///< Texture generator count
+    std::vector<uint8_t> texCoordInfo;         ///< Texture coordinate info
+    std::vector<BloTexMtxInfo> texMtxInfo;     ///< Texture matrix info
+    std::vector<uint16_t> texNumbers;          ///< Texture index list
+    std::vector<uint16_t> fontNumbers;         ///< Font index list
+    std::vector<uint8_t> tevOrderInfo;         ///< TEV order info
+    std::vector<int16_t> tevColors;            ///< TEV register colors
+    std::vector<uint8_t> tevKColors;           ///< TEV constant colors
+    std::vector<uint8_t> tevStageNum;          ///< TEV stage count
+    std::vector<uint8_t> tevStageInfo;         ///< TEV stage info
+    std::vector<uint8_t> tevSwapModeInfo;      ///< TEV swap mode info
+    std::vector<uint8_t> tevSwapModeTableInfo; ///< TEV swap mode table info
+    std::vector<uint8_t> alphaCompInfo;        ///< Alpha compare info
+    std::vector<uint8_t> blendInfo;            ///< Blend mode info
+    std::vector<uint8_t> dither;               ///< Dither flag
+    std::vector<uint8_t> extraPadding;         ///< Extra alignment padding
 };
 
 // Base Layout Pane Information (0x48 bytes).
@@ -231,6 +231,7 @@ struct BloGenericBlock {
     std::vector<uint8_t> data;         ///< Raw block payload
 };
 
+/// @nodoc Internal tagged holder for the decoded block payloads.
 struct BloBlockItem {
     uint32_t tag = 0;
     BloBlockKind kind = BloBlockKind::Generic;

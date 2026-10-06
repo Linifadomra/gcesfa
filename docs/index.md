@@ -31,6 +31,7 @@ Welcome to the **gcesfa** binary format documentation.
 | **BTP** | `.btp` | J3D texture pattern keyframe animation | [BTP Specification](formats/btp.md) |
 | **BUN** | `.bun`, `.anm` | File bundle / archive format (Pikmin) | [BUN Specification](formats/bun.md) |
 | **BVA** | `.bva` | J3D visibility keyframe animation | [BVA Specification](formats/bva.md) |
+| **CANM** | `.canm` | Camera animation (CANM / CKAN) | [CANM Specification](formats/canm.md) |
 | **CIT** | `.cit` | RhythmLib chord table | [CIT Specification](formats/cit.md) |
 | **CSW** | `.csw` | Controller speaker wave bank | [CSW Specification](formats/csw.md) |
 | **DZB** | `.dzb` | 3D octree collision mesh format | [DZB Specification](formats/dzb.md) |
@@ -51,4 +52,12 @@ Welcome to the **gcesfa** binary format documentation.
 
 ## Automatic Generation
 
-The format specification tables in this documentation are **automatically extracted** directly from the C++ headers under `include/gcesfa/formats/` (grouped by domain: `j3d/`, `j2d/`, `audio/`, `archives/`, `scene/`, `jstudio/`, `effects/`) using `scripts/gen_format_docs.py`. Output is flattened into `docs/formats/`. Headers marked `@nodoc` or without wire-level structs are skipped.
+The format specification tables in this documentation are **automatically extracted** directly from the C++ headers under `include/gcesfa/formats/` (grouped by domain: `j3d/`, `j2d/`, `audio/`, `archives/`, `scene/`, `jstudio/`, `effects/`) using `scripts/gen_format_docs.py`. Output is flattened into `docs/formats/`. Headers without wire-level structs are skipped.
+
+### Excluding items with `@nodoc`
+
+Add a `@nodoc` marker to omit something from the generated specification without removing it from the code:
+
+- **Whole header** — put `@nodoc` in the leading file documentation block (`/** @nodoc */`).
+- **Single `struct` / `class`** — put `@nodoc` in the `///` comment immediately preceding it.
+- **Single field** — put `@nodoc` in the field's trailing comment (`uint32_t reserved; ///< @nodoc`).

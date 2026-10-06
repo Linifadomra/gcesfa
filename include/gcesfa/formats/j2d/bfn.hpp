@@ -94,6 +94,7 @@ struct BfnGenericBlock {
     std::vector<uint8_t> data;              ///< Raw block data payload
 };
 
+/// @nodoc Internal tagged holder for the decoded block payloads.
 struct BfnBlockItem {
     uint32_t tag = 0;
     BfnBlockKind kind = BfnBlockKind::Generic;

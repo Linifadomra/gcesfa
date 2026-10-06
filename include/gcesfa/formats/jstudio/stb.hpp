@@ -9,8 +9,7 @@
  *  - JSystem / JStudio / stb-data.h
  *  - https://pikmintkb.com/wiki/STB_file
  *
- * All multi-byte integers in file streams are big-endian. The 'STB\0' signature
- * is reversed on export so the runtime, which compares it as a native u32, matches.
+ * All multi-byte integers in file streams are big-endian.
  */
 
 #include <cstdint>
@@ -33,6 +32,20 @@ constexpr uint32_t kStbBlockFunctionValue = 0x4A465642u;  ///< 'JFVB'
 constexpr uint32_t kStbBlockControl = 0x4A435442u;        ///< 'JCTB'
 
 constexpr uint16_t kStbByteOrderMark = 0xFEFFu;           ///< Byte order mark at offset 0x04
+
+// File header (0x20 bytes).
+struct StbHeader {
+    uint32_t signature = 0;         ///< 'STB\0' script signature
+    uint16_t byteOrderMark = 0;     ///< Byte order mark, 0xFEFF
+    uint16_t version = 0;           ///< Container version (1 to 3)
+    uint32_t fileSize = 0;          ///< Total file length in bytes
+    uint32_t blockCount = 0;        ///< Number of top-level blocks
+    char targetName[8] = {};        ///< Target name, "jstudio"
+    uint16_t reserved18 = 0;        ///< Reserved field at 0x18
+    uint16_t reserved1A = 0;        ///< Reserved field at 0x1A
+    uint16_t reserved1C = 0;        ///< Reserved field at 0x1C
+    uint16_t targetVersion = 0;     ///< Target version (2 to 6)
+};
 
 /**
  * Whole-file payload. STB is swapped in place rather than decomposed into a

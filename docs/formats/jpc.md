@@ -46,6 +46,16 @@ JPA Particle Resource Header.
 
 ---
 
+### `JpaFile` (0x8 bytes)
+
+Top-Level Asset Representation for standalone .jpa files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `JpaResource` | `resource` | Embedded particle resource |
+
+---
+
 ### `JpcTexture` (0x20 bytes)
 
 JPC Texture Block (0x20 bytes).
@@ -69,5 +79,18 @@ JPC Particle Container File Header (0x08 bytes).
 |--------|------|------|-------------|
 | 0x00 | `u32` | `magic` | Magic identifier 'JPAC' (0x4A504143) |
 | 0x04 | `u32` | `version` | Version identifier '2-10' (0x322D3130) |
+
+---
+
+### `JpcFile` (0x8 bytes)
+
+Top-Level Asset Representation for .jpc particle container files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `u32` | `magic` | Magic identifier 'JPAC' (0x4A504143) |
+| 0x04 | `u32` | `version` | Version identifier '2-10' (0x322D3130) |
+| - | `vector<JpaResource>` | `particles` | List of particle resources (.jpa) |
+| - | `vector<JpcTexture>` | `textures` | List of texture blocks (TEX1) |
 
 ---

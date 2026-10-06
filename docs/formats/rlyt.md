@@ -34,3 +34,13 @@ Section header (0x08 bytes), the magic is lyt1, pan1, pic1 or another kind.
 | - | `vector<u8>` | `data` | Raw section payload excluding the header |
 
 ---
+
+### `RlytFile` (0x10 bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `RlytFileHeader` | `header` | NW4R layout header |
+| - | `vector<RlytBlock>` | `blocks` | lyt1 / pan1 / pic1 layout blocks |
+| - | `string` | `sourceFile` | For debugging |
+
+---

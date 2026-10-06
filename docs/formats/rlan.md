@@ -35,3 +35,12 @@ Section header (0x08 bytes), the magic is pat1, pai1 or another block kind.
 | - | `vector<u8>` | `data` | Raw section payload excluding the header |
 
 ---
+
+### `RlanFile` (0x10 bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `RlanFileHeader` | `header` | NW4R layout animation header |
+| - | `vector<RlanBlock>` | `blocks` | pat1 / pai1 animation blocks |
+
+---
