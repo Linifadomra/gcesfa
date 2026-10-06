@@ -45,6 +45,7 @@ std::optional<std::size_t> FindCatalogIndex(
 
     if (it == catalog.end())
         return std::nullopt;
+
     return static_cast<std::size_t>(std::distance(catalog.begin(), it));
 }
 
@@ -124,8 +125,7 @@ void SwapAssets(
     const auto output_dir = out_dir.empty() ? in_dir : out_dir;
 
     ProgressInformation progress = IsSwapped(output_dir);
-    if (progress.status == SwapStatus::Complete)
-        return;
+    if (progress.status == SwapStatus::Complete) return;
 
     const std::size_t startIndex = ResolveStartIndex(catalog, in_dir, progress);
 
@@ -192,10 +192,11 @@ void InMemorySwap(
 {
     std::vector<uint8_t> result = InMemorySwapAlloc(registry, format, data, size);
 
-    if (result.size() != size)
+    if (result.size() != size) {
         throw std::runtime_error(
             "InMemorySwap: output size does not match input size (in " +
             std::to_string(size) + ", out " + std::to_string(result.size()) + ")");
+    }
 
     std::memcpy(data, result.data(), result.size());
 }

@@ -41,8 +41,10 @@ std::vector<uint8_t> ReadAssetBytes(const AssetMeta& meta)
     }
 
     std::ifstream file(meta.sourceFile, std::ios::binary);
-    if (!file)
+
+    if (!file) {
         throw std::runtime_error("failed to open " + meta.sourceFile.string());
+    }
 
     file.seekg(meta.offset);
     std::vector<uint8_t> bytes(meta.size);
@@ -147,11 +149,12 @@ void RunWorker(
     constexpr std::size_t kScratchBufferSize = 4 * 1024 * 1024;
     std::vector<std::byte> scratchBuffer(kScratchBufferSize);
 
-    for (;;)
+    while (true)
     {
         const std::size_t i = nextIndex.fetch_add(1);
-        if (i >= catalog.size())
+        if (i >= catalog.size()) {
             break;
+        }
 
         // Fresh bump allocator per asset
         std::pmr::monotonic_buffer_resource memResource(
