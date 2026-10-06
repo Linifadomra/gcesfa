@@ -91,3 +91,14 @@ Top-Level Asset Representation for .blk files.
 | - | `vector<BlkBlock>` | `blocks` | Raw section blocks |
 
 ---
+
+### `BlkFile` (0x20 bytes)
+
+Top-Level Asset Representation for .blk files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `BlkFileHeader` | `header` | File header (0x20 bytes) |
+| - | `vector<BlkBlock>` | `blocks` | Animation data blocks |
+
+---

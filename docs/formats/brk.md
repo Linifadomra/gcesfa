@@ -121,3 +121,14 @@ Top-Level Asset Representation for .brk files.
 | - | `vector<BrkBlock>` | `blocks` | Raw section blocks |
 
 ---
+
+### `BrkFile` (0x20 bytes)
+
+Top-Level Asset Representation for .brk files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `BrkFileHeader` | `header` | File header (0x20 bytes) |
+| - | `vector<BrkBlock>` | `blocks` | Animation data blocks |
+
+---

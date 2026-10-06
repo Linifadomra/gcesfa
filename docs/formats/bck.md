@@ -86,3 +86,15 @@ Top-Level Asset Representation for .bck files.
 | - | `vector<u8>` | `seAnmData` | Sound animation data (SE) |
 
 ---
+
+### `BckFile` (0x20 bytes)
+
+Top-Level Asset Representation for .bck files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `BckFileHeader` | `header` | File header (0x20 bytes) |
+| - | `vector<BckBlock>` | `blocks` | Animation data blocks |
+| - | `vector<u8>` | `seAnmData` | Sound effect animation data (SE) |
+
+---

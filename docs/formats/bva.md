@@ -76,3 +76,14 @@ Top-Level Asset Representation for .bva files.
 | - | `vector<BvaBlock>` | `blocks` | Raw section blocks |
 
 ---
+
+### `BvaFile` (0x20 bytes)
+
+Top-Level Asset Representation for .bva files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `BvaFileHeader` | `header` | File header (0x20 bytes) |
+| - | `vector<BvaBlock>` | `blocks` | Animation data blocks |
+
+---
