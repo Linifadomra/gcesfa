@@ -9,12 +9,6 @@
  *  - JSystem JAudio2 (JAUAudioArcInterpreter.cpp)
  *  - Twilight Princess Z2AudioLib (Z2AudioArcLoader.cpp, Z2FxLineMgr.cpp)
  *  - vgmstream (src/meta/jaudio.c)
- *
- * A stream of FourCC commands between the 'AA_<' and '>_AA' tags, followed by the
- * sub-blobs their offset arguments point at. Only the command stream is swapped,
- * so the file length and every offset stay valid.
- *
- * All multi-byte integers in file streams are big-endian.
  */
 
 #include <array>

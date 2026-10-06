@@ -1,10 +1,6 @@
 # BAA Format Specification
 
 Data model for the JAudio2 BAA (.baa) audio archive format.
-A stream of FourCC commands between the 'AA_<' and '>_AA' tags, followed by the
-sub-blobs their offset arguments point at. Only the command stream is swapped,
-so the file length and every offset stay valid.
-All multi-byte integers in file streams are big-endian.
 
 ## References
 

@@ -8,9 +8,6 @@
  * References:
  *  - JSystem / JStudio / stb-data.h
  *  - https://pikmintkb.com/wiki/STB_file
- *
- * All multi-byte integers in file streams are big-endian. The 'STB\0' signature
- * is reversed on export so the runtime, which compares it as a native u32, matches.
  */
 
 #include <cstdint>

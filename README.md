@@ -1,18 +1,19 @@
-## GCESFA - GameCube Endian Swapper for Assets
+# GCESFA - GameCube Endian Swapper for Assets
 
 
-### Architecture
+## Architecture
 
-This combines 2 layers:
+GCESFA is built off of [ESFA](https://github.com/Linifadomra/esfa), fitted with GameCube-specific formats. GCESFA has both a multi-threaded and single-threaded code path, allowing for insanely speedy endian swap logic.
 
-1. Siphon - Asset Extraction
-Gets game assets onto your disc in big endian format
-2. ESFA - Endian Swapping
-Using readers coded here, we automatically swap & replace asset files
+### Why not swap at runtime?
 
-### Overrides
+Two reasons:
+* In-code swaps are intrusive changes to the codebase itself. It requires touching infrastructure that would otherwise Just Work™, which isn't ideal for porting legacy games.
+* This improves documentation and understanding of each swapped format. Although it takes more work upfront to write an endian swapper (parser + serializer, understanding every field), it keeps things very self-contained, and reusable.
 
-There's also an override / extension system:
+## Overrides
+
+There's an override / extension system:
 
 * Does your game have a specific, propietary format this doesn't cover? Add a new one specific to your port.
 * Does the reader here somehow conflict specifically for your game? Use the override system.

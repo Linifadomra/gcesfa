@@ -3,16 +3,12 @@
 /**
  * @file bst.hpp
  *
- * In place byte swappers for the three JAudio2 sound tables carried by a .baa
- * archive: the BST sound table, the BSTN sound name table and the BSC sequence
- * collection. They sit at offsets baked into the archive, so every swap is size
- * preserving and only changes the byte order of scalar fields.
+ * In place byte swapper for the 3 JAudio2 sound tables, which a .baa archive
+ * wraps at a hardcoded offset. (BST sound table, BSTN sound name table, BSC sequence collection)
  *
  * References:
  *  - JSystem JAudio2 (JAUSoundTable.cpp, JAUSeqCollection.cpp)
  *  - Twilight Princess Z2AudioLib (Z2SoundInfo.cpp)
- *
- * All multi-byte integers in file streams are big-endian.
  */
 
 #include <cstddef>

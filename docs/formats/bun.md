@@ -2,7 +2,6 @@
 
 Data model for the .bun and .anm bundle archive file format.
 Used in Pikmin for packing assets with mock-directory paths.
-All multi-byte integers in file streams are big-endian.
 
 ## References
 

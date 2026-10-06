@@ -1,7 +1,6 @@
 # BTI Format Specification
 
 Data model for the .bti (Binary Texture Image) format used in GameCube JSystem titles.
-All multi-byte integers in file streams are big-endian.
 
 ## References
 
