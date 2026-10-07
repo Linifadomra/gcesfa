@@ -16,6 +16,7 @@ constexpr uint32_t kTagDrw1 = 0x44525731u;
 constexpr uint32_t kTagJnt1 = 0x4A4E5431u;
 constexpr uint32_t kTagShp1 = 0x53485031u;
 constexpr uint32_t kTagMat3 = 0x4D415433u;
+constexpr uint32_t kTagMat2 = 0x4D415432u;
 constexpr uint32_t kTagTex1 = 0x54455831u;
 constexpr uint32_t kTagMdl3 = 0x4D444C33u;
 
@@ -67,6 +68,7 @@ public:
         case kTagJnt1: SwapJoint(); break;
         case kTagShp1: SwapShape(); break;
         case kTagMat3: SwapMaterial(); break;
+        case kTagMat2: SwapMaterialV21(); break;
         case kTagTex1: SwapTexture(); break;
         case kTagMdl3: SwapMaterialDL(); break;
         default: break;
@@ -397,6 +399,90 @@ private:
             for (size_t entry = offsets[29]; entry + 0x10 <= end; entry += 0x10)
             {
                 SwapU32Count(entry + 0x04, 3, "MAT3 NBT scale");
+            }
+        }
+    }
+
+    void SwapTexMtxInfoV21(size_t entry)
+    {
+        SwapU32Count(entry + 0x04, 3, "MAT2 texture matrix centre");
+        SwapU32Count(entry + 0x10, 2, "MAT2 texture matrix scale");
+        SwapU16Count(entry + 0x18, 2, "MAT2 texture matrix rotation");
+        SwapU32Count(entry + 0x1C, 2, "MAT2 texture matrix translation");
+        SwapU32Count(entry + 0x24, 16, "MAT2 texture effect matrix");
+    }
+
+    void SwapMaterialV21()
+    {
+        const uint16_t materialNum = PeekU16(0x08, "MAT2 material count");
+
+        SwapU16(0x08, "MAT2 material count");
+        SwapU16(0x0A, "MAT2 padding");
+
+        const std::vector<uint32_t> offsets =
+            ReadOffsets(0x0C, 27, "MAT2 array offset");
+
+        SwapSpan(
+            offsets[1],
+            NextOffset(offsets, offsets[1]),
+            2,
+            "MAT2 material id"
+        );
+
+        SwapNameTable(offsets[2], "MAT2 name table");
+
+        SwapSpan(
+            offsets[3],
+            NextOffset(offsets, offsets[3]),
+            4,
+            "MAT2 cull mode"
+        );
+
+        for (size_t slot : {10u, 11u})
+        {
+            if (offsets[slot] == 0) continue;
+
+            const size_t end = NextOffset(offsets, offsets[slot]);
+
+            for (size_t entry = offsets[slot]; entry + 0x64 <= end; entry += 0x64)
+            {
+                SwapTexMtxInfoV21(entry);
+            }
+        }
+
+        SwapSpan(
+            offsets[12],
+            NextOffset(offsets, offsets[12]),
+            2,
+            "MAT2 texture number"
+        );
+
+        SwapSpan(
+            offsets[14],
+            NextOffset(offsets, offsets[14]),
+            2,
+            "MAT2 tev colour"
+        );
+
+        if (offsets[20] != 0)
+        {
+            const size_t end = NextOffset(offsets, offsets[20]);
+
+            for (size_t entry = offsets[20]; entry + 0x2C <= end; entry += 0x2C)
+            {
+                SwapU16(entry + 0x02, "MAT2 fog centre");
+                SwapU32Count(entry + 0x04, 4, "MAT2 fog range");
+                SwapU16Count(entry + 0x18, 10, "MAT2 fog adjustment table");
+            }
+        }
+
+        if (offsets[26] != 0)
+        {
+            const size_t end = NextOffset(offsets, offsets[26]);
+
+            for (size_t entry = offsets[26]; entry + 0x10 <= end; entry += 0x10)
+            {
+                SwapU32Count(entry + 0x04, 3, "MAT2 NBT scale");
             }
         }
     }
