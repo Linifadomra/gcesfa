@@ -139,9 +139,6 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
             if (size > 8) {
                 item.dat1.data.resize(size - 8);
                 safeRead(item.dat1.data.data(), item.dat1.data.size());
-                for (size_t k = 0; k + 1 < item.dat1.data.size(); k += 2) {
-                    std::swap(item.dat1.data[k], item.dat1.data[k + 1]);
-                }
             }
             break;
         }
