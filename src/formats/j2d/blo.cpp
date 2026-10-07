@@ -722,7 +722,38 @@ void ExportBlo(
 
             // IndData
             if (!item.mat1.indData.empty()) {
-                WriteBytes(writer, item.mat1.indData.data(), item.mat1.indData.size());
+                const uint8_t* indPtr = item.mat1.indData.data();
+                const size_t indLen = item.mat1.indData.size();
+                const size_t entryCount = item.mat1.materialNum;
+                const size_t entrySize = entryCount ? indLen / entryCount : 0;
+                constexpr size_t kIndMtxOffset = 0x0C;
+                constexpr size_t kIndMtxStride = 0x1C;
+                constexpr size_t kIndMtxCount = 3;
+                constexpr size_t kIndMtxFloats = 6;
+                if (entrySize >= kIndMtxOffset + kIndMtxStride * kIndMtxCount && entrySize * entryCount == indLen) {
+                    for (size_t e = 0; e < entryCount; ++e) {
+                        const uint8_t* entry = indPtr + e * entrySize;
+                        WriteBytes(writer, entry, kIndMtxOffset);
+                        for (size_t m = 0; m < kIndMtxCount; ++m) {
+                            const uint8_t* mtx = entry + kIndMtxOffset + m * kIndMtxStride;
+                            for (size_t f = 0; f < kIndMtxFloats; ++f) {
+                                const uint8_t* p = mtx + f * 4;
+                                uint32_t u = (static_cast<uint32_t>(p[0]) << 24) |
+                                             (static_cast<uint32_t>(p[1]) << 16) |
+                                             (static_cast<uint32_t>(p[2]) << 8) |
+                                             (static_cast<uint32_t>(p[3]));
+                                float value = 0.0f;
+                                std::memcpy(&value, &u, 4);
+                                writer.Write(value);
+                            }
+                            WriteBytes(writer, mtx + kIndMtxFloats * 4, kIndMtxStride - kIndMtxFloats * 4);
+                        }
+                        const size_t used = kIndMtxOffset + kIndMtxStride * kIndMtxCount;
+                        WriteBytes(writer, entry + used, entrySize - used);
+                    }
+                } else {
+                    WriteBytes(writer, indPtr, indLen);
+                }
             }
 
             // CullModes
