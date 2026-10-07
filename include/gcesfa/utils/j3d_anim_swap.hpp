@@ -558,16 +558,17 @@ inline void SwapCLK1(uint8_t* payload, uint32_t payloadSize) {
     if (payloadSize < 0x10) return;
 
     uint16_t frameMax = Swap16(*reinterpret_cast<uint16_t*>(payload + 0x02));
-    uint32_t clusterNum = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x04));
+    uint16_t clusterNum = Swap16(*reinterpret_cast<uint16_t*>(payload + 0x04));
+    uint16_t weightNum = Swap16(*reinterpret_cast<uint16_t*>(payload + 0x06));
 
     uint32_t tableOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x08));
     uint32_t weightOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x0C));
 
     if (tableOff >= 8 && tableOff - 8 < payloadSize) {
         uint8_t* pTable = payload + (tableOff - 8);
-        uint32_t count = clusterNum * 3;
+        uint32_t tableEnd = (weightOff > tableOff && weightOff - 8 <= payloadSize) ? weightOff - 8 : payloadSize;
+        uint32_t count = (tableEnd - (tableOff - 8)) / 2;
         for (uint32_t i = 0; i < count; ++i) {
-            if ((tableOff - 8) + (i + 1) * 2 > payloadSize) break;
             uint16_t* u = reinterpret_cast<uint16_t*>(pTable + i * 2);
             *u = Swap16(*u);
         }
@@ -583,7 +584,8 @@ inline void SwapCLK1(uint8_t* payload, uint32_t payloadSize) {
     }
 
     *reinterpret_cast<uint16_t*>(payload + 0x02) = frameMax;
-    *reinterpret_cast<uint32_t*>(payload + 0x04) = clusterNum;
+    *reinterpret_cast<uint16_t*>(payload + 0x04) = clusterNum;
+    *reinterpret_cast<uint16_t*>(payload + 0x06) = weightNum;
 
     *reinterpret_cast<uint32_t*>(payload + 0x08) = tableOff;
     *reinterpret_cast<uint32_t*>(payload + 0x0C) = weightOff;
@@ -593,16 +595,17 @@ inline void SwapCLF1(uint8_t* payload, uint32_t payloadSize) {
     if (payloadSize < 0x10) return;
 
     uint16_t frameMax = Swap16(*reinterpret_cast<uint16_t*>(payload + 0x02));
-    uint32_t clusterNum = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x04));
+    uint16_t clusterNum = Swap16(*reinterpret_cast<uint16_t*>(payload + 0x04));
+    uint16_t weightNum = Swap16(*reinterpret_cast<uint16_t*>(payload + 0x06));
 
     uint32_t tableOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x08));
     uint32_t weightOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x0C));
 
     if (tableOff >= 8 && tableOff - 8 < payloadSize) {
         uint8_t* pTable = payload + (tableOff - 8);
-        uint32_t count = clusterNum * 2;
+        uint32_t tableEnd = (weightOff > tableOff && weightOff - 8 <= payloadSize) ? weightOff - 8 : payloadSize;
+        uint32_t count = (tableEnd - (tableOff - 8)) / 2;
         for (uint32_t i = 0; i < count; ++i) {
-            if ((tableOff - 8) + (i + 1) * 2 > payloadSize) break;
             uint16_t* u = reinterpret_cast<uint16_t*>(pTable + i * 2);
             *u = Swap16(*u);
         }
@@ -618,7 +621,8 @@ inline void SwapCLF1(uint8_t* payload, uint32_t payloadSize) {
     }
 
     *reinterpret_cast<uint16_t*>(payload + 0x02) = frameMax;
-    *reinterpret_cast<uint32_t*>(payload + 0x04) = clusterNum;
+    *reinterpret_cast<uint16_t*>(payload + 0x04) = clusterNum;
+    *reinterpret_cast<uint16_t*>(payload + 0x06) = weightNum;
 
     *reinterpret_cast<uint32_t*>(payload + 0x08) = tableOff;
     *reinterpret_cast<uint32_t*>(payload + 0x0C) = weightOff;
