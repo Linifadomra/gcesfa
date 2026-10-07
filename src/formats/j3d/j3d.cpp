@@ -15,22 +15,12 @@ constexpr uint32_t kTagEvp1 = 0x45565031u;
 constexpr uint32_t kTagDrw1 = 0x44525731u;
 constexpr uint32_t kTagJnt1 = 0x4A4E5431u;
 constexpr uint32_t kTagShp1 = 0x53485031u;
-constexpr uint32_t kTagMat3 = 0x4D415433u;
 constexpr uint32_t kTagMat2 = 0x4D415432u;
+constexpr uint32_t kTagMat3 = 0x4D415433u;
 constexpr uint32_t kTagTex1 = 0x54455831u;
 constexpr uint32_t kTagMdl3 = 0x4D444C33u;
 
 constexpr uint32_t kGxVaNull = 0xFFu;
-constexpr uint32_t kGxVaPos = 9u;
-constexpr uint32_t kGxVaNrm = 10u;
-constexpr uint32_t kGxVaClr0 = 11u;
-constexpr uint32_t kGxVaTex0 = 13u;
-
-constexpr uint32_t kGxU16 = 2u;
-constexpr uint32_t kGxS16 = 3u;
-constexpr uint32_t kGxF32 = 4u;
-constexpr uint32_t kGxRgb565 = 0u;
-constexpr uint32_t kGxRgba4 = 3u;
 
 std::string Hex(size_t value)
 {
@@ -67,8 +57,8 @@ public:
         case kTagDrw1: SwapDraw(); break;
         case kTagJnt1: SwapJoint(); break;
         case kTagShp1: SwapShape(); break;
-        case kTagMat3: SwapMaterial(); break;
         case kTagMat2: SwapMaterialV21(); break;
+        case kTagMat3: SwapMaterial(); break;
         case kTagTex1: SwapTexture(); break;
         case kTagMdl3: SwapMaterialDL(); break;
         default: break;
@@ -412,15 +402,25 @@ private:
         SwapU32Count(entry + 0x24, 16, "MAT2 texture effect matrix");
     }
 
+    // based on J3DMaterialInitData_v21, other versions of BMD may need to adjust the parser
     void SwapMaterialV21()
     {
-        const uint16_t materialNum = PeekU16(0x08, "MAT2 material count");
-
         SwapU16(0x08, "MAT2 material count");
         SwapU16(0x0A, "MAT2 padding");
 
         const std::vector<uint32_t> offsets =
             ReadOffsets(0x0C, 27, "MAT2 array offset");
+
+        if (offsets[0] != 0)
+        {
+            const size_t end = NextOffset(offsets, offsets[0]);
+
+            for (size_t entry = offsets[0]; entry + 0x138 <= end; entry += 0x138)
+            {
+                SwapSpan(entry + 0x008, entry + 0x088, 2, "MAT2 material index");
+                SwapSpan(entry + 0x0A8, entry + 0x138, 2, "MAT2 material index");
+            }
+        }
 
         SwapSpan(
             offsets[1],
