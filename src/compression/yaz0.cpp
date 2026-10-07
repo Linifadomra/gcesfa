@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "gcesfa/compression/yaz0.hpp"
@@ -105,6 +106,12 @@ std::vector<uint8_t> DecompressYaz0(const uint8_t* src, size_t srcSize) {
 
         currCodeByte <<= 1;
         --validBits;
+    }
+
+    if (dstPos < decompSize) {
+        throw std::runtime_error(
+            "DecompressYaz0: truncated stream (" + std::to_string(dstPos) + "/" +
+            std::to_string(decompSize) + " bytes decoded)");
     }
 
     return dst;
