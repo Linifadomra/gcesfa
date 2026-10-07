@@ -1,7 +1,6 @@
 # RARC Format Specification
 
 Data model and reader/writer for the Nintendo RARC (.arc) archive format.
-Uses mmap and std::span for zero-copy file entry access.
 
 ## References
 

@@ -1,7 +1,6 @@
 # STB Format Specification
 
 In place byte swapper for JSystem JStudio STB script files.
-All multi-byte integers in file streams are big-endian.
 
 ## References
 

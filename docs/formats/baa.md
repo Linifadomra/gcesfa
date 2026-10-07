@@ -35,6 +35,9 @@ Top-Level Asset Representation for .baa files.
 | 0x08 | `u32` | `payloadOffset` | Offset just past the terminator |
 | - | `vector<BaaCommand>` | `commands` | Command stream entries in file order |
 | - | `vector<u8>` | `payload` | Sub-blob bytes, copied through unmodified |
+
+---
+
 ### `Z2FxLineConfigSingle` (0x18 bytes)
 
 Reverb / FX line configuration single channel record (0x18 bytes).

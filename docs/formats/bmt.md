@@ -2,8 +2,7 @@
 
 Byte swapper for the BMT melody table, the chord table used by the
 RhythmLib.
-
-**Warning:** The bmt extension is shared with the J3D material table, which is
+@warning The bmt extension is shared with the J3D material table, which is
 a J3D2 container. This melody table has no magic.
 
 ## References
