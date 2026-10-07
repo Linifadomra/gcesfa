@@ -1,15 +1,12 @@
 # BAA Format Specification
 
 Data model for the JAudio2 BAA (.baa) audio archive format.
-A stream of FourCC commands between the 'AA_<' and '>_AA' tags, followed by the
-sub-blobs their offset arguments point at. Only the command stream is swapped,
-so the file length and every offset stay valid.
-All multi-byte integers in file streams are big-endian.
 
 ## References
 
 - JSystem JAudio2 (JAUAudioArcInterpreter.cpp)
-- Twilight Princess Z2AudioLib (Z2AudioArcLoader.cpp, 'bfca' extension)
+- Twilight Princess Z2AudioLib (Z2AudioArcLoader.cpp, Z2FxLineMgr.cpp)
+- vgmstream (src/meta/jaudio.c)
 
 ## Structure Specifications
 
@@ -38,5 +35,29 @@ Top-Level Asset Representation for .baa files.
 | 0x08 | `u32` | `payloadOffset` | Offset just past the terminator |
 | - | `vector<BaaCommand>` | `commands` | Command stream entries in file order |
 | - | `vector<u8>` | `payload` | Sub-blob bytes, copied through unmodified |
+### `Z2FxLineConfigSingle` (0x18 bytes)
+
+Reverb / FX line configuration single channel record (0x18 bytes).
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `u8` | `mode` | FX mode / enable flag |
+| 0x01 | `u8` | `inputBus` | Input bus send table index |
+| 0x02 | `u8` | `outputBus` | Output bus send table index |
+| 0x03 | `u8` | `delayBufferSize` | Delay buffer size factor (in units of 0xA0 bytes) |
+| 0x04 | `s16` | `primaryGain` | Primary feedback / wet gain |
+| 0x06 | `s16` | `secondaryGain` | Secondary feedback gain |
+| 0x08 | `s16[8]` | `filterCoeffs` | 8-tap IIR/FIR filter coefficients |
+
+---
+
+### `Z2FxLineConfig` (0x30 bytes)
+
+Full Dual-channel Reverb / FX line configuration (0x30 bytes) stored inside 'bfca' RARC.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `Z2FxLineConfigSingle` | `lineA` | Left / primary line stereo configuration (0x18 bytes) |
+| 0x18 | `Z2FxLineConfigSingle` | `lineB` | Right / secondary line stereo configuration (0x18 bytes) |
 
 ---

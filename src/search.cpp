@@ -42,7 +42,8 @@ void search(
         }
 
         const auto& path = entry.path();
-        const std::string& pathStr = path.native();
+        auto u8 = path.u8string();
+        std::string pathStr(reinterpret_cast<const char*>(u8.data()), u8.size());
         std::string_view pathView(pathStr);
 
         std::string id;

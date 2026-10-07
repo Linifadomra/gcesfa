@@ -686,15 +686,18 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseRarc(
     // 1. Try to memory map directly from source file on disk if it exists
     std::error_code ec;
     if (!meta.sourceFile.empty() && std::filesystem::is_regular_file(meta.sourceFile, ec) && meta.size > 0) {
-        try {
-            auto mapping = std::make_shared<gcesfa::utils::MemoryMapping>(
-                meta.sourceFile, meta.offset, meta.size);
-            if (mapping->IsValid()) {
-                baseSpan = mapping->GetSpan();
-                rarc->mappedMemoryHolder = mapping;
+        const std::uintmax_t fileSize = std::filesystem::file_size(meta.sourceFile, ec);
+        if (!ec && static_cast<std::uintmax_t>(meta.offset) + meta.size == fileSize) {
+            try {
+                auto mapping = std::make_shared<gcesfa::utils::MemoryMapping>(
+                    meta.sourceFile, meta.offset, meta.size);
+                if (mapping->IsValid()) {
+                    baseSpan = mapping->GetSpan();
+                    rarc->mappedMemoryHolder = mapping;
+                }
+            } catch (...) {
+                // Fall back to stream reading
             }
-        } catch (...) {
-            // Fall back to stream reading
         }
     }
 

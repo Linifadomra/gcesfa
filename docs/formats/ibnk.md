@@ -1,17 +1,7 @@
 # IBNK Format Specification
 
 In place byte swapper for the JAudio2 IBNK instrument bank blob, which a .baa archive
-carries at a baked in offset, so the swap is size preserving and only changes the byte
-order of scalar fields. Only version 1 banks are handled, the version every Twilight
-Princess bank uses.
-Chunks follow the header back to back, the next starting at (chunk + 0x0B + size) & ~3,
-ending at the blob size or the first zero tag. Banks carry ENVT, OSCT, RAND, SENS, INST,
-PMAP, PERC and LIST. INST, PMAP and PERC are containers whose entries are reached through
-the LIST offset table or a percussion offset table rather than by walking them.
-The two members the parser reads through a u8 lvalue are left alone, the oscillator target
-and the percussion pan, along with the padding after them. Tags are declared as u32 and
-compared against multi-character literals, so they are swapped like any other scalar.
-All multi-byte integers in file streams are big-endian.
+wraps at a hardcoded offset. For now, only version 1 banks are handled.
 
 ## References
 

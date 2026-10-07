@@ -8,8 +8,6 @@
  * References:
  *  - JSystem / JStudio / stb-data.h
  *  - https://pikmintkb.com/wiki/STB_file
- *
- * All multi-byte integers in file streams are big-endian.
  */
 
 #include <cstdint>

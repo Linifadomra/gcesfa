@@ -1,7 +1,9 @@
 #pragma once
 
 #include <filesystem>
+#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
 #include <mutex>
+#endif
 #include <string>
 
 namespace gcesfa {
@@ -20,7 +22,7 @@ struct ProgressInformation
     std::filesystem::path lastSuccess; // empty if nothing has succeeded yet
 };
 
-// Thread-safe in-memory progress tracker
+// Thread-safe (when threads enabled) in-memory progress tracker
 class ProgressTracker
 {
 public:
@@ -34,7 +36,9 @@ public:
 
 private:
     ProgressTracker() = default;
+#if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
     mutable std::mutex mMutex;
+#endif
     ProgressInformation mProgress;
 };
 

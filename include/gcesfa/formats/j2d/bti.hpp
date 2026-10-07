@@ -8,8 +8,6 @@
  * References:
  *  - http://amnoid.de/gc/bti.txt
  *  - https://www.lumasworkshop.com/wiki/BTI_(File_Format)
- *
- * All multi-byte integers in file streams are big-endian.
  */
 
 #include <cstdint>

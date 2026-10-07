@@ -8,8 +8,6 @@
  *
  * References:
  *  - https://pikmintkb.com/wiki/BUN_file
- *
- * All multi-byte integers in file streams are big-endian.
  */
 
 #include <cstdint>

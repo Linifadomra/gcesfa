@@ -11,7 +11,9 @@
 #include "gcesfa/formats/audio/wsys.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -70,6 +72,26 @@ std::string TagToString(uint32_t tag)
         out.push_back((ch >= 0x20 && ch < 0x7F) ? ch : '?');
     }
     return out;
+}
+
+uint32_t LoadBE32Raw(const uint8_t* p)
+{
+    return (static_cast<uint32_t>(p[0]) << 24) | (static_cast<uint32_t>(p[1]) << 16) |
+           (static_cast<uint32_t>(p[2]) << 8) | static_cast<uint32_t>(p[3]);
+}
+
+uint32_t LoadHost32Raw(const uint8_t* p)
+{
+    uint32_t value = 0;
+    std::memcpy(&value, p, sizeof(value));
+    return value;
+}
+
+void Swap16InPlace(uint8_t* p)
+{
+    const uint8_t tmp = p[0];
+    p[0] = p[1];
+    p[1] = tmp;
 }
 
 void SwapBaaPayload(gcesfa::formats::BaaFile& baa, bool dataIsBigEndian)
@@ -154,7 +176,7 @@ void SwapBaaPayload(gcesfa::formats::BaaFile& baa, bool dataIsBigEndian)
                     " bytes but only " + std::to_string(available) + " are available");
             }
 
-            gcesfa::formats::SwapRarcInPlace(archive, declared, dataIsBigEndian);
+            gcesfa::formats::SwapBfcaInPlace(archive, declared, dataIsBigEndian);
             break;
         }
 
@@ -283,6 +305,84 @@ void ExportBaa(
 } // namespace
 
 namespace gcesfa::formats {
+
+void SwapBfcaInPlace(uint8_t* data, size_t size, bool dataIsBigEndian)
+{
+    constexpr size_t kHeader = 0x20;
+    constexpr size_t kInfo = 0x20;
+    constexpr size_t kFileStride = 0x14;
+    constexpr size_t kFxLineConfigSize = 0x30;
+    constexpr size_t kFxLineSingleSize = 0x18;
+
+    if (size < kHeader + kInfo) {
+        throw std::runtime_error("SwapBfcaInPlace: buffer smaller than RARC header");
+    }
+
+    const uint32_t magicBE = (static_cast<uint32_t>(data[0]) << 24) |
+                             (static_cast<uint32_t>(data[1]) << 16) |
+                             (static_cast<uint32_t>(data[2]) << 8) |
+                             static_cast<uint32_t>(data[3]);
+    const bool sourceIsBigEndianRarc = (magicBE == 0x52415243);
+
+    gcesfa::formats::SwapRarcInPlace(data, size, dataIsBigEndian);
+
+    if (dataIsBigEndian != sourceIsBigEndianRarc) {
+        return;
+    }
+
+    const bool readBig = !dataIsBigEndian;
+    auto readField = [readBig](const uint8_t* p) -> uint32_t {
+        return readBig ? LoadBE32Raw(p) : LoadHost32Raw(p);
+    };
+
+    const uint32_t headerLength = readField(data + 0x08);
+    if (static_cast<size_t>(headerLength) + kInfo > size) {
+        throw std::runtime_error("SwapBfcaInPlace: info block out of bounds");
+    }
+
+    const uint8_t* info = data + headerLength;
+    const uint32_t fileCount = readField(info + 0x08);
+    const uint32_t fileEntryOffset = readField(info + 0x0C);
+    const uint32_t fileDataOffset = readField(data + 0x0C);
+
+    const size_t fileBase = static_cast<size_t>(headerLength) + fileEntryOffset;
+    const size_t dataBase = static_cast<size_t>(headerLength) + fileDataOffset;
+
+    if (fileBase + static_cast<size_t>(fileCount) * kFileStride > size) {
+        throw std::runtime_error("SwapBfcaInPlace: file entry table out of bounds");
+    }
+
+    for (uint32_t i = 0; i < fileCount; ++i) {
+        const size_t entry = fileBase + static_cast<size_t>(i) * kFileStride;
+        const uint32_t flagsAndOffset = readField(data + entry + 0x04);
+        const uint8_t typeFlags = static_cast<uint8_t>((flagsAndOffset >> 24) & 0xFF);
+        const bool isDirectory = (typeFlags & 0x02) != 0;
+        const bool isFile = (typeFlags & 0x01) != 0;
+        if (isDirectory || !isFile) {
+            continue;
+        }
+
+        const uint32_t childOffset = readField(data + entry + 0x08);
+        const uint32_t childSize = readField(data + entry + 0x0C);
+        if (childSize < kFxLineConfigSize) {
+            continue;
+        }
+
+        const size_t childAbs = dataBase + childOffset;
+        if (childAbs + kFxLineConfigSize > size) {
+            throw std::runtime_error("SwapBfcaInPlace: reverb record out of bounds");
+        }
+
+        for (size_t half = 0; half < 2; ++half) {
+            const size_t single = childAbs + half * kFxLineSingleSize;
+            Swap16InPlace(data + single + 0x04);
+            Swap16InPlace(data + single + 0x06);
+            for (size_t k = 0; k < 8; ++k) {
+                Swap16InPlace(data + single + 0x08 + k * sizeof(uint16_t));
+            }
+        }
+    }
+}
 
 void RegisterBaa(esfa::interface::Registry& registry)
 {

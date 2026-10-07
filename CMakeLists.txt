@@ -8,8 +8,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # == Options ==
 
-option(BUILD_SHARED_LIBS  "Build GCESFA as a shared library" OFF)
-option(GCESFA_BUILD_TESTS "Build GCESFA tests"               OFF)
+option(BUILD_SHARED_LIBS      "Build GCESFA as a shared library" OFF)
+option(GCESFA_BUILD_TESTS     "Build GCESFA tests"               OFF)
+option(GCESFA_ENABLE_THREADS  "Enable multithreaded processing"  ON)
+
+if(GCESFA_ENABLE_THREADS)
+    add_compile_definitions(GCESFA_ENABLE_THREADS=1)
+endif()
 
 if(BUILD_SHARED_LIBS)
     set(GCESFA_LIB_TYPE SHARED)
@@ -85,6 +90,7 @@ set(GCESFA_SOURCES
     ${GCESFA_SRC}/search.cpp
     ${GCESFA_SRC}/logger.cpp
     ${GCESFA_SRC}/progress.cpp
+    ${GCESFA_SRC}/worker.cpp
     ${GCESFA_SRC}/compression/yaz0.cpp
 )
 

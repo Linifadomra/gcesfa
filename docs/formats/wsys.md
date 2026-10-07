@@ -1,14 +1,7 @@
 # WSYS Format Specification
 
 In place byte swapper for the JAudio2 WSYS wave system blob, which a .baa archive
-carries at a baked in offset, so the swap is size preserving and only changes the
-byte order of scalar fields. Every internal reference is a byte offset from the
-start of the blob and stays numerically valid.
-Fields the parser declares as byte arrays are left alone, which covers the .aw file
-name and the 'SCNE' and 'C-DF' tags. The 'WSYS', 'WINF' and 'WBCT' tags are declared
-as u32 and compared against multi-character literals, so they are swapped like any
-other scalar.
-All multi-byte integers in file streams are big-endian.
+wraps at a hardcoded offset.
 
 ## References
 
