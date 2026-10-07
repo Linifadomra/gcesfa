@@ -135,15 +135,14 @@ void SwapBstItem(uint8_t* data, size_t size, uint32_t itemOffset, uint32_t itemT
 {
     switch (itemType & kBstItemTypeMask) {
     case kBstItemTypeSoundEffect:
-        RequireRange(size, itemOffset, 6, context);
-        Reverse16(data, size, itemOffset + 2, context);
-        Reverse16(data, size, itemOffset + 4, context);
+        RequireRange(size, itemOffset, sizeof(BstSeItem), context);
+        Reverse16(data, size, itemOffset + offsetof(BstSeItem, resourceId), context);
+        Reverse32(data, size, itemOffset + offsetof(BstSeItem, switchBits), context);
+        Reverse32(data, size, itemOffset + offsetof(BstSeItem, pitchScale), context);
         break;
     case kBstItemTypeSequence:
-        RequireRange(size, itemOffset, 8, context);
-        Reverse16(data, size, itemOffset + 2, context);
-        Reverse16(data, size, itemOffset + 4, context);
-        Reverse16(data, size, itemOffset + 6, context);
+        RequireRange(size, itemOffset, sizeof(BstSeqItem), context);
+        Reverse16(data, size, itemOffset + offsetof(BstSeqItem, resourceId), context);
         break;
     case kBstItemTypeStream:
         RequireRange(size, itemOffset, sizeof(BstStreamItem), context);
