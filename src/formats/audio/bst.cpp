@@ -24,9 +24,11 @@ using gcesfa::formats::BscFileHeader;
 using gcesfa::formats::BstFileHeader;
 using gcesfa::formats::BstGroupHeader;
 using gcesfa::formats::BstnSectionHeader;
-using gcesfa::formats::BstSeItem;
-using gcesfa::formats::BstSeqItem;
+using gcesfa::formats::BstZ2SoundSeItem;
+using gcesfa::formats::BstZ2SoundSeqItem;
 using gcesfa::formats::BstStreamItem;
+using gcesfa::formats::BstJAudioSeItem;
+using gcesfa::formats::BstJAudioBgmItem;
 
 constexpr uint32_t kBstMagic = 0x42535420;
 constexpr uint32_t kBstnMagic = 0x4253544E;
@@ -131,18 +133,31 @@ void SwapSoundTableHeader(uint8_t* data, size_t size, const char* context)
     Reverse32(data, size, offsetof(BstFileHeader, rootOffset), context);
 }
 
-void SwapBstItem(uint8_t* data, size_t size, uint32_t itemOffset, uint32_t itemType, const char* context)
+void SwapBstItem(uint8_t* data, size_t size, uint32_t itemOffset, uint32_t itemType, bool z2Layout, const char* context)
 {
     switch (itemType & kBstItemTypeMask) {
     case kBstItemTypeSoundEffect:
-        RequireRange(size, itemOffset, sizeof(BstSeItem), context);
-        Reverse16(data, size, itemOffset + offsetof(BstSeItem, resourceId), context);
-        Reverse32(data, size, itemOffset + offsetof(BstSeItem, switchBits), context);
-        Reverse32(data, size, itemOffset + offsetof(BstSeItem, pitchScale), context);
+        if (z2Layout) { // Z2Sound
+            RequireRange(size, itemOffset, sizeof(BstZ2SoundSeItem), context);
+            Reverse16(data, size, itemOffset + offsetof(BstZ2SoundSeItem, resourceId), context);
+            Reverse32(data, size, itemOffset + offsetof(BstZ2SoundSeItem, switchBits), context);
+            Reverse32(data, size, itemOffset + offsetof(BstZ2SoundSeItem, pitchScale), context);
+        } else { // JAudio
+            RequireRange(size, itemOffset, sizeof(BstJAudioSeItem), context);
+            Reverse16(data, size, itemOffset + offsetof(BstJAudioSeItem, audibleSwitch), context);
+            Reverse16(data, size, itemOffset + offsetof(BstJAudioSeItem, soundSwitch), context);
+        }
         break;
     case kBstItemTypeSequence:
-        RequireRange(size, itemOffset, sizeof(BstSeqItem), context);
-        Reverse16(data, size, itemOffset + offsetof(BstSeqItem, resourceId), context);
+        if (z2Layout) { // Z2Sound
+            RequireRange(size, itemOffset, sizeof(BstZ2SoundSeqItem), context);
+            Reverse16(data, size, itemOffset + offsetof(BstZ2SoundSeqItem, resourceId), context);
+        } else { // JAudio
+            RequireRange(size, itemOffset, sizeof(BstJAudioBgmItem), context);
+            Reverse16(data, size, itemOffset + offsetof(BstJAudioBgmItem, resourceId), context);
+            Reverse16(data, size, itemOffset + offsetof(BstJAudioBgmItem, chordResourceId), context);
+            Reverse16(data, size, itemOffset + offsetof(BstJAudioBgmItem, soundSwitch), context);
+        }
         break;
     case kBstItemTypeStream:
         RequireRange(size, itemOffset, sizeof(BstStreamItem), context);
@@ -202,6 +217,15 @@ void gcesfa::formats::SwapBstInPlace(uint8_t* data, size_t size)
 
     const bool bigEndian = DetectSoundTableEndian(data, kBstMagic, "BST ", context);
     const uint32_t rootOffset = Read32(data, size, offsetof(BstFileHeader, rootOffset), bigEndian, context);
+
+    // We are looking at the first item
+    // If it's JAudio then it will have 0x50 byte, 0x51 if it's Z2Sound
+    const uint32_t firstSection = Read32(data, size, rootOffset + sizeof(uint32_t), bigEndian, context);
+    const uint32_t firstGroup = Read32(data, size, firstSection + sizeof(uint32_t), bigEndian, context);
+    const uint32_t firstItem = Read32(data, size, firstGroup + sizeof(BstGroupHeader), bigEndian, context);
+    const uint32_t firstType = firstItem >> kBstItemTypeShift;
+    const bool z2Layout = (firstType & kBstItemTypeMask) == kBstItemTypeSoundEffect && (firstType & 0x0F) != 0;
+
     SwapSoundTableHeader(data, size, context);
 
     const uint32_t sectionCount = Read32(data, size, rootOffset, bigEndian, context);
@@ -252,7 +276,7 @@ void gcesfa::formats::SwapBstInPlace(uint8_t* data, size_t size)
                     continue;
                 }
 
-                SwapBstItem(data, size, itemOffset, item >> kBstItemTypeShift, context);
+                SwapBstItem(data, size, itemOffset, item >> kBstItemTypeShift, z2Layout, context);
             }
         }
     }

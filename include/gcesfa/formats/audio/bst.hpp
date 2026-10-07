@@ -37,8 +37,8 @@ struct BstGroupHeader {
     uint32_t nameOffset = 0;                ///< Byte offset of the group name string, zero in a BST
 };
 
-// BST Sound Effect Item, item type 0x5x (0x0C bytes).
-struct BstSeItem {
+// Z2Sound Sound Effect Item, item type 0x51 (0x0C bytes).
+struct BstZ2SoundSeItem {
     uint8_t priority = 0;                   ///< Playback priority
     uint8_t volume = 0;                     ///< Volume scale over 127
     uint16_t resourceId = 0;                ///< Resource identifier
@@ -46,11 +46,28 @@ struct BstSeItem {
     float pitchScale = 0.0f;                ///< Pitch multiplier applied to the sound effect
 };
 
-// BST Sequence Item, item type 0x6x (0x04 bytes).
-struct BstSeqItem {
+// Z2Sound Sequence Item, item type 0x60 (0x04 bytes).
+struct BstZ2SoundSeqItem {
     uint8_t priority = 0;                   ///< Playback priority
     uint8_t volume = 0;                     ///< Volume scale over 127
     uint16_t resourceId = 0;                ///< Sequence resource identifier in the sequence archive
+};
+
+// JAudio2 Sound Effect Item, item type 0x50 (0x06 bytes).
+struct BstJAudioSeItem {
+    uint8_t priority = 0;                   ///< Playback priority
+    uint8_t volume = 0;                     ///< Volume scale over 127
+    uint16_t audibleSwitch = 0;             ///< Audible switch id
+    uint16_t soundSwitch = 0;               ///< Sound switch id
+};
+
+// JAudio2 BGM Item, item type 0x60 (0x08 bytes).
+struct BstJAudioBgmItem {
+    uint8_t priority = 0;                   ///< Playback priority
+    uint8_t volume = 0;                     ///< Volume scale over 127
+    uint16_t resourceId = 0;                ///< BGM resource identifier
+    uint16_t chordResourceId = 0;           ///< Chord table resource identifier
+    uint16_t soundSwitch = 0;               ///< Sound switch id
 };
 
 // BST Stream Item, item type 0x7x (0x08 bytes).
