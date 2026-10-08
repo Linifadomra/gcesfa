@@ -40,6 +40,7 @@
 #include "gcesfa/formats/scene/kcl.hpp"
 #include "gcesfa/formats/scene/plc.hpp"
 #include "gcesfa/formats/tpl.hpp"
+#include "gcesfa/formats/thp.hpp"
 
 namespace gcesfa::formats {
 
@@ -83,6 +84,7 @@ void RegisterAll(esfa::interface::Registry& registry)
     RegisterRlan(registry);
     RegisterCanm(registry);
     RegisterTpl(registry);
+    RegisterThp(registry);
 }
 
 } // namespace gcesfa::formats
