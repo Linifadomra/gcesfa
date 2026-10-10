@@ -532,6 +532,9 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
             break;
         }
 
+        // Those are Begin and End blocks. They contain no useful data so we can just skip them.
+        case 0x42474E31: // 'BGN1'
+        case 0x454E4431: // 'END1'
         default: {
             item.kind = gcesfa::formats::BloBlockKind::Generic;
             item.generic.tag = blockTag;
