@@ -262,7 +262,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
     const esfa::interface::AssetMeta& meta,
     std::any& /*ctx*/)
 {
-    reader.SetEndianness(esfa::bit::Endianness::Big);
+    const bool inputBigEndian = reader.GetEndianness() == esfa::bit::Endianness::Big;
 
     if (meta.size < 16) {
         throw std::runtime_error("JPC file size too small for header");
@@ -331,7 +331,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
             block.data.resize(payloadSize);
             if (payloadSize > 0) {
                 reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
-                SwapJpaBlockInPlace(block.tag, block.data.data(), payloadSize, res.tdb1Num);
+                if (inputBigEndian) SwapJpaBlockInPlace(block.tag, block.data.data(), payloadSize, res.tdb1Num);
             }
             currentOffset += block.size;
             res.blocks.push_back(std::move(block));
@@ -371,7 +371,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
             tex.data.resize(payloadSize);
             if (payloadSize > 0) {
                 reader.Read(reinterpret_cast<char*>(tex.data.data()), static_cast<int32_t>(payloadSize));
-                SwapResTimgInPlace(tex.data.data(), payloadSize);
+                if (inputBigEndian) SwapResTimgInPlace(tex.data.data(), payloadSize);
             }
 
             jpc->textures.push_back(std::move(tex));
