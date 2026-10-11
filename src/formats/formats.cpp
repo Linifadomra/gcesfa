@@ -7,12 +7,10 @@
 #include "gcesfa/formats/audio/brs.hpp"
 #include "gcesfa/formats/audio/cit.hpp"
 #include "gcesfa/formats/audio/csw.hpp"
-#include "gcesfa/formats/audio/bst.hpp"
-#include "gcesfa/formats/audio/ibnk.hpp"
 #include "gcesfa/formats/audio/msm.hpp"
 #include "gcesfa/formats/audio/pdt.hpp"
-#include "gcesfa/formats/audio/wsys.hpp"
 #include "gcesfa/formats/archives/rarc.hpp"
+#include "gcesfa/formats/archives/tmpk.hpp"
 #include "gcesfa/formats/camera/canm.hpp"
 #include "gcesfa/formats/effects/jpc.hpp"
 #include "gcesfa/formats/j2d/bfn.hpp"
@@ -85,6 +83,7 @@ void RegisterAll(esfa::interface::Registry& registry)
     RegisterCanm(registry);
     RegisterTpl(registry);
     RegisterThp(registry);
+    RegisterTmpk(registry);
 }
 
 } // namespace gcesfa::formats
