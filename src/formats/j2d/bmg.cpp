@@ -38,7 +38,9 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
     uint32_t currentOffset = 0;
 
     // 1. Read BMG Header (32 bytes)
-    bmg->header.magic = reader.ReadUInt64();
+    const uint32_t magicHi = reader.ReadUInt32();
+    const uint32_t magicLo = reader.ReadUInt32();
+    bmg->header.magic = (static_cast<uint64_t>(magicHi) << 32) | magicLo;
     bmg->header.fileSize = reader.ReadUInt32();
     bmg->header.sectionNum = reader.ReadUInt32();
     bmg->header.encoding = reader.ReadUByte();
