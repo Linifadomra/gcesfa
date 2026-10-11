@@ -1,24 +1,27 @@
 #include "gcesfa/formats/j3d/j3d.hpp"
+#include "gcesfa/logger.hpp"
 
 #include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <cinttypes>
 
 namespace {
 
 constexpr size_t kBlockHeaderSize = 0x08;
 
-constexpr uint32_t kTagInf1 = 0x494E4631u;
-constexpr uint32_t kTagVtx1 = 0x56545831u;
-constexpr uint32_t kTagEvp1 = 0x45565031u;
-constexpr uint32_t kTagDrw1 = 0x44525731u;
-constexpr uint32_t kTagJnt1 = 0x4A4E5431u;
-constexpr uint32_t kTagShp1 = 0x53485031u;
-constexpr uint32_t kTagMat2 = 0x4D415432u;
-constexpr uint32_t kTagMat3 = 0x4D415433u;
-constexpr uint32_t kTagTex1 = 0x54455831u;
-constexpr uint32_t kTagMdl3 = 0x4D444C33u;
+constexpr uint32_t kTagInf1 = 'INF1';
+constexpr uint32_t kTagVtx1 = 'VTX1';
+constexpr uint32_t kTagEvp1 = 'EVP1';
+constexpr uint32_t kTagDrw1 = 'DRW1';
+constexpr uint32_t kTagJnt1 = 'JNT1';
+constexpr uint32_t kTagShp1 = 'SHP1';
+constexpr uint32_t kTagMat2 = 'MAT2';
+constexpr uint32_t kTagMat3 = 'MAT3';
+constexpr uint32_t kTagMat4 = 'MAT4';
+constexpr uint32_t kTagTex1 = 'TEX1';
+constexpr uint32_t kTagMdl3 = 'MDL3';
 
 constexpr uint32_t kGxVaNull = 0xFFu;
 constexpr uint32_t kGxVaPos = 9u;
@@ -85,10 +88,13 @@ public:
         case kTagJnt1: SwapJoint(); break;
         case kTagShp1: SwapShape(); break;
         case kTagMat2: SwapMaterialV21(); break;
-        case kTagMat3: SwapMaterial(); break;
+        case kTagMat3: SwapMaterial(false); break;
+        case kTagMat4: SwapMaterial(true); break;
         case kTagTex1: SwapTexture(); break;
         case kTagMdl3: SwapMaterialDL(); break;
-        default: break;
+        default:
+            gcesfa::log(gcesfa::LogLevel::Debug, "[GCESFA] Unknown J3D Tag 0x%X\n", tag);
+            break;
         }
     }
 
@@ -407,11 +413,11 @@ private:
         SwapU32Count(entry + 0x24, 16, "MAT3 texture effect matrix");
     }
 
-    void SwapMaterial()
+    void SwapMaterial(bool isMat4)
     {
         SwapU16(0x08, "MAT3 material count");
         SwapU16(0x0A, "MAT3 padding");
-        const std::vector<uint32_t> offsets = ReadOffsets(0x0C, 30, "MAT3 array offset");
+        const std::vector<uint32_t> offsets = ReadOffsets(0x0C, isMat4 ? 31 : 30, "MAT3 array offset");
 
         if (offsets[0] != 0)
         {
@@ -470,8 +476,8 @@ private:
             const size_t end = NextOffset(offsets, offsets[23]);
             for (size_t entry = offsets[23]; entry + 0x2C <= end; entry += 0x2C)
             {
-                SwapU16(entry + 0x02, "MAT3 fog centre");
-                SwapU32Count(entry + 0x04, 4, "MAT3 fog range");
+                SwapU16(entry + 0x02, "MAT3 fog centre"); // 23 + 2 = 25
+                SwapU32Count(entry + 0x04, 4, "MAT3 fog range"); // 25 + 4
                 SwapU16Count(entry + 0x18, 10, "MAT3 fog adjustment table");
             }
         }
@@ -482,6 +488,14 @@ private:
             for (size_t entry = offsets[29]; entry + 0x10 <= end; entry += 0x10)
             {
                 SwapU32Count(entry + 0x04, 3, "MAT3 NBT scale");
+            }
+        }
+
+        if(isMat4 && offsets[30] != 0) {
+            const size_t end = NextOffset(offsets, offsets[30]);
+            for (size_t entry = offsets[30]; entry + sizeof(float) * 5 <= end; entry += sizeof(float) * 5)
+            {
+                SwapU32Count(entry, 5, "MAT4 polygon offset");
             }
         }
     }
