@@ -31,7 +31,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
     const esfa::interface::AssetMeta& meta,
     std::any& /*ctx*/)
 {
-    reader.SetEndianness(esfa::bit::Endianness::Big);
+    const bool inputBigEndian = reader.GetEndianness() == esfa::bit::Endianness::Big;
 
     auto bmg = std::make_shared<gcesfa::formats::BmgFile>();
 
@@ -119,7 +119,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
                     uint32_t extraBytes = item.inf1.entrySize - 4;
                     e.extra.resize(extraBytes);
                     safeRead(e.extra.data(), extraBytes);
-                    if (extraBytes >= 2) {
+                    if (inputBigEndian && extraBytes >= 2) {
                         std::swap(e.extra[0], e.extra[1]);
                     }
                 }
@@ -141,7 +141,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBmg(
             if (size > 8) {
                 item.dat1.data.resize(size - 8);
                 safeRead(item.dat1.data.data(), item.dat1.data.size());
-                if (bmg->header.encoding == 2) { /* 2 = UTF16BE */
+                if (bmg->header.encoding == 2 && inputBigEndian) { /* 2 = UTF16BE */
                     for (size_t k = 0; k + 1 < item.dat1.data.size(); k += 2) {
                         std::swap(item.dat1.data[k], item.dat1.data[k + 1]);
                     }
