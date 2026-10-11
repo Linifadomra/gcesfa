@@ -86,13 +86,13 @@ struct DzsChunk {
     uint32_t tag = 0;                       ///< FourCC chunk identifier ('STAG', 'SCLS', 'AROB', 'SOUN')
     uint32_t entryCount = 0;                ///< Number of entries in chunk
     uint32_t offset = 0;                    ///< Original file offset to chunk entries
-    DzsChunkKind kind = DzsChunkKind::Generic;
+    DzsChunkKind kind = DzsChunkKind::Generic;  ///< Decoded chunk kind
     std::vector<uint8_t> data;              ///< Raw chunk entry payload
 
-    std::vector<DzsStagEntry> stagEntries;
-    std::vector<DzsSclsEntry> sclsEntries;
-    std::vector<DzsArrowEntry> arrowEntries;
-    std::vector<DzsSoundEntry> soundEntries;
+    std::vector<DzsStagEntry> stagEntries;   ///< STAG actor placement entries
+    std::vector<DzsSclsEntry> sclsEntries;   ///< SCLS multi-actor set entries
+    std::vector<DzsArrowEntry> arrowEntries; ///< AROB camera/arrow entries
+    std::vector<DzsSoundEntry> soundEntries; ///< SOUN sound source entries
 };
 
 // Top-Level Asset Representation for .dzs and .dzr files.

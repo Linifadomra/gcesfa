@@ -69,6 +69,11 @@ constexpr uint32_t kOsciMagic            = 0x4F736369u;
 constexpr uint32_t kInstMagic            = 0x496E7374u;
 constexpr uint32_t kPercMagic            = 0x50657263u;
 constexpr uint32_t kPmapMagic            = 0x506D6170u;
+constexpr uint32_t kRandMagic            = 0x52616E64u;
+constexpr uint32_t kSensMagic            = 0x53656E73u;
+constexpr size_t kEffectSize             = 0x10;
+constexpr size_t kEffectFirstFloatOffset = 0x08;
+constexpr size_t kEffectSecondFloatOffset = 0x0C;
 
 constexpr uint32_t kIbnkMagicReversed    = 0x4B4E4249u;
 
@@ -217,6 +222,43 @@ private:
         for (uint32_t i = 0; i < count; ++i)
         {
             SwapU32(offset + static_cast<size_t>(i) * kOffsetSize, what);
+        }
+    }
+
+    void SwapEffectBlock(size_t effect)
+    {
+        if (!mVisitedEffects.insert(effect).second)
+        {
+            return;
+        }
+
+        RequireRange(effect, kEffectSize, "effect block");
+
+        const uint32_t magic = ReadU32(effect, "effect magic");
+
+        if (magic != kRandMagic && magic != kSensMagic)
+        {
+            return;
+        }
+
+        SwapU32(effect, "effect magic");
+        SwapU32(effect + kEffectFirstFloatOffset, "effect first value");
+        SwapU32(effect + kEffectSecondFloatOffset, "effect second value");
+    }
+
+    void SwapEffectIndexTable(size_t offset, uint32_t count, const char* what)
+    {
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const size_t slot      = offset + static_cast<size_t>(i) * kOffsetSize;
+            const uint32_t effect  = ReadU32(slot, what);
+
+            SwapU32(slot, what);
+
+            if (effect != 0)
+            {
+                SwapEffectBlock(effect);
+            }
         }
     }
 
@@ -392,7 +434,7 @@ private:
         ArrayBytes(cursor + kCountSize, effectCount, kOffsetSize, "instrument effect index table");
         SwapU32(cursor, "instrument effect count");
         cursor += kCountSize;
-        SwapIndexTable(cursor, effectCount, "instrument effect index");
+        SwapEffectIndexTable(cursor, effectCount, "instrument effect index");
         cursor += static_cast<size_t>(effectCount) * kOffsetSize;
 
         const uint32_t keyRegionCount = SwapCount(cursor, "instrument key region count");
@@ -494,7 +536,7 @@ private:
                    "percussion map oscillator index table");
         SwapU32(cursor, "percussion map oscillator count");
         cursor += kCountSize;
-        SwapIndexTable(cursor, oscCount, "percussion map oscillator index");
+        SwapEffectIndexTable(cursor, oscCount, "percussion map effect index");
         cursor += static_cast<size_t>(oscCount) * kOffsetSize;
 
         const uint32_t velocityCount =
@@ -512,6 +554,7 @@ private:
     bool mBigEndian;
     std::unordered_set<size_t> mVisitedPrograms;
     std::unordered_set<size_t> mVisitedPercussionMaps;
+    std::unordered_set<size_t> mVisitedEffects;
 };
 
 } // namespace

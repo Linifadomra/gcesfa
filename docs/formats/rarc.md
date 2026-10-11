@@ -1,7 +1,6 @@
 # RARC Format Specification
 
 Data model and reader/writer for the Nintendo RARC (.arc) archive format.
-Uses mmap and std::span for zero-copy file entry access.
 
 ## References
 
@@ -95,6 +94,6 @@ Top-Level Asset Representation for .arc and .szs (RARC / U8) archive files.
 | - | `vector<RarcFileEntry>` | `fileEntries` | File entries |
 | - | `vector<u8>` | `stringTable` | String table byte pool |
 | 0x61 | `std::span<const uint8_t>` | `rawPassthrough` | Raw passthrough data payload span |
-| - | `vector<u8>` | `ownedRawPassthrough` | - |
+| - | `vector<u8>` | `ownedRawPassthrough` | Owned copy backing rawPassthrough |
 
 ---

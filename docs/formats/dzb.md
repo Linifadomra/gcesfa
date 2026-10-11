@@ -125,3 +125,20 @@ Collision Surface Property Definition (0x10 bytes).
 | 0x0C | `u32` | `passFlag` | Entity pass-through / collision filter flags |
 
 ---
+
+### `DzbFile` (0x34 bytes)
+
+Top-Level Asset Representation for .dzb files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `DzbHeader` | `header` | Collision file header (0x34 bytes) |
+| - | `vector<DzbVec3>` | `vertices` | Vertex coordinate array |
+| - | `vector<DzbTriangle>` | `triangles` | Collision triangle face array |
+| - | `vector<DzbBlock>` | `blocks` | Spatial leaf block list |
+| - | `vector<DzbTreeNode>` | `treeNodes` | Octree spatial hierarchy nodes |
+| - | `vector<DzbGroup>` | `groups` | Collision object groups |
+| - | `vector<DzbProperty>` | `properties` | Surface property attribute table |
+| - | `vector<u8>` | `stringPool` | Group name string pool |
+
+---

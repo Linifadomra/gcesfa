@@ -120,30 +120,30 @@ Screen Material Block (0x68 bytes).
 | 0x08 | `u16` | `materialNum` | Number of materials in block |
 | 0x0A | `u16` | `padding` | Alignment padding |
 | 0x0C | `u32[23]` | `offsets` | Section offset pointers table |
-| - | `vector<BloMatInitData>` | `initData` | - |
-| - | `vector<u16>` | `matIndices` | - |
-| - | `vector<u8>` | `resNTAB` | - |
-| - | `vector<u8>` | `indData` | - |
-| - | `vector<u32>` | `cullModes` | - |
-| - | `vector<u8>` | `matColors` | - |
-| - | `vector<u8>` | `colorChanNum` | - |
-| - | `vector<u8>` | `colorChanInfo` | - |
-| - | `vector<u8>` | `texGenNum` | - |
-| - | `vector<u8>` | `texCoordInfo` | - |
-| - | `vector<BloTexMtxInfo>` | `texMtxInfo` | - |
-| - | `vector<u16>` | `texNumbers` | - |
-| - | `vector<u16>` | `fontNumbers` | - |
-| - | `vector<u8>` | `tevOrderInfo` | - |
-| - | `vector<s16>` | `tevColors` | - |
-| - | `vector<u8>` | `tevKColors` | - |
-| - | `vector<u8>` | `tevStageNum` | - |
-| - | `vector<u8>` | `tevStageInfo` | - |
-| - | `vector<u8>` | `tevSwapModeInfo` | - |
-| - | `vector<u8>` | `tevSwapModeTableInfo` | - |
-| - | `vector<u8>` | `alphaCompInfo` | - |
-| - | `vector<u8>` | `blendInfo` | - |
-| - | `vector<u8>` | `dither` | - |
-| - | `vector<u8>` | `extraPadding` | - |
+| - | `vector<BloMatInitData>` | `initData` | Material initialization entries |
+| - | `vector<u16>` | `matIndices` | Material index list |
+| - | `vector<u8>` | `resNTAB` | Resource name table (resNTAB) |
+| - | `vector<u8>` | `indData` | Indirect texture data |
+| - | `vector<u32>` | `cullModes` | Per-material culling mode |
+| - | `vector<u8>` | `matColors` | Material color table |
+| - | `vector<u8>` | `colorChanNum` | Color channel count |
+| - | `vector<u8>` | `colorChanInfo` | Color channel control |
+| - | `vector<u8>` | `texGenNum` | Texture generator count |
+| - | `vector<u8>` | `texCoordInfo` | Texture coordinate info |
+| - | `vector<BloTexMtxInfo>` | `texMtxInfo` | Texture matrix info |
+| - | `vector<u16>` | `texNumbers` | Texture index list |
+| - | `vector<u16>` | `fontNumbers` | Font index list |
+| - | `vector<u8>` | `tevOrderInfo` | TEV order info |
+| - | `vector<s16>` | `tevColors` | TEV register colors |
+| - | `vector<u8>` | `tevKColors` | TEV constant colors |
+| - | `vector<u8>` | `tevStageNum` | TEV stage count |
+| - | `vector<u8>` | `tevStageInfo` | TEV stage info |
+| - | `vector<u8>` | `tevSwapModeInfo` | TEV swap mode info |
+| - | `vector<u8>` | `tevSwapModeTableInfo` | TEV swap mode table info |
+| - | `vector<u8>` | `alphaCompInfo` | Alpha compare info |
+| - | `vector<u8>` | `blendInfo` | Blend mode info |
+| - | `vector<u8>` | `dither` | Dither flag |
+| - | `vector<u8>` | `extraPadding` | Extra alignment padding |
 
 ---
 
@@ -256,5 +256,16 @@ Generic Layout Block Header (0x08 bytes).
 | 0x00 | `u32` | `tag` | FourCC section tag |
 | 0x04 | `u32` | `size` | Block size in bytes |
 | - | `vector<u8>` | `data` | Raw block payload |
+
+---
+
+### `BloFile` (0x20 bytes)
+
+Top-Level Asset Representation for .blo files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `BloScrnHeader` | `header` | Screen header (0x20 bytes) |
+| - | `vector<BloBlockItem>` | `blocks` | Layout element blocks |
 
 ---

@@ -24,6 +24,20 @@ Audio Archive Command Entry (FourCC tag plus its arguments).
 
 ---
 
+### `BaaFile` (0xC bytes)
+
+Top-Level Asset Representation for .baa files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `u32` | `magic` | Magic identifier 'AA_<' |
+| 0x04 | `u32` | `terminator` | Command stream terminator '>_AA' |
+| 0x08 | `u32` | `payloadOffset` | Offset just past the terminator |
+| - | `vector<BaaCommand>` | `commands` | Command stream entries in file order |
+| - | `vector<u8>` | `payload` | Sub-blob bytes, copied through unmodified |
+
+---
+
 ### `Z2FxLineConfigSingle` (0x18 bytes)
 
 Reverb / FX line configuration single channel record (0x18 bytes).

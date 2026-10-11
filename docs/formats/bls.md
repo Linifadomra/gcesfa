@@ -34,3 +34,14 @@ J3D Animation Section Block (0x08 bytes).
 | - | `vector<u8>` | `data` | Raw block payload excluding 8-byte header |
 
 ---
+
+### `BlsFile` (0x20 bytes)
+
+Top-Level Asset Representation for .bls files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `BlsFileHeader` | `header` | File header (0x20 bytes) |
+| - | `vector<BlsBlock>` | `blocks` | Animation data blocks |
+
+---

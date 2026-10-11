@@ -96,9 +96,16 @@ struct BmgMid1Block {
     std::vector<uint8_t> extraPadding;      ///< Section padding bytes
 };
 
+// Flow node type values.
+enum class BmgFlowNodeType : uint8_t {
+    Message = 1,  ///< Message node (msgIndex refers to an INF1 entry)
+    Branch  = 2,  ///< Branch/condition node
+    Event   = 3,  ///< Event node
+};
+
 // Dialogue Flow Node (0x08 bytes).
 struct BmgFlowNode {
-    uint8_t type = 0;                       ///< Flow node type (0 = branch, 1 = event, 2 = jump)
+    uint8_t type = 0;                       ///< Flow node type (1 = message, 2 = branch, 3 = event)
     uint8_t field01 = 0;                    ///< Node flags or action index
     uint16_t msgIndex = 0;                  ///< Message index in INF1 table
     uint16_t nextNodeIndex = 0;             ///< Default next node index in flow graph
@@ -143,6 +150,7 @@ struct BmgGenericBlock {
     std::vector<uint8_t> data;              ///< Raw block payload
 };
 
+/// @nodoc Internal tagged holder for the decoded block payloads.
 struct BmgBlockItem {
     uint32_t tag = 0;
     BmgBlockKind kind = BmgBlockKind::Generic;

@@ -40,8 +40,8 @@ struct PlcEntry {
 
 class PlcFile : public esfa::interface::ParsedAsset {
 public:
-    PlcHeader header;
-    std::vector<PlcEntry> entries;
+    PlcHeader header;                  ///< Background polygon code header
+    std::vector<PlcEntry> entries;     ///< Polygon code entries
 };
 
 void RegisterPlc(esfa::interface::Registry& registry);

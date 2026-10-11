@@ -68,3 +68,15 @@ SND_ADPCMSTREAM_INFO (0x20 bytes).
 | 0x00 | `s16[16]` | `coefTab` | Sixteen ADPCM prediction coefficients for decoding GameCube DSP ADPCM audio |
 
 ---
+
+### `PdtContainer` (0x20 bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `PdtHeader` | `header` | Streamed audio header (0x20 bytes) |
+| - | `vector<u32>` | `streamPackList` | Array of stream pack offset pointers |
+| - | `vector<PdtAdpcmInfo>` | `adpcmParams` | ADPCM stream coefficient tables |
+| - | `vector<PdtStreamPack>` | `streamPacks` | Stream pack parameter structures |
+| - | `vector<u8>` | `sampleData` | Raw ADPCM audio sample stream |
+
+---

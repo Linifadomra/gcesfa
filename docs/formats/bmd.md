@@ -1,6 +1,8 @@
 # BMD Format Specification
 
 Data model and reader/writer for Nintendo J3D BMD and BDL 3D model formats.
+@warning The J3D material table shares the bmt extension with the RhythmLib
+melody table, which has no magic.
 
 ## References
 
@@ -32,5 +34,16 @@ J3D Model Section Block (0x08 bytes).
 | 0x00 | `u32` | `tag` | FourCC section tag (such as 'INF1', 'VTX1', 'JNT1', 'SHP1', 'MAT3', 'TEX1') |
 | 0x04 | `u32` | `size` | Block size including 8-byte header (32-byte aligned) |
 | - | `vector<u8>` | `data` | Raw block payload excluding 8-byte header |
+
+---
+
+### `BmdFile` (0x20 bytes)
+
+Top-Level Asset Representation for .bmd and .bdl files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `BmdFileHeader` | `header` | File header (0x20 bytes) |
+| - | `vector<BmdBlock>` | `blocks` | Model data blocks |
 
 ---

@@ -34,3 +34,15 @@ J3D Animation Section Block (0x08 bytes).
 | - | `vector<u8>` | `data` | Raw block payload excluding 8-byte header |
 
 ---
+
+### `BckFile` (0x20 bytes)
+
+Top-Level Asset Representation for .bck files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `BckFileHeader` | `header` | File header (0x20 bytes) |
+| - | `vector<BckBlock>` | `blocks` | Animation data blocks |
+| - | `vector<u8>` | `seAnmData` | Sound effect animation data (SE) |
+
+---

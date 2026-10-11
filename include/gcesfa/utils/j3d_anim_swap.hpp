@@ -15,6 +15,22 @@ inline uint32_t Swap32(uint32_t val) {
            ((val << 24) & 0xFF000000);
 }
 
+template <typename T, size_t N>
+inline void SwapArray32(T (&arr)[N]) {
+    static_assert(sizeof(T) == 1 || sizeof(T) == 4, "SwapArray32 expects 32-bit element types or byte buffers");
+    uint32_t* p = reinterpret_cast<uint32_t*>(arr);
+    for (size_t i = 0; i < (sizeof(arr) / 4); ++i) {
+        p[i] = Swap32(p[i]);
+    }
+}
+
+inline void SwapSpan32(void* ptr, size_t byteSize) {
+    uint32_t* p = reinterpret_cast<uint32_t*>(ptr);
+    for (size_t i = 0; i < byteSize / 4; ++i) {
+        p[i] = Swap32(p[i]);
+    }
+}
+
 inline void SwapResNTAB(uint8_t* p, uint32_t size) {
     if (size < 4) return;
     uint16_t entryNum = Swap16(*reinterpret_cast<uint16_t*>(p));

@@ -4,7 +4,6 @@ Generate markdown format specifications from C++ headers in include/gcesfa/forma
 """
 
 import argparse
-import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -234,11 +233,14 @@ def parse_header_file(file_path: Path) -> HeaderDoc:
                 continue
 
             comment = ""
+            hidden = False
             if "//" in clean_l:
                 clean_l, raw_c = clean_l.split("//", 1)
+                hidden = "@nodoc" in raw_c
                 comment = clean_description(raw_c)
             elif "/*" in clean_l:
                 clean_l, raw_c = clean_l.split("/*", 1)
+                hidden = "@nodoc" in raw_c
                 comment = clean_description(raw_c.replace("*/", ""))
 
             decl = clean_l.strip().rstrip(";")
@@ -265,22 +267,21 @@ def parse_header_file(file_path: Path) -> HeaderDoc:
             f_size, disp_type = parse_type_size(raw_type, known_structs, known_constants)
 
             offset_str = f"0x{cur_offset:02X}" if f_size > 0 else "-"
-            struct_doc.fields.append(
-                FieldDoc(
-                    offset=cur_offset,
-                    offset_str=offset_str,
-                    type_name=disp_type,
-                    field_name=field_name,
-                    size=f_size,
-                    description=comment,
+            if not hidden:
+                struct_doc.fields.append(
+                    FieldDoc(
+                        offset=cur_offset,
+                        offset_str=offset_str,
+                        type_name=disp_type,
+                        field_name=field_name,
+                        size=f_size,
+                        description=comment,
+                    )
                 )
-            )
             if f_size > 0:
                 cur_offset += f_size
 
-        if "ParsedAsset" in content[start_idx:start_idx+100] and struct_name not in ("BtiImage", "RarcArchive"):
-            continue
-        if struct_name.endswith("BlockItem"):
+        if "@nodoc" in struct_desc:
             continue
 
         struct_doc.size_bytes = size_from_comment if size_from_comment else cur_offset
@@ -334,7 +335,8 @@ def has_documented_structs(doc: HeaderDoc) -> bool:
 def should_skip_header(content: str, file_path: Path) -> bool:
     if file_path.name == "formats.hpp":
         return True
-    if re.search(r"@nodoc", content):
+    header_comment = re.search(r"/\*\*(.*?)\*/", content, re.DOTALL)
+    if header_comment and "@nodoc" in header_comment.group(1):
         return True
     return False
 

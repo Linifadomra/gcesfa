@@ -4,7 +4,6 @@
  * @file rarc.hpp
  *
  * Data model and reader/writer for the Nintendo RARC (.arc) archive format.
- * Uses mmap and std::span for zero-copy file entry access.
  *
  * References:
  *  - http://wiki.tockdom.com/wiki/RARC_(File_Format)
@@ -120,7 +119,7 @@ public:
     std::vector<RarcFileEntry> fileEntries;///< File entries
     std::vector<uint8_t> stringTable;      ///< String table byte pool
     std::span<const uint8_t> rawPassthrough; ///< Raw passthrough data payload span
-    std::vector<uint8_t> ownedRawPassthrough;
+    std::vector<uint8_t> ownedRawPassthrough; ///< Owned copy backing rawPassthrough
 };
 
 void SwapRarcInPlace(uint8_t* data, size_t size, bool dataIsBigEndian = true);

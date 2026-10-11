@@ -56,3 +56,17 @@ Spatial Collision Prism (0x10 bytes).
 | 0x0E | `u16` | `attribute` | Collision surface type and interaction flags |
 
 ---
+
+### `KclFile` (0x38 bytes)
+
+Top-Level Asset Representation for .kcl files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `KclHeader` | `header` | Collision header (0x38 bytes) |
+| - | `vector<KclVec3>` | `positions` | Vertex positions |
+| - | `vector<KclVec3>` | `normals` | Normal vectors |
+| - | `vector<KclPrism>` | `prisms` | Collision prisms |
+| - | `vector<u8>` | `spatialBlocks` | Spatial partitioning octree and leaf lists |
+
+---

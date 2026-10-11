@@ -113,7 +113,7 @@ Dialogue Flow Node (0x08 bytes).
 
 | Offset | Type | Name | Description |
 |--------|------|------|-------------|
-| 0x00 | `u8` | `type` | Flow node type (0 = branch, 1 = event, 2 = jump) |
+| 0x00 | `u8` | `type` | Flow node type (1 = message, 2 = branch, 3 = event) |
 | 0x01 | `u8` | `field01` | Node flags or action index |
 | 0x02 | `u16` | `msgIndex` | Message index in INF1 table |
 | 0x04 | `u16` | `nextNodeIndex` | Default next node index in flow graph |
@@ -176,5 +176,16 @@ Generic Message Block Header (0x08 bytes).
 | 0x00 | `u32` | `tag` | FourCC section tag |
 | 0x04 | `u32` | `size` | Block size in bytes |
 | - | `vector<u8>` | `data` | Raw block payload |
+
+---
+
+### `BmgFile` (0x20 bytes)
+
+Top-Level Asset Representation for .bmg files.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `BmgHeader` | `header` | Message file header (0x20 bytes) |
+| - | `vector<BmgBlockItem>` | `blocks` | Message text and metadata sections |
 
 ---

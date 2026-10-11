@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "esfa/interface/asset.hpp"
@@ -28,7 +29,12 @@ namespace {
 using namespace gcesfa::test;
 
 
-std::vector<uint8_t> BuildTestBmgBytes()
+struct TestBmg {
+    std::vector<uint8_t> bytes;
+    uint32_t flwNodeOffset = 0;
+};
+
+TestBmg BuildTestBmgBytes()
 {
     std::vector<uint8_t> buf;
 
@@ -121,7 +127,7 @@ std::vector<uint8_t> BuildTestBmgBytes()
     uint32_t flwStart = static_cast<uint32_t>(buf.size());
     PushU32BE(buf, 0x464C5731);            // 'FLW1'
     PushU32BE(buf, 0);                     // size placeholder
-    PushU16BE(buf, 2);                     // nodeNum = 2
+    PushU16BE(buf, 3);                     // nodeNum = 3
     PushU16BE(buf, 2);                     // branchNum = 2
     PushU32BE(buf, 0);                     // padding
 
@@ -138,6 +144,13 @@ std::vector<uint8_t> BuildTestBmgBytes()
     PushU16BE(buf, 5);                     // queryIndex
     PushU16BE(buf, 0);                     // param
     PushU16BE(buf, 0xFFFF);                // nextNodeIndex
+
+    // Node 2
+    PushU8(buf, 3);                        // type = 3 (Event)
+    PushU8(buf, 1);                        // field01 (event group)
+    PushU16BE(buf, 0);                     // msgIndex
+    PushU16BE(buf, 0xABCD);                // nextNodeIndex (high half of the union)
+    PushU16BE(buf, 0x1234);                // param (low half of the union)
 
     // Branches
     PushU16BE(buf, 10);
@@ -179,7 +192,10 @@ std::vector<uint8_t> BuildTestBmgBytes()
     buf[10] = static_cast<uint8_t>((totalLen >> 8) & 0xFF);
     buf[11] = static_cast<uint8_t>(totalLen & 0xFF);
 
-    return buf;
+    TestBmg result;
+    result.bytes = std::move(buf);
+    result.flwNodeOffset = flwStart + 16; // skip the 0x10 byte FLW1 block header
+    return result;
 }
 
 } // anonymous namespace
@@ -198,7 +214,8 @@ int main()
 
     try {
         // 1. Build synthetic test BMG
-        auto bmgBytes = BuildTestBmgBytes();
+        TestBmg testBmg = BuildTestBmgBytes();
+        auto& bmgBytes = testBmg.bytes;
         {
             std::ofstream out(testFile, std::ios::binary);
             out.write(reinterpret_cast<const char*>(bmgBytes.data()), static_cast<std::streamsize>(bmgBytes.size()));
@@ -254,12 +271,19 @@ int main()
 
         // Verify FLW1 Block
         assert(bmg->blocks[3].kind == gcesfa::formats::BmgBlockKind::Flw1);
-        assert(bmg->blocks[3].flw1.nodeNum == 2);
+        assert(bmg->blocks[3].flw1.nodeNum == 3);
         assert(bmg->blocks[3].flw1.branchNum == 2);
         assert(bmg->blocks[3].flw1.nodes[0].type == 1);
         assert(bmg->blocks[3].flw1.nodes[0].nextNodeIndex == 1);
         assert(bmg->blocks[3].flw1.nodes[1].type == 2);
         assert(bmg->blocks[3].flw1.nodes[1].msgIndex == 5);
+
+        using gcesfa::formats::BmgFlowNodeType;
+        assert(bmg->blocks[3].flw1.nodes[2].type == static_cast<uint8_t>(BmgFlowNodeType::Event));
+        assert(bmg->blocks[3].flw1.nodes[2].nextNodeIndex == 0xABCD);
+        assert(bmg->blocks[3].flw1.nodes[2].param == 0x1234);
+        assert(((static_cast<uint32_t>(bmg->blocks[3].flw1.nodes[2].nextNodeIndex) << 16) | bmg->blocks[3].flw1.nodes[2].param) == 0xABCD1234u);
+
         assert(bmg->blocks[3].flw1.branches[0] == 10);
         assert(bmg->blocks[3].flw1.branches[1] == 20);
 
@@ -280,6 +304,13 @@ int main()
         assert(std::memcmp(leFile.data(), "GSEM1gmb", 8) == 0);
         assert(leFile.size() % 32 == 0);
         assert(leFile.size() == bmgBytes.size());
+
+        const uint8_t* nodesStart = leFile.data() + testBmg.flwNodeOffset;
+
+        assert(nodesStart[4] == 0x01 && nodesStart[5] == 0x00 && nodesStart[6] == 0x00 && nodesStart[7] == 0x00);
+
+        const uint8_t* eventNode = nodesStart + 2 * 8;
+        assert(eventNode[4] == 0x34 && eventNode[5] == 0x12 && eventNode[6] == 0xCD && eventNode[7] == 0xAB);
 
         std::filesystem::remove(testFile);
         std::filesystem::remove(roundtripFile);

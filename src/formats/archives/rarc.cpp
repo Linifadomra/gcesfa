@@ -16,6 +16,7 @@
 #include <string_view>
 
 #include "gcesfa/formats/archives/rarc.hpp"
+#include "gcesfa/formats/scene/bcsv.hpp"
 #include "gcesfa/compression/yaz0.hpp"
 #include "gcesfa/context.hpp"
 #include "gcesfa/logger.hpp"
@@ -253,6 +254,20 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
                         } else if (magic == "bva1") {
                             ext = "bva";
                         }
+                    } else if (node.data[0] == 'R' && node.data[1] == 'L' &&
+                               node.data[2] == 'Y' && node.data[3] == 'T')
+                    {
+                        ext = "rlyt";
+                    } else if (node.data[0] == 'R' && node.data[1] == 'L' &&
+                               node.data[2] == 'A' && node.data[3] == 'N')
+                    {
+                        ext = "rlan";
+                    } else if (node.data[0] == 0x00 && node.data[1] == 0x20 &&
+                               node.data[2] == 0xAF && node.data[3] == 0x30)
+                    {
+                        ext = "tpl";
+                    } else if (gcesfa::formats::LooksLikeBcsv(node.data.data(), node.data.size())) {
+                        ext = "bcsv";
                     }
                 }
             }
@@ -577,6 +592,20 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                         } else if (magic == "bva1") {
                             ext = "bva";
                         }
+                    } else if (entry.data[0] == 'R' && entry.data[1] == 'L' &&
+                               entry.data[2] == 'Y' && entry.data[3] == 'T')
+                    {
+                        ext = "rlyt";
+                    } else if (entry.data[0] == 'R' && entry.data[1] == 'L' &&
+                               entry.data[2] == 'A' && entry.data[3] == 'N')
+                    {
+                        ext = "rlan";
+                    } else if (entry.data[0] == 0x00 && entry.data[1] == 0x20 &&
+                               entry.data[2] == 0xAF && entry.data[3] == 0x30)
+                    {
+                        ext = "tpl";
+                    } else if (gcesfa::formats::LooksLikeBcsv(entry.data.data(), entry.data.size())) {
+                        ext = "bcsv";
                     }
                 }
             }

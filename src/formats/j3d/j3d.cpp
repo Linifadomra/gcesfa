@@ -21,6 +21,18 @@ constexpr uint32_t kTagTex1 = 0x54455831u;
 constexpr uint32_t kTagMdl3 = 0x4D444C33u;
 
 constexpr uint32_t kGxVaNull = 0xFFu;
+constexpr uint32_t kGxVaPos = 9u;
+constexpr uint32_t kGxVaNrm = 10u;
+constexpr uint32_t kGxVaClr0 = 11u;
+constexpr uint32_t kGxVaClr1 = 12u;
+constexpr uint32_t kGxVaTex0 = 13u;
+constexpr uint32_t kGxVaTex7 = 20u;
+
+constexpr uint32_t kGxU16 = 2u;
+constexpr uint32_t kGxS16 = 3u;
+constexpr uint32_t kGxF32 = 4u;
+constexpr uint32_t kGxRgb565 = 0u;
+constexpr uint32_t kGxRgba4 = 3u;
 
 std::string Hex(size_t value)
 {
@@ -37,6 +49,21 @@ std::string Hex(size_t value)
         }
     }
     return out;
+}
+
+size_t VertexArrayComponentSize(uint32_t type, bool valid)
+{
+    if (!valid) return 2; // GX_S16
+    if (type == kGxU16 || type == kGxS16) return 2;
+    if (type == kGxF32) return 4;
+    return 1; // GX_U8 / GX_S8
+}
+
+size_t VertexColorComponentSize(uint32_t type, bool valid)
+{
+    if (!valid) return 1; // GX_RGBA8
+    if (type == kGxRgb565 || type == kGxRgba4) return 2;
+    return 1;
 }
 
 class J3DBlockSwapper
@@ -185,9 +212,39 @@ private:
         }
     }
 
+    void SwapArrayUnit(size_t startFileOffset, size_t endFileOffset, size_t unitSize)
+    {
+        if (unitSize <= 1 || endFileOffset <= startFileOffset) return;
+
+        const size_t start = Index(startFileOffset, 1, "VTX1 array");
+        const size_t length = endFileOffset - startFileOffset;
+        const size_t count = length / unitSize;
+
+        for (size_t i = 0; i < count; ++i)
+        {
+            const size_t base = start + i * unitSize;
+            for (size_t b = 0; b < unitSize / 2; ++b)
+            {
+                std::swap(mData[base + b], mData[base + unitSize - 1 - b]);
+            }
+        }
+    }
+
     void SwapVertex()
     {
         const std::vector<uint32_t> offsets = ReadOffsets(0x08, 14, "VTX1 array offset");
+
+        struct AttrFmt
+        {
+            uint32_t type = 0;
+            bool valid = false;
+        };
+
+        AttrFmt posFmt;
+        AttrFmt nrmFmt;
+        AttrFmt clr0Fmt;
+        AttrFmt clr1Fmt;
+        AttrFmt texFmt[8];
 
         if (offsets[0] != 0)
         {
@@ -198,11 +255,47 @@ private:
                 SwapU32(entry + 0, "VTX1 attribute");
                 SwapU32(entry + 4, "VTX1 component count");
                 SwapU32(entry + 8, "VTX1 component type");
-                (void)type;
+
+                if (attr == kGxVaPos) posFmt = {type, true};
+                else if (attr == kGxVaNrm) nrmFmt = {type, true};
+                else if (attr == kGxVaClr0) clr0Fmt = {type, true};
+                else if (attr == kGxVaClr1) clr1Fmt = {type, true};
+                else if (attr >= kGxVaTex0 && attr <= kGxVaTex7) texFmt[attr - kGxVaTex0] = {type, true};
+
                 if (attr == kGxVaNull) break;
             }
         }
 
+        std::vector<uint32_t> boundaries;
+        boundaries.reserve(offsets.size());
+        for (uint32_t off : offsets)
+        {
+            if (off != 0) boundaries.push_back(off);
+        }
+        std::sort(boundaries.begin(), boundaries.end());
+
+        auto arrayEnd = [&](uint32_t start) -> size_t {
+            for (uint32_t off : boundaries)
+            {
+                if (off > start) return off;
+            }
+            return BlockEnd();
+        };
+
+        auto swapArray = [&](uint32_t start, size_t unitSize) {
+            if (start != 0) SwapArrayUnit(start, arrayEnd(start), unitSize);
+        };
+
+        swapArray(offsets[1], VertexArrayComponentSize(posFmt.type, posFmt.valid));
+        swapArray(offsets[2], VertexArrayComponentSize(nrmFmt.type, nrmFmt.valid));
+        swapArray(offsets[3], VertexArrayComponentSize(nrmFmt.type, nrmFmt.valid));
+        swapArray(offsets[4], VertexColorComponentSize(clr0Fmt.type, clr0Fmt.valid));
+        swapArray(offsets[5], VertexColorComponentSize(clr1Fmt.type, clr1Fmt.valid));
+
+        for (size_t i = 0; i < 8; ++i)
+        {
+            swapArray(offsets[6 + i], VertexArrayComponentSize(texFmt[i].type, texFmt[i].valid));
+        }
     }
 
     void SwapEnvelope()
