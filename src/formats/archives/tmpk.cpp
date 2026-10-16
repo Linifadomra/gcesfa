@@ -41,7 +41,7 @@ std::shared_ptr<esfa::interface::ParsedAsset>
 
 
     archive->magic = reader.ReadUInt32();
-    if(archive->magic != 'TMPK') {
+    if(archive->magic != 0x544D504B) {
         throw std::runtime_error("ParseTmpk: File Magick must be 'TMPK'");
     }
 
@@ -69,7 +69,7 @@ std::shared_ptr<esfa::interface::ParsedAsset>
         curr.data.resize(curr.file_size);
         
         reader.Seek(curr.file_offset, esfa::stream::SeekOffsetType::Start);
-        reader.Read(reinterpret_cast<char*> (curr.data.data()), curr.file_size);
+        reader.Read(reinterpret_cast<char*>(curr.data.data()), static_cast<int32_t>(curr.file_size));
 
         auto ext = GetExtension(curr.name);
         if (!ext.empty() && registry->ContainsReader(ext) && registry->ContainsWriter(ext)) {
@@ -129,11 +129,11 @@ std::shared_ptr<esfa::interface::ParsedAsset>
 void WriteTmpk(
         esfa::binary::Writer& writer, 
         std::shared_ptr<esfa::interface::ParsedAsset> asset, 
-        esfa::interface::AssetContext& ctx
+        esfa::interface::AssetContext&
     ) {
     auto archive = std::static_pointer_cast<gcesfa::formats::TmpkArchive>(asset);
 
-    writer.Write('TMPK');
+    writer.Write(0x544D504B);
     writer.Write(archive->file_count);
     writer.Write(archive->padding);
     for(uint32_t i = 0; i < archive->file_count; i++) {
