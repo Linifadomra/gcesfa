@@ -1,34 +1,161 @@
 #include "gcesfa/formats/archives/tmpk.hpp"
+#include "gcesfa/logger.hpp"
+#include "gcesfa/utils/writer_utils.hpp"
+#include "gcesfa/utils/error_utils.hpp"
+#include "gcesfa/utils/mmap.hpp"
+#include "gcesfa/context.hpp"
+#include "gcesfa/logger.hpp"
 #include "esfa/interface/asset.hpp"
 #include "esfa/interface/registry.hpp"
 #include "esfa/processing/binary/reader.hpp"
+#include "esfa/processing/binary/writer.hpp"
+#include "esfa/processing/stream/memory_stream.hpp"
+#include "esfa/processing/stream/memory_view_stream.hpp"
 
 namespace {
+static std::string GetExtension(std::string_view filename) {
+    auto dot = filename.rfind('.');
+    if (dot == std::string_view::npos || dot + 1 >= filename.size()) {
+        return "";
+    }
+    std::string ext(filename.substr(dot + 1));
+    for (char& c : ext) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return ext;
+}
 
 std::shared_ptr<esfa::interface::ParsedAsset> 
     ParseTmpk(
-        esfa::binary::Reader&, 
-        const esfa::interface::AssetMeta&, 
-        esfa::interface::AssetContext&
+        esfa::binary::Reader& reader, 
+        const esfa::interface::AssetMeta& meta, 
+        esfa::interface::AssetContext& ctx
 ) {
     auto archive = std::make_shared<gcesfa::formats::TmpkArchive>();
+    esfa::interface::Registry* registry = nullptr;
+    try {
+        registry = &gcesfa::GetRegistry(ctx);
+    } catch (...) {
+        registry = nullptr;
+    }
 
+
+    archive->magic = reader.ReadUInt32();
+    if(archive->magic != 'TMPK') {
+        throw std::runtime_error("ParseTmpk: File Magick must be 'TMPK'");
+    }
+
+    archive->file_count = reader.ReadUInt32();
+    archive->padding = reader.ReadUInt64();
+    archive->files.resize(archive->file_count);
+
+    printf("File Count %u\n", archive->file_count);
+    
+
+    for(uint32_t i = 0; i < archive->file_count; i++) {
+        gcesfa::formats::TmpkFileEntry& curr = archive->files[i];
+        curr.name_offset = reader.ReadUInt32();
+        curr.file_offset = reader.ReadUInt32();
+        curr.file_size = reader.ReadUInt32();
+        curr.padding = reader.ReadUInt32();
+    }
+
+    for(uint32_t i = 0; i < archive->file_count; i++) {
+        gcesfa::formats::TmpkFileEntry& curr = archive->files[i];
+
+        reader.Seek(curr.name_offset, esfa::stream::SeekOffsetType::Start);
+        curr.name = reader.ReadNullString();
+    
+        curr.data.resize(curr.file_size);
+        
+        reader.Seek(curr.file_offset, esfa::stream::SeekOffsetType::Start);
+        reader.Read(reinterpret_cast<char*> (curr.data.data()), curr.file_size);
+
+        auto ext = GetExtension(curr.name);
+        if (!ext.empty() && registry->ContainsReader(ext) && registry->ContainsWriter(ext)) {
+                try {
+                    gcesfa::log(
+                        gcesfa::LogLevel::Debug,
+                        "[GCESFA] TMPK swapping nested asset '%s' (%s)",
+                        curr.name.c_str(), ext.c_str());
+
+                    auto inStream = std::make_shared<esfa::stream::MemoryViewStream>(curr.data.data(), curr.data.size());
+                    esfa::binary::Reader innerReader(inStream);
+                    innerReader.SetEndianness(reader.GetEndianness());
+
+                    esfa::interface::AssetMeta innerMeta;
+                    innerMeta.name = ext;
+                    innerMeta.offset = 0;
+                    innerMeta.size = static_cast<uint32_t>(curr.data.size());
+                    innerMeta.sourceFile = curr.name;
+
+                    std::any innerCtx = ctx;
+                    auto innerParsed = registry->Parse(ext, innerReader, innerMeta, innerCtx);
+
+                    auto outStream = std::make_shared<esfa::stream::MemoryStream>();
+                    esfa::binary::Writer innerWriter(outStream);
+                    innerWriter.SetEndianness(esfa::bit::Endianness::Native);
+
+                    registry->Export(ext, innerWriter, innerParsed, innerCtx);
+                    innerWriter.Close();
+
+                    //node.SetOwned(outStream->GetBuffer());
+                    curr.file_size = static_cast<uint32_t>(curr.data.size());
+
+                    gcesfa::log(
+                        gcesfa::LogLevel::Debug,
+                        "[GCESFA] TMPK nested asset '%s' (%s) swapped -> %zu bytes",
+                        curr.name.c_str(), ext.c_str(), curr.data.size());
+                } catch (const std::exception& e) {
+                    std::string fourcc = gcesfa::utils::FormatFourCCFromBytes(curr.data.data(), curr.data.size());
+                    gcesfa::log(
+                        gcesfa::LogLevel::Warning,
+                        "[GCESFA] Failed to swap nested asset on TMPK (format: '%s', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
+                        ext.c_str(),
+                        (meta.sourceFile).string().c_str(),
+                        curr.file_offset, curr.file_offset,
+                        fourcc.c_str(),
+                        e.what());
+                }
+            } else {
+                gcesfa::log(gcesfa::LogLevel::Debug, "Unknown nested file: %s", curr.name.c_str());
+            }
+    }
 
 
     return archive;
 }
 
 void WriteTmpk(
-        esfa::binary::Writer&, 
-        std::shared_ptr<esfa::interface::ParsedAsset>, 
-        esfa::interface::AssetContext&
+        esfa::binary::Writer& writer, 
+        std::shared_ptr<esfa::interface::ParsedAsset> asset, 
+        esfa::interface::AssetContext& ctx
     ) {
+    auto archive = std::static_pointer_cast<gcesfa::formats::TmpkArchive>(asset);
+
+    writer.Write('TMPK');
+    writer.Write(archive->file_count);
+    writer.Write(archive->padding);
+    for(uint32_t i = 0; i < archive->file_count; i++) {
+        gcesfa::formats::TmpkFileEntry& curr = archive->files[i];
+        writer.Write(curr.name_offset);
+        writer.Write(curr.file_offset);
+        writer.Write(curr.file_size);
+        writer.Write(curr.padding);
+    }
+
+
+    for(uint32_t i = 0; i < archive->file_count; i++) {
+        gcesfa::formats::TmpkFileEntry& curr = archive->files[i];
+
+        writer.Seek(curr.name_offset, esfa::stream::SeekOffsetType::Start);
+        writer.Write(curr.name.data(), curr.name.size());
+            
+        writer.Seek(curr.file_offset, esfa::stream::SeekOffsetType::Start);
+        writer.Write(reinterpret_cast<char*> (curr.data.data()), curr.file_size);
+    }
 }
 
-}
-
-void gcesfa::formats::SwapTmpkInPlace([[maybe_unused]] uint8_t* data, [[maybe_unused]] size_t size, [[maybe_unused]] bool dataIsBigEndian) {
-    throw std::runtime_error("SwapTmpkInPlace: Unimplemented");
 }
 
 void gcesfa::formats::RegisterTmpk(esfa::interface::Registry& registry) {
