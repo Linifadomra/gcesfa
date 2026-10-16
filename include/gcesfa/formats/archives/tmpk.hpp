@@ -12,16 +12,22 @@ namespace gcesfa::formats {
 struct TmpkFileEntry {
     std::string name;
     std::vector<uint8_t> data;
+
+    uint32_t name_offset;
+    uint32_t file_offset;
+    uint32_t file_size;
+    uint32_t padding;
 };
 
 // Top-Level Asset Representation for .pack archive files.
 class TmpkArchive : public esfa::interface::ParsedAsset {
 public:
-    uint32_t magic = 'TMPK';
+    bool isGzip;
+    uint32_t magic;
+    uint32_t file_count;
+    uint64_t padding;
     std::vector<TmpkFileEntry> files;
 };
-
-void SwapTmpkInPlace(uint8_t* data, size_t size, bool dataIsBigEndian = true);
 
 void RegisterTmpk(esfa::interface::Registry& registry);
 
