@@ -33,10 +33,9 @@ bool MiscBlockCheck(Gfx2BlockTypes block_type) {
 std::shared_ptr<esfa::interface::ParsedAsset> 
     ParseGfx2(
         esfa::binary::Reader& reader, 
-        const esfa::interface::AssetMeta& meta, 
-        esfa::interface::AssetContext& ctx
+        const esfa::interface::AssetMeta&, 
+        esfa::interface::AssetContext&
 ) {
-    printf("READ GFX2\n");
     auto gfx2 = std::make_shared<gcesfa::formats::Gfx2File>();
     gfx2->header.magick = reader.ReadUInt32();
     gfx2->header.header_size = reader.ReadUInt32();
@@ -54,7 +53,6 @@ std::shared_ptr<esfa::interface::ParsedAsset>
         block.major_version = reader.ReadUInt32();
         block.minor_version = reader.ReadUInt32();
         block.block_type = static_cast<Gfx2BlockTypes>(reader.ReadUInt32());
-        printf("BlockType %u\n", block.block_type);
         block.data_size = reader.ReadUInt32();
         if(block.data_size == 0 && block.block_type == gcesfa::formats::Gfx2BlockTypes::END_OF_FILE) break;
         block.padding = reader.ReadUInt64();
@@ -64,19 +62,19 @@ std::shared_ptr<esfa::interface::ParsedAsset>
             block.data = vec;
         } else if(block.block_type == Gfx2BlockTypes::TEXTURE_HEADER) {
             GX2Texture tex;
-            tex.surface.dimension = (gcesfa::formats::GX2SurfaceDim)reader.ReadUInt32();
+            tex.surface.dimension = static_cast<gcesfa::formats::GX2SurfaceDim>(reader.ReadUInt32());
             tex.surface.width = reader.ReadUInt32();
             tex.surface.height = reader.ReadUInt32();
             tex.surface.depth = reader.ReadUInt32();
             tex.surface.mip_levels = reader.ReadUInt32();
-            tex.surface.format = (gcesfa::formats::GX2SurfaceFormat)reader.ReadUInt32();
-            tex.surface.aa_mode = (gcesfa::formats::GX2AAMode)reader.ReadUInt32();
-            tex.surface.surface_use = (gcesfa::formats::GX2SurfaceUse)reader.ReadUInt32();
+            tex.surface.format = static_cast<gcesfa::formats::GX2SurfaceFormat>(reader.ReadUInt32());
+            tex.surface.aa_mode = static_cast<gcesfa::formats::GX2AAMode>(reader.ReadUInt32());
+            tex.surface.surface_use = static_cast<gcesfa::formats::GX2SurfaceUse>(reader.ReadUInt32());
             tex.surface.image_size = reader.ReadUInt32();
             tex.surface.image_data_ptr = reader.ReadUInt32();
             tex.surface.mipmap_size = reader.ReadUInt32();
             tex.surface.mipmap_data_ptr = reader.ReadUInt32();
-            tex.surface.tile_mode = (gcesfa::formats::GX2TileMode)reader.ReadUInt32();
+            tex.surface.tile_mode = static_cast<gcesfa::formats::GX2TileMode>(reader.ReadUInt32());
             tex.surface.swizzle_value = reader.ReadUInt32();
             tex.surface.alignment = reader.ReadUInt32();
             tex.surface.pitch = reader.ReadUInt32();
