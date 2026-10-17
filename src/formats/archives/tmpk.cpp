@@ -87,7 +87,7 @@ std::shared_ptr<esfa::interface::ParsedAsset>
                     innerMeta.name = ext;
                     innerMeta.offset = 0;
                     innerMeta.size = static_cast<uint32_t>(curr.data.size());
-                    innerMeta.sourceFile = curr.name;
+                    innerMeta.sourceFile = meta.sourceFile / curr.name;
 
                     std::any innerCtx = ctx;
                     auto innerParsed = registry->Parse(ext, innerReader, innerMeta, innerCtx);
@@ -112,7 +112,7 @@ std::shared_ptr<esfa::interface::ParsedAsset>
                         gcesfa::LogLevel::Warning,
                         "[GCESFA] Failed to swap nested asset on TMPK (format: '%s', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
                         ext.c_str(),
-                        (meta.sourceFile).string().c_str(),
+                        (meta.sourceFile / curr.name).string().c_str(),
                         curr.file_offset, curr.file_offset,
                         fourcc.c_str(),
                         e.what());
