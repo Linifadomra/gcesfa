@@ -3,7 +3,6 @@
 #include "esfa/interface/asset.hpp"
 #include "esfa/interface/registry.hpp"
 
-#include "esfa/interface/registry.hpp"
 #include <cstdint>
 
 
@@ -22,7 +21,6 @@ struct TmpkFileEntry {
 // Top-Level Asset Representation for .pack archive files.
 class TmpkArchive : public esfa::interface::ParsedAsset {
 public:
-    bool isGzip;
     uint32_t magic;
     uint32_t file_count;
     uint64_t padding;
