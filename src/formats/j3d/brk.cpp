@@ -87,6 +87,66 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBrk(
             reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
         }
 
+        if (block.tag == 0x54524B31 && block.data.size() >= 0x48) { // 'TRK1'
+            const uint8_t* p = block.data.data();
+            brk->trk1.tag = block.tag;
+            brk->trk1.size = block.size;
+            brk->trk1.loopMode = static_cast<gcesfa::formats::BrkLoopMode>(p[0]);
+            brk->trk1.unknown = p[1];
+            brk->trk1.duration = gcesfa::utils::ReadBE16(p + 0x02);
+            brk->trk1.cRegMatNum = gcesfa::utils::ReadBE16(p + 0x04);
+            brk->trk1.kRegMatNum = gcesfa::utils::ReadBE16(p + 0x06);
+            brk->trk1.cCountR = gcesfa::utils::ReadBE16(p + 0x08);
+            brk->trk1.cCountG = gcesfa::utils::ReadBE16(p + 0x0A);
+            brk->trk1.cCountB = gcesfa::utils::ReadBE16(p + 0x0C);
+            brk->trk1.cCountA = gcesfa::utils::ReadBE16(p + 0x0E);
+            brk->trk1.kCountR = gcesfa::utils::ReadBE16(p + 0x10);
+            brk->trk1.kCountG = gcesfa::utils::ReadBE16(p + 0x12);
+            brk->trk1.kCountB = gcesfa::utils::ReadBE16(p + 0x14);
+            brk->trk1.kCountA = gcesfa::utils::ReadBE16(p + 0x16);
+            brk->trk1.cRegTableOff = gcesfa::utils::ReadBE32(p + 0x18);
+            brk->trk1.kRegTableOff = gcesfa::utils::ReadBE32(p + 0x1C);
+            brk->trk1.cRegMatIdOff = gcesfa::utils::ReadBE32(p + 0x20);
+            brk->trk1.kRegMatIdOff = gcesfa::utils::ReadBE32(p + 0x24);
+            brk->trk1.cRegNameTabOff = gcesfa::utils::ReadBE32(p + 0x28);
+            brk->trk1.kRegNameTabOff = gcesfa::utils::ReadBE32(p + 0x2C);
+            brk->trk1.cValROff = gcesfa::utils::ReadBE32(p + 0x30);
+            brk->trk1.cValGOff = gcesfa::utils::ReadBE32(p + 0x34);
+            brk->trk1.cValBOff = gcesfa::utils::ReadBE32(p + 0x38);
+            brk->trk1.cValAOff = gcesfa::utils::ReadBE32(p + 0x3C);
+            brk->trk1.kValROff = gcesfa::utils::ReadBE32(p + 0x40);
+            brk->trk1.kValGOff = gcesfa::utils::ReadBE32(p + 0x44);
+            brk->trk1.kValBOff = gcesfa::utils::ReadBE32(p + 0x48);
+            brk->trk1.kValAOff = gcesfa::utils::ReadBE32(p + 0x4C);
+
+            auto readAnimEntry = [](const uint8_t* ep, gcesfa::formats::BrkColorAnimationEntry& anim) {
+                auto readTrack = [](const uint8_t* tp) {
+                    auto tr = gcesfa::formats::J3dKeyTrack::FromBE(tp);
+                    return gcesfa::formats::BrkTrack{tr.count, tr.index, static_cast<gcesfa::formats::BrkTangentMode>(tr.tangentMode)};
+                };
+                anim.r = readTrack(ep);
+                anim.g = readTrack(ep + 6);
+                anim.b = readTrack(ep + 12);
+                anim.a = readTrack(ep + 18);
+            };
+
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), brk->trk1.cRegTableOff, brk->trk1.cRegMatNum, 0x18, brk->cAnimations, readAnimEntry);
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), brk->trk1.kRegTableOff, brk->trk1.kRegMatNum, 0x18, brk->kAnimations, readAnimEntry);
+
+            gcesfa::utils::ReadBEU16Array(block.data.data(), block.data.size(), brk->trk1.cRegMatIdOff, brk->trk1.cRegMatNum, brk->cRemap);
+            gcesfa::utils::ReadBEU16Array(block.data.data(), block.data.size(), brk->trk1.kRegMatIdOff, brk->trk1.kRegMatNum, brk->kRemap);
+
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), brk->trk1.cValROff, brk->trk1.cCountR, brk->cRedValues);
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), brk->trk1.cValGOff, brk->trk1.cCountG, brk->cGreenValues);
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), brk->trk1.cValBOff, brk->trk1.cCountB, brk->cBlueValues);
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), brk->trk1.cValAOff, brk->trk1.cCountA, brk->cAlphaValues);
+
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), brk->trk1.kValROff, brk->trk1.kCountR, brk->kRedValues);
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), brk->trk1.kValGOff, brk->trk1.kCountG, brk->kGreenValues);
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), brk->trk1.kValBOff, brk->trk1.kCountB, brk->kBlueValues);
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), brk->trk1.kValAOff, brk->trk1.kCountA, brk->kAlphaValues);
+        }
+
         brk->blocks.push_back(std::move(block));
         currentOffset += block.size;
     }

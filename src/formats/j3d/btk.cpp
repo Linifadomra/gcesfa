@@ -88,6 +88,58 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBtk(
             reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
         }
 
+        if (block.tag == 0x54544B31 && block.data.size() >= 0x58) { // 'TTK1'
+            const uint8_t* p = block.data.data();
+            btk->ttk1.tag = block.tag;
+            btk->ttk1.size = block.size;
+            btk->ttk1.loopMode = p[0];
+            btk->ttk1.rotFrac = p[1];
+            btk->ttk1.duration = gcesfa::utils::ReadBE16(p + 0x02);
+            btk->ttk1.updateMatNum = gcesfa::utils::ReadBE16(p + 0x04);
+            btk->ttk1.scaleCount = gcesfa::utils::ReadBE16(p + 0x06);
+            btk->ttk1.rotCount = gcesfa::utils::ReadBE16(p + 0x08);
+            btk->ttk1.transCount = gcesfa::utils::ReadBE16(p + 0x0A);
+            btk->ttk1.tableOff = gcesfa::utils::ReadBE32(p + 0x0C);
+            btk->ttk1.matIdOff = gcesfa::utils::ReadBE32(p + 0x10);
+            btk->ttk1.nameTab1Off = gcesfa::utils::ReadBE32(p + 0x14);
+            btk->ttk1.texMtxIdOff = gcesfa::utils::ReadBE32(p + 0x18);
+            btk->ttk1.centerOff = gcesfa::utils::ReadBE32(p + 0x1C);
+            btk->ttk1.scaleValOff = gcesfa::utils::ReadBE32(p + 0x20);
+            btk->ttk1.rotValOff = gcesfa::utils::ReadBE32(p + 0x24);
+            btk->ttk1.transValOff = gcesfa::utils::ReadBE32(p + 0x28);
+            btk->ttk1.matNum2 = gcesfa::utils::ReadBE16(p + 0x2C);
+            btk->ttk1.scaleCount2 = gcesfa::utils::ReadBE16(p + 0x2E);
+            btk->ttk1.rotCount2 = gcesfa::utils::ReadBE16(p + 0x30);
+            btk->ttk1.transCount2 = gcesfa::utils::ReadBE16(p + 0x32);
+            btk->ttk1.table2Off = gcesfa::utils::ReadBE32(p + 0x34);
+            btk->ttk1.matId2Off = gcesfa::utils::ReadBE32(p + 0x38);
+            btk->ttk1.nameTab2Off = gcesfa::utils::ReadBE32(p + 0x3C);
+            btk->ttk1.texMtxId2Off = gcesfa::utils::ReadBE32(p + 0x40);
+            btk->ttk1.center2Off = gcesfa::utils::ReadBE32(p + 0x44);
+            btk->ttk1.scaleVal2Off = gcesfa::utils::ReadBE32(p + 0x48);
+            btk->ttk1.rotVal2Off = gcesfa::utils::ReadBE32(p + 0x4C);
+            btk->ttk1.transVal2Off = gcesfa::utils::ReadBE32(p + 0x50);
+            btk->ttk1.texMtxCalcType = static_cast<gcesfa::formats::BtkMatrixMode>(gcesfa::utils::ReadBE32(p + 0x54));
+
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), btk->ttk1.tableOff, btk->ttk1.updateMatNum, 0x12, btk->animations,
+                [](const uint8_t* ep, gcesfa::formats::BtkTextureAnimationEntry& anim) {
+                    anim.s = gcesfa::formats::J3dKeyTrack::FromBE(ep);
+                    anim.t = gcesfa::formats::J3dKeyTrack::FromBE(ep + 6);
+                    anim.q = gcesfa::formats::J3dKeyTrack::FromBE(ep + 12);
+                });
+
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), btk->ttk1.centerOff, btk->ttk1.updateMatNum / 3, 0x0C, btk->centers,
+                [](const uint8_t* cp, gcesfa::formats::BtkCenterCoordinate& center) {
+                    center.s = gcesfa::utils::ReadBEFloat(cp);
+                    center.t = gcesfa::utils::ReadBEFloat(cp + 4);
+                    center.q = gcesfa::utils::ReadBEFloat(cp + 8);
+                });
+
+            gcesfa::utils::ReadBEFloatArray(block.data.data(), block.data.size(), btk->ttk1.scaleValOff, btk->ttk1.scaleCount, btk->scaleValues);
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), btk->ttk1.rotValOff, btk->ttk1.rotCount, btk->rotValues);
+            gcesfa::utils::ReadBEFloatArray(block.data.data(), block.data.size(), btk->ttk1.transValOff, btk->ttk1.transCount, btk->transValues);
+        }
+
         btk->blocks.push_back(std::move(block));
         currentOffset += block.size;
     }

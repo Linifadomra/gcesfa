@@ -82,6 +82,12 @@ int main()
         assert(bck->blocks.size() == 1);
         assert(bck->blocks[0].tag == 0x414E4B31); // 'ANK1'
         assert(bck->blocks[0].data.size() == 56);
+        assert(bck->ank1.tag == 0x414E4B31);
+        assert(bck->ank1.size == 64);
+        assert(bck->ank1.loopMode == 1);
+        assert(bck->ank1.rotFrac == 2);
+        assert(bck->ank1.duration == ((3 << 8) | 4));
+        assert(bck->ank1.jointNum == ((5 << 8) | 6));
 
         // 2. Test BCK Export
         auto bckOutStream = std::make_shared<esfa::stream::MemoryStream>();

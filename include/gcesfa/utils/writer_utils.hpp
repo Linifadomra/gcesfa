@@ -1,28 +1,12 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include "esfa/processing/binary/writer.hpp"
+#include "gcesfa/utils/endian_utils.hpp"
 
 namespace gcesfa::utils {
-
-constexpr uint32_t MakeFourCC(char a, char b, char c, char d) {
-    return (static_cast<uint32_t>(static_cast<uint8_t>(a)) << 24) |
-           (static_cast<uint32_t>(static_cast<uint8_t>(b)) << 16) |
-           (static_cast<uint32_t>(static_cast<uint8_t>(c)) << 8)  |
-            static_cast<uint32_t>(static_cast<uint8_t>(d));
-}
-
-inline uint32_t ReadBE32(const uint8_t* p) {
-    return (static_cast<uint32_t>(p[0]) << 24) |
-           (static_cast<uint32_t>(p[1]) << 16) |
-           (static_cast<uint32_t>(p[2]) << 8)  |
-            static_cast<uint32_t>(p[3]);
-}
-
-inline uint16_t ReadBE16(const uint8_t* p) {
-    return static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8) | p[1]);
-}
 
 // NOTE: this is "technically" not correct.
 // The output is not a canonical GameCube asset because we
@@ -69,8 +53,6 @@ template <typename T>
 inline T Align32(T val) {
     return (val + 31) & ~static_cast<T>(31);
 }
-
-#include <array>
 
 inline void WriteBytes(esfa::binary::Writer& writer, const void* data, size_t size) {
     if (size > 0 && data != nullptr) {
