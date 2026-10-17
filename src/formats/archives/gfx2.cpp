@@ -56,11 +56,12 @@ std::shared_ptr<esfa::interface::ParsedAsset>
         block.block_type = static_cast<Gfx2BlockTypes>(reader.ReadUInt32());
         printf("BlockType %u\n", block.block_type);
         block.data_size = reader.ReadUInt32();
+        if(block.data_size == 0 && block.block_type == gcesfa::formats::Gfx2BlockTypes::END_OF_FILE) break;
         block.padding = reader.ReadUInt64();
         if(MiscBlockCheck(block.block_type)) {
-            auto& vec = std::get<std::vector<uint8_t>>(block.data);
-            vec.resize(block.data_size);
+            std::vector<uint8_t> vec(block.data_size);
             reader.Read(reinterpret_cast<char*>(vec.data()), (int32_t)vec.size());
+            block.data = vec;
         } else if(block.block_type == Gfx2BlockTypes::TEXTURE_HEADER) {
             GX2Texture tex;
             tex.surface.dimension = (gcesfa::formats::GX2SurfaceDim)reader.ReadUInt32();
@@ -79,7 +80,7 @@ std::shared_ptr<esfa::interface::ParsedAsset>
             tex.surface.swizzle_value = reader.ReadUInt32();
             tex.surface.alignment = reader.ReadUInt32();
             tex.surface.pitch = reader.ReadUInt32();
-            tex.surface.mip_level_offsets.resize(tex.surface.mip_levels);
+            tex.surface.mip_level_offsets.resize(13);
             for(auto& mip_off : tex.surface.mip_level_offsets) {
                 mip_off = reader.ReadUInt32();
             }
