@@ -46,9 +46,9 @@ BST and BSTN Group Header (0x08 bytes), followed by one item word per item.
 
 ---
 
-### `BstSeItem` (0xC bytes)
+### `BstZ2SoundSeItem` (0xC bytes)
 
-BST Sound Effect Item, item type 0x5x (0x0C bytes).
+Z2Sound Sound Effect Item, item type 0x51 (0x0C bytes).
 
 | Offset | Type | Name | Description |
 |--------|------|------|-------------|
@@ -60,15 +60,42 @@ BST Sound Effect Item, item type 0x5x (0x0C bytes).
 
 ---
 
-### `BstSeqItem` (0x4 bytes)
+### `BstZ2SoundSeqItem` (0x4 bytes)
 
-BST Sequence Item, item type 0x6x (0x04 bytes).
+Z2Sound Sequence Item, item type 0x60 (0x04 bytes).
 
 | Offset | Type | Name | Description |
 |--------|------|------|-------------|
 | 0x00 | `u8` | `priority` | Playback priority |
 | 0x01 | `u8` | `volume` | Volume scale over 127 |
 | 0x02 | `u16` | `resourceId` | Sequence resource identifier in the sequence archive |
+
+---
+
+### `BstJAudioSeItem` (0x6 bytes)
+
+JAudio2 Sound Effect Item, item type 0x50 (0x06 bytes).
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `u8` | `priority` | Playback priority |
+| 0x01 | `u8` | `volume` | Volume scale over 127 |
+| 0x02 | `u16` | `audibleSwitch` | Audible switch id |
+| 0x04 | `u16` | `soundSwitch` | Sound switch id |
+
+---
+
+### `BstJAudioBgmItem` (0x8 bytes)
+
+JAudio2 BGM Item, item type 0x60 (0x08 bytes).
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `u8` | `priority` | Playback priority |
+| 0x01 | `u8` | `volume` | Volume scale over 127 |
+| 0x02 | `u16` | `resourceId` | BGM resource identifier |
+| 0x04 | `u16` | `chordResourceId` | Chord table resource identifier |
+| 0x06 | `u16` | `soundSwitch` | Sound switch id |
 
 ---
 

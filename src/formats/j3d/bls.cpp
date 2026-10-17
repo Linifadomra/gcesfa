@@ -270,6 +270,73 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBls(
             reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
         }
 
+        if (block.tag == 0x434C5331 && block.data.size() >= 0x28) { // 'CLS1'
+            const uint8_t* p = block.data.data();
+            bls->cls1.tag = block.tag;
+            bls->cls1.size = block.size;
+            bls->cls1.clusterNum = gcesfa::utils::ReadBE16(p + 0x00);
+            bls->cls1.clusterKeyNum = gcesfa::utils::ReadBE16(p + 0x02);
+            bls->cls1.normalBlendCount = gcesfa::utils::ReadBE16(p + 0x04);
+            bls->cls1.vtxPosNum = gcesfa::utils::ReadBE16(p + 0x06);
+            bls->cls1.vtxNrmNum = gcesfa::utils::ReadBE16(p + 0x08);
+            bls->cls1.padding = gcesfa::utils::ReadBE16(p + 0x0A);
+            bls->cls1.clusterOff = gcesfa::utils::ReadBE32(p + 0x0C);
+            bls->cls1.clusterKeyOff = gcesfa::utils::ReadBE32(p + 0x10);
+            bls->cls1.normalBlendOff = gcesfa::utils::ReadBE32(p + 0x14);
+            bls->cls1.vtxPosOff = gcesfa::utils::ReadBE32(p + 0x18);
+            bls->cls1.vtxNrmOff = gcesfa::utils::ReadBE32(p + 0x1C);
+            bls->cls1.clusterNameOff = gcesfa::utils::ReadBE32(p + 0x20);
+            bls->cls1.clusterKeyNameOff = gcesfa::utils::ReadBE32(p + 0x24);
+
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), bls->cls1.clusterOff, bls->cls1.clusterNum, 0x24, bls->clusters,
+                [](const uint8_t* cp, gcesfa::formats::BlsCluster& cluster) {
+                    cluster.maxBlendAngle = gcesfa::utils::ReadBEFloat(cp);
+                    cluster.minBlendAngle = gcesfa::utils::ReadBEFloat(cp + 4);
+                    cluster.clusterKeyAddress = gcesfa::utils::ReadBE32(cp + 8);
+                    cluster.flag = cp[0x0C];
+                    cluster.padding[0] = cp[0x0D];
+                    cluster.padding[1] = cp[0x0E];
+                    cluster.padding[2] = cp[0x0F];
+                    cluster.clusterKeyCount = gcesfa::utils::ReadBE16(cp + 0x10);
+                    cluster.vtxPosCount = gcesfa::utils::ReadBE16(cp + 0x12);
+                    cluster.vtxNrmCount = gcesfa::utils::ReadBE16(cp + 0x14);
+                    cluster.normalBlendCount = gcesfa::utils::ReadBE16(cp + 0x16);
+                    cluster.vtxPosIndexOff = gcesfa::utils::ReadBE32(cp + 0x18);
+                    cluster.normalBlendOff = gcesfa::utils::ReadBE32(cp + 0x1C);
+                    cluster.deformerOff = gcesfa::utils::ReadBE32(cp + 0x20);
+                });
+
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), bls->cls1.clusterKeyOff, bls->cls1.clusterKeyNum, 0x0C, bls->clusterKeys,
+                [](const uint8_t* kp, gcesfa::formats::BlsClusterKey& key) {
+                    key.vtxPosCount = gcesfa::utils::ReadBE16(kp);
+                    key.vtxNrmCount = gcesfa::utils::ReadBE16(kp + 2);
+                    key.vtxPosIndexOff = gcesfa::utils::ReadBE32(kp + 4);
+                    key.vtxNrmIndexOff = gcesfa::utils::ReadBE32(kp + 8);
+                });
+
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), bls->cls1.normalBlendOff, bls->cls1.normalBlendCount, 0x0C, bls->normalBlends,
+                [](const uint8_t* bp, gcesfa::formats::BlsNormalBlend& blend) {
+                    blend.vtxNrmCount = gcesfa::utils::ReadBE16(bp);
+                    blend.padding = gcesfa::utils::ReadBE16(bp + 2);
+                    blend.srcVtxNrmIndexOff = gcesfa::utils::ReadBE32(bp + 4);
+                    blend.dstVtxNrmIndexOff = gcesfa::utils::ReadBE32(bp + 8);
+                });
+
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), bls->cls1.vtxPosOff, bls->cls1.vtxPosNum, 0x0C, bls->vtxPositions,
+                [](const uint8_t* pp, gcesfa::formats::BlsVertexPosition& pos) {
+                    pos.x = gcesfa::utils::ReadBEFloat(pp);
+                    pos.y = gcesfa::utils::ReadBEFloat(pp + 4);
+                    pos.z = gcesfa::utils::ReadBEFloat(pp + 8);
+                });
+
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), bls->cls1.vtxNrmOff, bls->cls1.vtxNrmNum, 0x0C, bls->vtxNormals,
+                [](const uint8_t* np, gcesfa::formats::BlsVertexPosition& nrm) {
+                    nrm.x = gcesfa::utils::ReadBEFloat(np);
+                    nrm.y = gcesfa::utils::ReadBEFloat(np + 4);
+                    nrm.z = gcesfa::utils::ReadBEFloat(np + 8);
+                });
+        }
+
         bls->blocks.push_back(std::move(block));
         currentOffset += block.size;
     }

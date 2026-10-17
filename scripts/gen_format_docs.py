@@ -256,6 +256,9 @@ def parse_header_file(file_path: Path) -> HeaderDoc:
             field_name = m.group(2).strip()
             arr_dim = m.group(3)
 
+            if "(" in decl or ")" in decl:
+                continue
+
             if field_name in ("public", "private", "protected", "struct", "class", "enum"):
                 continue
             if not raw_type:

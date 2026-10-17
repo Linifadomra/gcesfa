@@ -87,6 +87,44 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBck(
             reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
         }
 
+        if (block.tag == 0x414E4B31 && block.data.size() >= 0x1C) { // 'ANK1'
+            const uint8_t* p = block.data.data();
+            bck->ank1.tag = block.tag;
+            bck->ank1.size = block.size;
+            bck->ank1.loopMode = p[0];
+            bck->ank1.rotFrac = p[1];
+            bck->ank1.duration = gcesfa::utils::ReadBE16(p + 0x02);
+            bck->ank1.jointNum = gcesfa::utils::ReadBE16(p + 0x04);
+            bck->ank1.scaleCount = gcesfa::utils::ReadBE16(p + 0x06);
+            bck->ank1.rotCount = gcesfa::utils::ReadBE16(p + 0x08);
+            bck->ank1.transCount = gcesfa::utils::ReadBE16(p + 0x0A);
+            bck->ank1.jointTableOff = gcesfa::utils::ReadBE32(p + 0x0C);
+            bck->ank1.scaleValOff = gcesfa::utils::ReadBE32(p + 0x10);
+            bck->ank1.rotValOff = gcesfa::utils::ReadBE32(p + 0x14);
+            bck->ank1.transValOff = gcesfa::utils::ReadBE32(p + 0x18);
+
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), bck->ank1.jointTableOff, bck->ank1.jointNum, 0x36, bck->joints,
+                [](const uint8_t* ep, gcesfa::formats::BckJointEntry& joint) {
+                    auto readTrack = [](const uint8_t* tp) {
+                        auto tr = gcesfa::formats::J3dKeyTrack::FromBE(tp);
+                        return gcesfa::formats::BckTrack{tr.count, tr.index, static_cast<gcesfa::formats::BckTangentMode>(tr.tangentMode)};
+                    };
+                    joint.xScale = readTrack(ep);
+                    joint.xRot = readTrack(ep + 6);
+                    joint.xTrans = readTrack(ep + 12);
+                    joint.yScale = readTrack(ep + 18);
+                    joint.yRot = readTrack(ep + 24);
+                    joint.yTrans = readTrack(ep + 30);
+                    joint.zScale = readTrack(ep + 36);
+                    joint.zRot = readTrack(ep + 42);
+                    joint.zTrans = readTrack(ep + 48);
+                });
+
+            gcesfa::utils::ReadBEFloatArray(block.data.data(), block.data.size(), bck->ank1.scaleValOff, bck->ank1.scaleCount, bck->scaleValues);
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), bck->ank1.rotValOff, bck->ank1.rotCount, bck->rotValues);
+            gcesfa::utils::ReadBEFloatArray(block.data.data(), block.data.size(), bck->ank1.transValOff, bck->ank1.transCount, bck->transValues);
+        }
+
         bck->blocks.push_back(std::move(block));
         currentOffset += block.size;
     }

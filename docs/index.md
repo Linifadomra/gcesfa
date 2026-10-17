@@ -49,6 +49,7 @@ Welcome to the **gcesfa** binary format documentation.
 | **STB** | `.stb` | JStudio script bytecode container | [STB Specification](formats/stb.md) |
 | **TPL** | `.tpl` | Texture palette library | [TPL Specification](formats/tpl.md) |
 | **WSYS** | `.wsys` | JAudio2 wave system, embedded in a .baa archive | [WSYS Specification](formats/wsys.md) |
+| **J3D Blocks** | *(internal)* | Internal block specification for J3D model and animation chunks (`INF1`, `VTX1`, `JNT1`, `SHP1`, `MAT3`, `ANK1`, `TTK1`, `TRK1`) | [J3D Block Specifications](formats/j3d_blocks.md) |
 
 ## Automatic Generation
 

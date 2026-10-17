@@ -87,6 +87,26 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlk(
             reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
         }
 
+        if (block.tag == 0x434C4B31 && block.data.size() >= 0x10) { // 'CLK1'
+            const uint8_t* p = block.data.data();
+            blk->clk1.tag = block.tag;
+            blk->clk1.size = block.size;
+            blk->clk1.loopMode = p[0];
+            blk->clk1.padding = p[1];
+            blk->clk1.duration = gcesfa::utils::ReadBE16(p + 0x02);
+            blk->clk1.clusterNum = gcesfa::utils::ReadBE16(p + 0x04);
+            blk->clk1.weightNum = gcesfa::utils::ReadBE16(p + 0x06);
+            blk->clk1.tableOff = gcesfa::utils::ReadBE32(p + 0x08);
+            blk->clk1.weightOff = gcesfa::utils::ReadBE32(p + 0x0C);
+
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), blk->clk1.tableOff, blk->clk1.clusterNum, 6, blk->clusters,
+                [](const uint8_t* cp, gcesfa::formats::BlkClusterEntry& cluster) {
+                    cluster.duration = gcesfa::utils::ReadBE16(cp);
+                    cluster.offset = gcesfa::utils::ReadBE16(cp + 2);
+                    cluster.tangentType = gcesfa::utils::ReadBE16(cp + 4);
+                });
+        }
+
         blk->blocks.push_back(std::move(block));
         currentOffset += block.size;
     }

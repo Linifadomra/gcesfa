@@ -87,6 +87,32 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBtp(
             reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
         }
 
+        if (block.tag == 0x54505431 && block.data.size() >= 0x18) { // 'TPT1'
+            const uint8_t* p = block.data.data();
+            btp->tpt1.tag = block.tag;
+            btp->tpt1.size = block.size;
+            btp->tpt1.loopMode = p[0];
+            btp->tpt1.padding = p[1];
+            btp->tpt1.duration = gcesfa::utils::ReadBE16(p + 0x02);
+            btp->tpt1.updateMatNum = gcesfa::utils::ReadBE16(p + 0x04);
+            btp->tpt1.valNum = gcesfa::utils::ReadBE16(p + 0x06);
+            btp->tpt1.tableOff = gcesfa::utils::ReadBE32(p + 0x08);
+            btp->tpt1.valOff = gcesfa::utils::ReadBE32(p + 0x0C);
+            btp->tpt1.matIdOff = gcesfa::utils::ReadBE32(p + 0x10);
+            btp->tpt1.nameTabOff = gcesfa::utils::ReadBE32(p + 0x14);
+
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), btp->tpt1.tableOff, btp->tpt1.updateMatNum, 8, btp->keyframes,
+                [](const uint8_t* ep, gcesfa::formats::BtpKeyframeEntry& entry) {
+                    entry.frameCount = gcesfa::utils::ReadBE16(ep);
+                    entry.firstIndexOffset = gcesfa::utils::ReadBE16(ep + 2);
+                    entry.unknown1 = gcesfa::utils::ReadBE16(ep + 4);
+                    entry.unknown2 = gcesfa::utils::ReadBE16(ep + 6);
+                });
+
+            gcesfa::utils::ReadBEU16Array(block.data.data(), block.data.size(), btp->tpt1.valOff, btp->tpt1.valNum, btp->textureIndices);
+            gcesfa::utils::ReadBEU16Array(block.data.data(), block.data.size(), btp->tpt1.matIdOff, btp->tpt1.updateMatNum, btp->materialIds);
+        }
+
         btp->blocks.push_back(std::move(block));
         currentOffset += block.size;
     }

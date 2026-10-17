@@ -87,6 +87,36 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBva(
             reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
         }
 
+        if (block.tag == 0x56414631 && block.data.size() >= 0x10) { // 'VAF1'
+            const uint8_t* p = block.data.data();
+            bva->vaf1.tag = block.tag;
+            bva->vaf1.size = block.size;
+            bva->vaf1.loopMode = p[0];
+            bva->vaf1.padding = p[1];
+            bva->vaf1.duration = gcesfa::utils::ReadBE16(p + 0x02);
+            bva->vaf1.nodeNum = gcesfa::utils::ReadBE16(p + 0x04);
+            bva->vaf1.valNum = gcesfa::utils::ReadBE16(p + 0x06);
+            bva->vaf1.tableOff = gcesfa::utils::ReadBE32(p + 0x08);
+            bva->vaf1.valOff = gcesfa::utils::ReadBE32(p + 0x0C);
+
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), bva->vaf1.tableOff, bva->vaf1.nodeNum, 0x04, bva->tracks,
+                [](const uint8_t* tp, gcesfa::formats::BvaTrack& tr) {
+                    tr.count = gcesfa::utils::ReadBE16(tp);
+                    tr.offset = gcesfa::utils::ReadBE16(tp + 2);
+                });
+
+            if (bva->vaf1.valOff >= 8 && bva->vaf1.valNum > 0) {
+                uint32_t vOff = bva->vaf1.valOff - 8;
+                if (vOff < block.data.size()) {
+                    uint32_t count = bva->vaf1.valNum;
+                    if (vOff + count > block.data.size()) {
+                        count = static_cast<uint32_t>(block.data.size() - vOff);
+                    }
+                    bva->visibilityStates.assign(block.data.data() + vOff, block.data.data() + vOff + count);
+                }
+            }
+        }
+
         bva->blocks.push_back(std::move(block));
         currentOffset += block.size;
     }
