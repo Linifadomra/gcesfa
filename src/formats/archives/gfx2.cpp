@@ -1,4 +1,5 @@
 #include "gcesfa/formats/archives/gfx2.hpp"
+#include "esfa/processing/bit/converter.hpp"
 #include "gcesfa/logger.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
 #include "gcesfa/utils/error_utils.hpp"
@@ -16,11 +17,11 @@
 namespace {
 using gcesfa::formats::Gfx2BlockTypes;
 using gcesfa::formats::GX2Texture;
-bool MagicCheck(esfa::binary::Reader& reader) {
-    char glorp[4];
-    reader.Read(reinterpret_cast<char*>(&glorp), sizeof(glorp));
-    printf("RUCK %X%X%X%X\n", glorp[0], glorp[1], glorp[2], glorp[3]);
-    return glorp[0] == 'B' && glorp[1] == 'L' && glorp[2] == 'K' && glorp[3] == '{';
+bool MagicCheck(esfa::binary::Reader& reader, uint32_t* out) {
+    reader.Read(reinterpret_cast<char*>(out), 4);
+    char* magick = reinterpret_cast<char*>(out);
+    printf("Magick 0x%X 0x%X 0x%X 0x%X\n", magick[0], magick[1], magick[2], magick[3]);
+    return magick[0] == 'B' && magick[1] == 'L' && magick[2] == 'K' && magick[3] == '{';
 }
 
 bool MiscBlockCheck(Gfx2BlockTypes block_type) {
@@ -37,18 +38,19 @@ std::shared_ptr<esfa::interface::ParsedAsset>
         esfa::interface::AssetContext&
 ) {
     auto gfx2 = std::make_shared<gcesfa::formats::Gfx2File>();
-    gfx2->header.magick = reader.ReadUInt32();
+    reader.Read(reinterpret_cast<char*>(&gfx2->header.magick), 4);
     gfx2->header.header_size = reader.ReadUInt32();
     gfx2->header.major_version = reader.ReadUInt32();
     gfx2->header.minor_version = reader.ReadUInt32();
     gfx2->header.gpu_version = reader.ReadUInt32();
     gfx2->header.alignment_mode = reader.ReadUInt32();
     gfx2->header.padding = reader.ReadUInt64();
-    
-    gcesfa::formats::Gfx2Block block;
-    while((MagicCheck(reader)))
+
+    uint32_t blkMagic;
+    while((MagicCheck(reader, &blkMagic)))
     {
-        block.magick = 'BLK{';
+        gcesfa::formats::Gfx2Block block;
+        block.magick = blkMagic;
         block.header_size = reader.ReadUInt32();
         block.major_version = reader.ReadUInt32();
         block.minor_version = reader.ReadUInt32();
@@ -59,7 +61,10 @@ std::shared_ptr<esfa::interface::ParsedAsset>
             std::vector<uint8_t> vec(block.data_size);
             reader.Read(reinterpret_cast<char*>(vec.data()), static_cast<int32_t>(vec.size()));
             block.data = vec;
-            if(block.data_size == 0 && block.block_type == gcesfa::formats::Gfx2BlockTypes::END_OF_FILE) break;
+            if(block.data_size == 0 && block.block_type == gcesfa::formats::Gfx2BlockTypes::END_OF_FILE) {
+                 gfx2->blocks.push_back(block);  
+                break;
+            }
         } else if(block.block_type == Gfx2BlockTypes::TEXTURE_HEADER) {
             GX2Texture tex;
             tex.surface.dimension = static_cast<gcesfa::formats::GX2SurfaceDim>(reader.ReadUInt32());
@@ -125,7 +130,6 @@ void WriteGfx2(
         if(MiscBlockCheck(block.block_type)) {
             std::vector<uint8_t> vec = std::get<std::vector<uint8_t>>(block.data);;
             writer.Write(reinterpret_cast<char*>(vec.data()), vec.size());
-            if(block.data_size == 0 && block.block_type == gcesfa::formats::Gfx2BlockTypes::END_OF_FILE) break;
         } else if(block.block_type == Gfx2BlockTypes::TEXTURE_HEADER) {
             GX2Texture tex = std::get<GX2Texture>(block.data);
             writer.Write(static_cast<uint32_t>(tex.surface.dimension));
