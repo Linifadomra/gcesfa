@@ -99,7 +99,8 @@ std::shared_ptr<esfa::interface::ParsedAsset>
                     registry->Export(ext, innerWriter, innerParsed, innerCtx);
                     innerWriter.Close();
 
-                    //node.SetOwned(outStream->GetBuffer());
+                    curr.data.clear();
+                    curr.data = outStream->GetBuffer();
                     curr.file_size = static_cast<uint32_t>(curr.data.size());
 
                     gcesfa::log(
