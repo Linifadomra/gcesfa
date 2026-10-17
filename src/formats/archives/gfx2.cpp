@@ -54,12 +54,12 @@ std::shared_ptr<esfa::interface::ParsedAsset>
         block.minor_version = reader.ReadUInt32();
         block.block_type = static_cast<Gfx2BlockTypes>(reader.ReadUInt32());
         block.data_size = reader.ReadUInt32();
-        if(block.data_size == 0 && block.block_type == gcesfa::formats::Gfx2BlockTypes::END_OF_FILE) break;
         block.padding = reader.ReadUInt64();
         if(MiscBlockCheck(block.block_type)) {
             std::vector<uint8_t> vec(block.data_size);
-            reader.Read(reinterpret_cast<char*>(vec.data()), (int32_t)vec.size());
+            reader.Read(reinterpret_cast<char*>(vec.data()), static_cast<int32_t>(vec.size()));
             block.data = vec;
+            if(block.data_size == 0 && block.block_type == gcesfa::formats::Gfx2BlockTypes::END_OF_FILE) break;
         } else if(block.block_type == Gfx2BlockTypes::TEXTURE_HEADER) {
             GX2Texture tex;
             tex.surface.dimension = static_cast<gcesfa::formats::GX2SurfaceDim>(reader.ReadUInt32());
@@ -103,8 +103,61 @@ void WriteGfx2(
         std::shared_ptr<esfa::interface::ParsedAsset> asset, 
         esfa::interface::AssetContext&
     ) {
-    printf("WRITE GFX2\n");
-    auto archive = std::static_pointer_cast<gcesfa::formats::Gfx2File>(asset);
+    auto gfx2 = std::static_pointer_cast<gcesfa::formats::Gfx2File>(asset);
+
+    writer.Write(gfx2->header.magick);
+    writer.Write(gfx2->header.header_size);
+    writer.Write(gfx2->header.major_version);
+    writer.Write(gfx2->header.minor_version);
+    writer.Write(gfx2->header.gpu_version);
+    writer.Write(gfx2->header.alignment_mode);
+    writer.Write(gfx2->header.padding);
+    
+    for(auto& block : gfx2->blocks)
+    {
+        writer.Write(block.magick);
+        writer.Write(block.header_size);
+        writer.Write(block.major_version);
+        writer.Write(block.minor_version);
+        writer.Write(static_cast<uint32_t>(block.block_type));
+        writer.Write(block.data_size);
+        writer.Write(block.padding);
+        if(MiscBlockCheck(block.block_type)) {
+            std::vector<uint8_t> vec = std::get<std::vector<uint8_t>>(block.data);;
+            writer.Write(reinterpret_cast<char*>(vec.data()), vec.size());
+            if(block.data_size == 0 && block.block_type == gcesfa::formats::Gfx2BlockTypes::END_OF_FILE) break;
+        } else if(block.block_type == Gfx2BlockTypes::TEXTURE_HEADER) {
+            GX2Texture tex = std::get<GX2Texture>(block.data);
+            writer.Write(static_cast<uint32_t>(tex.surface.dimension));
+            writer.Write(tex.surface.width);
+            writer.Write(tex.surface.height);
+            writer.Write(tex.surface.depth);
+            writer.Write(tex.surface.mip_levels);
+            writer.Write(static_cast<uint32_t>(tex.surface.format));
+            writer.Write(static_cast<uint32_t>(tex.surface.aa_mode));
+            writer.Write(static_cast<uint32_t>(tex.surface.surface_use));
+            writer.Write(tex.surface.image_size);
+            writer.Write(tex.surface.image_data_ptr);
+            writer.Write(tex.surface.mipmap_size);
+            writer.Write(tex.surface.mipmap_data_ptr);
+            writer.Write(static_cast<uint32_t>(tex.surface.tile_mode));
+            writer.Write(tex.surface.swizzle_value);
+            writer.Write(tex.surface.alignment);
+            writer.Write(tex.surface.pitch);
+            for(auto& mip_off : tex.surface.mip_level_offsets) {
+                writer.Write(mip_off);
+            }
+            writer.Write(tex.view_first_mip);
+            writer.Write(tex.view_num_mips);
+            writer.Write(tex.view_first_slice);
+            writer.Write(tex.view_num_slices);
+            writer.Write(tex.comp_map);
+            for(int regI = 0; regI < 5; regI++) {
+                writer.Write(tex.registers[regI]);
+            }
+        }
+    }
+    
 
 }
 
