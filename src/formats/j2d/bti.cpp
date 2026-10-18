@@ -75,7 +75,7 @@ size_t ComputeImageDataSize(uint16_t width, uint16_t height, uint8_t imageFormat
 
 std::shared_ptr<esfa::interface::ParsedAsset> ParseBti(
     esfa::binary::Reader& reader,
-    const esfa::interface::AssetMeta& /*meta*/,
+    const esfa::interface::AssetMeta& meta,
     std::any& /*ctx*/)
 {
     auto bti = std::make_shared<gcesfa::formats::BtiImage>();
@@ -106,11 +106,17 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBti(
     size_t imageDataSize = ComputeImageDataSize(
         bti->width, bti->height, bti->imageFormat, bti->imageCount);
 
-    reader.Seek(static_cast<uint32_t>(bti->dataOffset), esfa::stream::SeekOffsetType::Start);
-    bti->imageData.resize(imageDataSize);
-    reader.Read(reinterpret_cast<char*>(bti->imageData.data()), static_cast<int32_t>(imageDataSize));
+    const bool headerOnly = meta.size != 0 && static_cast<size_t>(bti->dataOffset) + imageDataSize > meta.size;
+    if (!headerOnly)
+    {
+        reader.Seek(static_cast<uint32_t>(bti->dataOffset), esfa::stream::SeekOffsetType::Start);
+        bti->imageData.resize(imageDataSize);
+        reader.Read(reinterpret_cast<char*>(bti->imageData.data()), static_cast<int32_t>(imageDataSize));
+    }
 
-    if (bti->paletteNumEntries > 0)
+    const bool paletteMissing = meta.size != 0 &&
+        static_cast<size_t>(bti->paletteOffset) + static_cast<size_t>(bti->paletteNumEntries) * 2 > meta.size;
+    if (bti->paletteNumEntries > 0 && !paletteMissing)
     {
         reader.Seek(static_cast<uint32_t>(bti->paletteOffset), esfa::stream::SeekOffsetType::Start);
         bti->paletteData.resize(static_cast<size_t>(bti->paletteNumEntries) * 2);
