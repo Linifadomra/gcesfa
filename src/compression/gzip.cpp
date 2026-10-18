@@ -111,7 +111,7 @@ namespace gcesfa::compression {
             offset+=2;
         }
 
-        mz_ulong compressedSize = srcSize - offset;
+        mz_ulong compressedSize = srcSize - offset - 8;
         int ret = mz_uncompress2_gzip(dst.data(), &dstSize, src+offset, &compressedSize);
         printf("MINIZ RETURNED %i\n", ret);
 

@@ -41,6 +41,7 @@ std::shared_ptr<gcesfa::formats::TmpkArchive> ParseTmpkToc(esfa::binary::Reader&
         curr.name_offset = reader.ReadUInt32();
         curr.file_offset = reader.ReadUInt32();
         curr.file_size   = reader.ReadUInt32();
+        curr.data.resize(curr.file_size);
         curr.padding     = reader.ReadUInt32();
     }
 
@@ -48,6 +49,9 @@ std::shared_ptr<gcesfa::formats::TmpkArchive> ParseTmpkToc(esfa::binary::Reader&
         gcesfa::formats::TmpkFileEntry& curr = archive->files[i];
         reader.Seek(curr.name_offset, esfa::stream::SeekOffsetType::Start);
         curr.name = reader.ReadNullString();
+
+        reader.Seek(curr.file_offset, esfa::stream::SeekOffsetType::Start);
+        reader.Read(reinterpret_cast<char*>(curr.data.data()), static_cast<int32_t>(curr.file_size));
     }
 
     return archive;
@@ -77,9 +81,6 @@ std::shared_ptr<esfa::interface::ParsedAsset>
 
     for (uint32_t i = 0; i < archive->file_count; i++) {
         gcesfa::formats::TmpkFileEntry& curr = archive->files[i];
-        curr.data.resize(curr.file_size);
-        reader.Seek(curr.file_offset, esfa::stream::SeekOffsetType::Start);
-        reader.Read(reinterpret_cast<char*>(curr.data.data()), static_cast<int32_t>(curr.file_size));
 
         auto ext = GetExtension(curr.name);
         if (!ext.empty() && registry->ContainsReader(ext) && registry->ContainsWriter(ext)) {
