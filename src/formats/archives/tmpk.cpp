@@ -25,23 +25,10 @@ static std::string GetExtension(std::string_view filename) {
     return ext;
 }
 
-std::shared_ptr<esfa::interface::ParsedAsset> 
-    ParseTmpk(
-        esfa::binary::Reader& reader, 
-        const esfa::interface::AssetMeta& meta, 
-        esfa::interface::AssetContext& ctx
-) {
+std::shared_ptr<gcesfa::formats::TmpkArchive> ParseTmpkToc(esfa::binary::Reader& reader) {
     auto archive = std::make_shared<gcesfa::formats::TmpkArchive>();
-    esfa::interface::Registry* registry = nullptr;
-    try {
-        registry = &gcesfa::GetRegistry(ctx);
-    } catch (...) {
-        registry = nullptr;
-    }
-
-
     archive->magic = reader.ReadUInt32();
-    if(archive->magic != 0x544D504B) {
+    if (archive->magic != 0x544D504B) {
         throw std::runtime_error("ParseTmpk: File Magick must be 'TMPK'");
     }
 
@@ -49,25 +36,48 @@ std::shared_ptr<esfa::interface::ParsedAsset>
     archive->padding = reader.ReadUInt64();
     archive->files.resize(archive->file_count);
 
-    printf("File Count %u\n", archive->file_count);
-    
-
-    for(uint32_t i = 0; i < archive->file_count; i++) {
+    for (uint32_t i = 0; i < archive->file_count; i++) {
         gcesfa::formats::TmpkFileEntry& curr = archive->files[i];
         curr.name_offset = reader.ReadUInt32();
         curr.file_offset = reader.ReadUInt32();
-        curr.file_size = reader.ReadUInt32();
-        curr.padding = reader.ReadUInt32();
+        curr.file_size   = reader.ReadUInt32();
+        curr.padding     = reader.ReadUInt32();
     }
 
-    for(uint32_t i = 0; i < archive->file_count; i++) {
+    for (uint32_t i = 0; i < archive->file_count; i++) {
         gcesfa::formats::TmpkFileEntry& curr = archive->files[i];
-
         reader.Seek(curr.name_offset, esfa::stream::SeekOffsetType::Start);
         curr.name = reader.ReadNullString();
-    
+    }
+
+    return archive;
+}
+
+} // namespace
+
+std::shared_ptr<gcesfa::formats::TmpkArchive> gcesfa::formats::ParseTmpkToc(esfa::binary::Reader& reader) {
+    return ::ParseTmpkToc(reader);
+}
+
+namespace {
+
+std::shared_ptr<esfa::interface::ParsedAsset> 
+    ParseTmpk(
+        esfa::binary::Reader& reader, 
+        const esfa::interface::AssetMeta& meta, 
+        esfa::interface::AssetContext& ctx
+) {
+    auto archive = ParseTmpkToc(reader);
+    esfa::interface::Registry* registry = nullptr;
+    try {
+        registry = &gcesfa::GetRegistry(ctx);
+    } catch (...) {
+        registry = nullptr;
+    }
+
+    for (uint32_t i = 0; i < archive->file_count; i++) {
+        gcesfa::formats::TmpkFileEntry& curr = archive->files[i];
         curr.data.resize(curr.file_size);
-        
         reader.Seek(curr.file_offset, esfa::stream::SeekOffsetType::Start);
         reader.Read(reinterpret_cast<char*>(curr.data.data()), static_cast<int32_t>(curr.file_size));
 
