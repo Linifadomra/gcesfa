@@ -11,6 +11,7 @@
  */
 
 #include <cstring>
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -199,10 +200,15 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
                 return best;
             };
 
+            std::vector<uint32_t> claimedOffsets;
             auto getSlice = [&](uint32_t offset) -> std::pair<const uint8_t*, uint32_t> {
                 if (offset == 0 || offset < 0x68 || offset >= blockSize) {
                     return {nullptr, 0};
                 }
+                if (std::find(claimedOffsets.begin(), claimedOffsets.end(), offset) != claimedOffsets.end()) {
+                    return {nullptr, 0};
+                }
+                claimedOffsets.push_back(offset);
                 uint32_t endOff = getSectionEnd(offset);
                 uint32_t localOff = offset - 0x68;
                 uint32_t len = (endOff > offset) ? (endOff - offset) : 0;
