@@ -27,6 +27,8 @@ public:
     std::vector<TmpkFileEntry> files;
 };
 
+std::shared_ptr<TmpkArchive> ParseTmpkToc(esfa::binary::Reader& reader);
+
 void RegisterTmpk(esfa::interface::Registry& registry);
 
 } // namespace gcesfa::formats
