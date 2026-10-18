@@ -20,7 +20,6 @@ using gcesfa::formats::GX2Texture;
 bool MagicCheck(esfa::binary::Reader& reader, uint32_t* out) {
     reader.Read(reinterpret_cast<char*>(out), 4);
     char* magick = reinterpret_cast<char*>(out);
-    printf("Magick 0x%X 0x%X 0x%X 0x%X\n", magick[0], magick[1], magick[2], magick[3]);
     return magick[0] == 'B' && magick[1] == 'L' && magick[2] == 'K' && magick[3] == '{';
 }
 
