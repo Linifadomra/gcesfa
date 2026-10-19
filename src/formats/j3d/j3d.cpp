@@ -422,10 +422,11 @@ private:
         if (offsets[0] != 0)
         {
             const size_t end = NextOffset(offsets, offsets[0]);
-            for (size_t entry = offsets[0]; entry + 0x14C <= end; entry += 0x14C)
+            const size_t stride = isMat4 ? 0x14E : 0x14C;
+            for (size_t entry = offsets[0]; entry + stride <= end; entry += stride)
             {
                 SwapSpan(entry + 0x008, entry + 0x09C, 2, "MAT3 material index");
-                SwapSpan(entry + 0x0BC, entry + 0x14C, 2, "MAT3 material index");
+                SwapSpan(entry + 0x0BC, entry + stride, 2, "MAT3 material index");
             }
         }
 
