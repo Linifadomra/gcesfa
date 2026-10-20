@@ -1,4 +1,4 @@
-#include "gcesfa/formats/archives/gfx2.hpp"
+#include "gcesfa/formats/wiiu/gfx2.hpp"
 #include "esfa/processing/bit/converter.hpp"
 #include "gcesfa/logger.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
