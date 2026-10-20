@@ -11,7 +11,6 @@
 #include "gcesfa/formats/audio/pdt.hpp"
 #include "gcesfa/formats/archives/rarc.hpp"
 #include "gcesfa/formats/archives/tmpk.hpp"
-#include "gcesfa/formats/archives/gfx2.hpp"
 #include "gcesfa/formats/camera/canm.hpp"
 #include "gcesfa/formats/effects/jpc.hpp"
 #include "gcesfa/formats/j2d/bfn.hpp"
@@ -40,6 +39,8 @@
 #include "gcesfa/formats/scene/plc.hpp"
 #include "gcesfa/formats/tpl.hpp"
 #include "gcesfa/formats/thp.hpp"
+#include "gcesfa/formats/wiiu/gfx2.hpp"
+#include "gcesfa/formats/wiiu/gmx.hpp"
 
 namespace gcesfa::formats {
 
@@ -86,6 +87,7 @@ void RegisterAll(esfa::interface::Registry& registry)
     RegisterThp(registry);
     RegisterGfx2(registry);
     RegisterTmpk(registry);
+    RegisterGmx(registry);
 }
 
 } // namespace gcesfa::formats
