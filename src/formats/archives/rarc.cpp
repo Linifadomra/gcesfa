@@ -687,6 +687,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseRarc(
     std::error_code ec;
     if (!meta.sourceFile.empty() && std::filesystem::is_regular_file(meta.sourceFile, ec) && meta.size > 0) {
         const std::uintmax_t fileSize = std::filesystem::file_size(meta.sourceFile, ec);
+        #if !defined(__vita__)
         if (!ec && static_cast<std::uintmax_t>(meta.offset) + meta.size == fileSize) {
             try {
                 auto mapping = std::make_shared<gcesfa::utils::MemoryMapping>(
@@ -699,6 +700,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseRarc(
                 // Fall back to stream reading
             }
         }
+        #endif
     }
 
     // 2. If not mapped from disk, read stream into rarc->backingStorage

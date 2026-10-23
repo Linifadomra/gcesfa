@@ -28,6 +28,7 @@ std::vector<uint8_t> ReadAssetBytes(const AssetMeta& meta)
     std::error_code ec;
     if (meta.size > 0 && std::filesystem::is_regular_file(meta.sourceFile, ec))
     {
+        #if !defined(__vita__)
         try
         {
             utils::MemoryMapping mapping(meta.sourceFile, meta.offset, meta.size);
@@ -38,6 +39,7 @@ std::vector<uint8_t> ReadAssetBytes(const AssetMeta& meta)
             }
         }
         catch (...) {} // fall through to plain file read
+        #endif
     }
 
     std::ifstream file(meta.sourceFile, std::ios::binary);

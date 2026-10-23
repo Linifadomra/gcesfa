@@ -1,3 +1,4 @@
+#if !defined(__vita__)
 #pragma once
 
 #include <cstddef>
@@ -230,3 +231,4 @@ private:
 };
 
 } // namespace gcesfa::utils
+#endif
