@@ -105,9 +105,11 @@ target_include_directories(gcesfa_formats PRIVATE ${GCESFA_PUBLIC_INCLUDES})
 target_link_libraries(gcesfa_formats PRIVATE esfa)
 target_compile_options(gcesfa_formats PRIVATE ${GCESFA_WARNING_FLAGS})
 
+if(BUILD_SHARED_LIBS)
 set_target_properties(gcesfa_formats PROPERTIES
     POSITION_INDEPENDENT_CODE ON
 )
+endif()
 
 # gcesfa lib
 
