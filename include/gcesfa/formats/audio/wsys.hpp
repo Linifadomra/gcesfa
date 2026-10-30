@@ -12,6 +12,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <vector>
+
+#include "esfa/interface/asset.hpp"
+#include "esfa/interface/registry.hpp"
 
 namespace gcesfa::formats {
 
@@ -80,8 +85,36 @@ struct WsysCtrlWave {
     uint32_t waveIndex = 0;                 ///< Wave table index, carried in the low half of the word
 };
 
-/// Swaps every scalar field of an embedded WSYS blob in place without changing its size.
-/// Throws std::runtime_error on a bad magic or any access that would leave the blob.
+// WSYS wave archive, one per control group
+struct WsysArchive {
+    std::string name;                       ///< Name of the .aw file holding the samples
+    uint32_t nameOffset = 0;                ///< Byte offset of the name inside the blob
+    uint32_t waveCountOffset = 0;           ///< Byte offset of the archive wave count
+    uint32_t ctrlWaveCountOffset = 0;       ///< Byte offset of the control wave count
+    std::vector<WsysWave> waves;            ///< Wave records in archive order
+};
+
+// Control wave used by instrument banks to address a wave record.
+struct WsysControlWave {
+    uint32_t id = 0;                        ///< Wave id referenced by the instrument bank
+    uint16_t archive = 0;                   ///< Index into WsysFile::archives
+    uint16_t record = 0;                    ///< Index into WsysArchive::waves
+};
+
+class WsysFile : public esfa::interface::ParsedAsset {
+public:
+    WsysHeader header;                      ///< File header
+    std::vector<WsysArchive> archives;      ///< Wave archives in bank order
+    std::vector<WsysControlWave> controlWaves; ///< Control id mappings in file order
+    std::vector<uint8_t> data;              ///< Blob bytes
+
+    /// Last control mapping registered for a wave id, or nullptr.
+    const WsysControlWave* FindControlWave(uint32_t id) const;
+};
+
+/// Swaps every scalar field of an embedded WSYS blob in place.
 void SwapWsysInPlace(uint8_t* data, size_t size, bool dataIsBigEndian = true);
+
+void RegisterWsys(esfa::interface::Registry& registry);
 
 } // namespace gcesfa::formats
