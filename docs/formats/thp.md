@@ -78,16 +78,6 @@ THP Frame Header (0x0C bytes without audio, 0x10 bytes with audio).
 
 ---
 
-### `ThpVideoHeader`
-
-THP Video Header.
-
-| Offset | Type | Name | Description |
-|--------|------|------|-------------|
-| - | `vector<u8>` | `imageData` | Image data |
-
----
-
 ### `ThpAudioHeader` (0x50 bytes)
 
 THP Audio Header (0x50 bytes).
@@ -102,5 +92,36 @@ THP Audio Header (0x50 bytes).
 | 0x4A | `s16` | `lPrev2` | Left channel previous 2 |
 | 0x4C | `s16` | `rPrev1` | Right channel previous 1 |
 | 0x4E | `s16` | `rPrev2` | Right channel previous 2 |
+| 0x50 | `size_t ChannelBytes()` | `const` | - |
+
+---
+
+### `ThpFrame` (0x68 bytes)
+
+THP Movie Frame.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `u32` | `offset` | Frame header offset |
+| 0x04 | `u32` | `size` | Frame size in bytes |
+| 0x08 | `u32` | `imageOffset` | Offset of the JPEG image data |
+| 0x0C | `u32` | `imageSize` | Size of the JPEG image data |
+| 0x10 | `u32` | `audioDataOffset` | Offset of the ADPCM data |
+| 0x14 | `u32` | `audioSize` | Size of the audio block |
+| 0x18 | `ThpAudioHeader` | `audioHeader` | Audio block header |
+
+---
+
+### `ThpFile` (0x64 bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `ThpHeader` | `header` | Container header |
+| 0x30 | `ThpCompInfo` | `components` | Component table |
+| 0x44 | `ThpVideoInfo` | `video` | Video component info |
+| 0x50 | `ThpAudioInfo` | `audio` | Audio component info |
+| - | `vector<ThpFrame>` | `frames` | Movie frames |
+| 0x60 | `bool HasAudio()` | `const` | - |
+| - | `vector<u8>` | `const` | - |
 
 ---
