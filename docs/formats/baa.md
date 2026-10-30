@@ -24,6 +24,19 @@ Audio Archive Command Entry (FourCC tag plus its arguments).
 
 ---
 
+### `BaaSubBank` (0xD bytes)
+
+Audio sub-bank declared by a command of the BAA stream.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `bool` | `waveSystem` | True for a WSYS blob, false for an IBNK blob |
+| 0x01 | `u32` | `id` | Virtual bank id |
+| 0x05 | `u32` | `offset` | Blob offset inside the BAA file |
+| 0x09 | `u32` | `size` | Blob size |
+
+---
+
 ### `BaaFile` (0xC bytes)
 
 Top-Level Asset Representation for .baa files.
@@ -33,8 +46,9 @@ Top-Level Asset Representation for .baa files.
 | 0x00 | `u32` | `magic` | Magic identifier 'AA_<' |
 | 0x04 | `u32` | `terminator` | Command stream terminator '>_AA' |
 | 0x08 | `u32` | `payloadOffset` | Offset just past the terminator |
-| - | `vector<BaaCommand>` | `commands` | Command stream entries in file order |
-| - | `vector<u8>` | `payload` | Sub-blob bytes, copied through unmodified |
+| - | `vector<BaaCommand>` | `commands` | Command stream entries |
+| - | `vector<BaaSubBank>` | `subBanks` | Audio sub-banks |
+| - | `vector<u8>` | `payload` | Sub-blob bytes |
 
 ---
 

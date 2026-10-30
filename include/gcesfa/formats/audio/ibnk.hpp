@@ -12,6 +12,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
+
+#include "esfa/interface/asset.hpp"
+#include "esfa/interface/registry.hpp"
 
 namespace gcesfa::formats {
 
@@ -80,11 +84,42 @@ struct IbnkPercussionMap {
     uint32_t oscillatorCount = 0;           ///< Number of OSCT indices that follow, then a velocity region count and its regions
 };
 
-/// Swaps every scalar field of an embedded IBNK blob in place without changing its size.
-/// The size must be the real extent of the blob, such as the distance to whatever the
-/// containing archive stores next, because a few banks understate it in their header.
-/// Throws std::runtime_error on a bad magic, a version other than 1, or any access that
-/// would leave the blob.
+// Resolved key region of an instrument program.
+struct IbnkKeyRegion {
+    uint8_t highKey = 0;                    ///< Upper key bound
+    uint16_t waveId = 0;                    ///< Wave id of the first velocity region
+    float volume = 1.0f;                    ///< Region volume
+    float pitch = 1.0f;                     ///< Region pitch
+};
+
+// Resolved percussion key of a drum program.
+struct IbnkDrum {
+    bool present = false;                   ///< False when the key has no Pmap record
+    uint16_t waveId = 0;                    ///< Wave id of the first velocity region
+    float volume = 1.0f;                    ///< Key volume
+    float pitch = 1.0f;                     ///< Key pitch
+    float pan = 0.5f;                       ///< Stereo pan, 0 left to 1 right
+    uint16_t release = 0;                   ///< Release time
+};
+
+// Instrument bank program, either a key-mapped instrument or a drum kit.
+struct IbnkProgram {
+    bool percussion = false;                ///< True when built from a Perc record
+    std::vector<IbnkKeyRegion> keyRegions;  ///< Key regions in file order
+    std::vector<IbnkDrum> drums;            ///< Drum keys indexed by note
+};
+
+// Top-Level Asset Representation for IBNK blobs.
+class IbnkFile : public esfa::interface::ParsedAsset {
+public:
+    IbnkFileHeader header;                  ///< File header
+    std::vector<IbnkProgram> programs;      ///< Programs in LIST order
+    std::vector<uint8_t> data;              ///< Blob bytes
+};
+
+/// Swaps every scalar field of an embedded IBNK blob in place
 void SwapIbnkInPlace(uint8_t* data, size_t size, bool dataIsBigEndian = true);
+
+void RegisterIbnk(esfa::interface::Registry& registry);
 
 } // namespace gcesfa::formats
