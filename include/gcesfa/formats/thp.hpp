@@ -9,6 +9,7 @@
  *  - https://www.lumasworkshop.com/wiki/THP_(File_Format)
  */
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -62,11 +63,6 @@ struct ThpFrameHeader {
     uint32_t audioSize = 0;              ///< Size of audio (if there is audio in the frame)
 };
 
-// THP Video Header.
-struct ThpVideoHeader {
-    std::vector<uint8_t> imageData;      ///< Image data
-};
-
 // THP Audio Header (0x50 bytes).
 struct ThpAudioHeader {
     uint32_t channelSize = 0;            ///< Channel size
@@ -77,10 +73,32 @@ struct ThpAudioHeader {
     int16_t lPrev2 = 0;                  ///< Left channel previous 2
     int16_t rPrev1 = 0;                  ///< Right channel previous 1
     int16_t rPrev2 = 0;                  ///< Right channel previous 2
+
+    size_t ChannelBytes() const { return ((numSamples + 13) / 14) * 8; }
+};
+
+// THP Movie Frame.
+struct ThpFrame {
+    uint32_t offset = 0;                 ///< Frame header offset
+    uint32_t size = 0;                   ///< Frame size in bytes
+    uint32_t imageOffset = 0;            ///< Offset of the JPEG image data
+    uint32_t imageSize = 0;              ///< Size of the JPEG image data
+    uint32_t audioDataOffset = 0;        ///< Offset of the ADPCM data
+    uint32_t audioSize = 0;              ///< Size of the audio block
+    ThpAudioHeader audioHeader;          ///< Audio block header
 };
 
 struct ThpFile : esfa::interface::ParsedAsset {
-    std::vector<uint8_t> data;  ///<@nodoc
+    ThpHeader header;                    ///< Container header
+    ThpCompInfo components;              ///< Component table
+    ThpVideoInfo video;                  ///< Video component info
+    ThpAudioInfo audio;                  ///< Audio component info
+    std::vector<ThpFrame> frames;        ///< Movie frames
+    std::vector<uint8_t> data;           ///<@nodoc
+
+    bool HasAudio() const { return audio.channels > 0; }
+
+    std::vector<uint8_t> FrameJpeg(uint32_t index) const;
 };
 
 void RegisterThp(esfa::interface::Registry& registry);
