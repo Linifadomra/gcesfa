@@ -30,15 +30,27 @@ struct BaaCommand {
     bool byteArguments = false;         ///< True when the arguments are single bytes
 };
 
+// Audio sub-bank declared by a command of the BAA stream.
+struct BaaSubBank {
+    bool waveSystem = false;            ///< True for a WSYS blob, false for an IBNK blob
+    uint32_t id = 0;                    ///< Virtual bank id
+    uint32_t offset = 0;                ///< Blob offset inside the BAA file
+    uint32_t size = 0;                  ///< Blob size
+};
+
 // Top-Level Asset Representation for .baa files.
 class BaaFile : public esfa::interface::ParsedAsset {
 public:
     uint32_t magic = 0x41415F3C;        ///< Magic identifier 'AA_<'
     uint32_t terminator = 0x3E5F4141;   ///< Command stream terminator '>_AA'
     uint32_t payloadOffset = 0;         ///< Offset just past the terminator
-    std::vector<BaaCommand> commands;   ///< Command stream entries in file order
-    std::vector<uint8_t> payload;       ///< Sub-blob bytes, copied through unmodified
+    std::vector<BaaCommand> commands;   ///< Command stream entries
+    std::vector<BaaSubBank> subBanks;   ///< Audio sub-banks
+    std::vector<uint8_t> payload;       ///< Sub-blob bytes
 };
+
+/// Builds a BNK container holding the WSYS and IBNK sub-banks of an archive.
+std::vector<uint8_t> BuildBnkContainer(const BaaFile& baa);
 
 // Reverb / FX line configuration single channel record (0x18 bytes).
 struct Z2FxLineConfigSingle {

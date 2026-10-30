@@ -111,3 +111,41 @@ WSYS Control Wave Record (0x04 bytes).
 | 0x00 | `u32` | `waveIndex` | Wave table index, carried in the low half of the word |
 
 ---
+
+### `WsysArchive` (0xC bytes)
+
+WSYS wave archive, one per control group
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| - | `string` | `name` | Name of the .aw file holding the samples |
+| 0x00 | `u32` | `nameOffset` | Byte offset of the name inside the blob |
+| 0x04 | `u32` | `waveCountOffset` | Byte offset of the archive wave count |
+| 0x08 | `u32` | `ctrlWaveCountOffset` | Byte offset of the control wave count |
+| - | `vector<WsysWave>` | `waves` | Wave records in archive order |
+
+---
+
+### `WsysControlWave` (0x8 bytes)
+
+Control wave used by instrument banks to address a wave record.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `u32` | `id` | Wave id referenced by the instrument bank |
+| 0x04 | `u16` | `archive` | Index into WsysFile::archives |
+| 0x06 | `u16` | `record` | Index into WsysArchive::waves |
+
+---
+
+### `WsysFile` (0x1C bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `WsysHeader` | `header` | File header |
+| - | `vector<WsysArchive>` | `archives` | Wave archives in bank order |
+| - | `vector<WsysControlWave>` | `controlWaves` | Control id mappings in file order |
+| - | `vector<u8>` | `data` | Blob bytes |
+| 0x18 | `const WsysControlWave* FindControlWave(uint32_t id)` | `const` | - |
+
+---
