@@ -45,6 +45,7 @@ class CswFile : public esfa::interface::ParsedAsset {
 public:
     uint32_t fileSize = 0;
     int sampleRate = 6144;
+    bool littleEndian = false;
     std::vector<CswSoundEntry> sounds;
     std::vector<uint8_t> data;
 };
