@@ -67,6 +67,34 @@ struct BckAnk1Block {
     uint32_t transValOff = 0;               ///< Offset to translation table
 };
 
+struct BckKeyTable {
+    uint16_t maxFrame = 0;
+    uint16_t offset = 0;
+    uint16_t type = 0;
+};
+
+struct BckJointAnimation {
+    std::array<BckKeyTable, 3> scale;       ///< X, Y, Z scale track keys
+    std::array<BckKeyTable, 3> rotation;    ///< X, Y, Z rotation track keys
+    std::array<BckKeyTable, 3> translation; ///< X, Y, Z translation track keys
+};
+
+struct BckAnimation {
+    uint8_t attribute = 0;
+    uint8_t decShift = 0;
+    int16_t frameMax = 0;
+    uint16_t jointNum = 0;
+
+    std::vector<BckJointAnimation> joints;
+    std::vector<float> scaleValues;
+    std::vector<int16_t> rotationValues;
+    std::vector<float> translationValues;
+
+    float sampleScale(uint32_t joint, uint32_t axis, float frame) const;
+    float sampleRotation(uint32_t joint, uint32_t axis, float frame) const;
+    float sampleTranslation(uint32_t joint, uint32_t axis, float frame) const;
+};
+
 // Top-Level Asset Representation for .bck files.
 class BckFile : public esfa::interface::ParsedAsset {
 public:
@@ -78,6 +106,7 @@ public:
     std::vector<float> transValues;         ///< Translation table values
     std::vector<BckBlock> blocks;           ///< Raw section blocks
     std::vector<uint8_t> seAnmData;         ///< Sound animation data (SE)
+    BckAnimation animation;                 ///< Deserialized joint animation curves
 };
 
 void RegisterBck(esfa::interface::Registry& registry);

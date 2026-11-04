@@ -48,7 +48,12 @@ std::shared_ptr<gcesfa::formats::TmpkArchive> ParseTmpkToc(esfa::binary::Reader&
     for (uint32_t i = 0; i < archive->file_count; i++) {
         gcesfa::formats::TmpkFileEntry& curr = archive->files[i];
         reader.Seek(curr.name_offset, esfa::stream::SeekOffsetType::Start);
-        curr.name = reader.ReadNullString();
+        std::string name;
+        char ch;
+        while ((ch = reader.ReadChar()) != '\0') {
+            name += ch;
+        }
+        curr.name = std::move(name);
 
         reader.Seek(curr.file_offset, esfa::stream::SeekOffsetType::Start);
         reader.Read(reinterpret_cast<char*>(curr.data.data()), static_cast<int32_t>(curr.file_size));

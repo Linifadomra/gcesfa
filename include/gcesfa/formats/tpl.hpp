@@ -57,8 +57,18 @@ struct TplImageHeader {
     uint8_t unpacked = 0;       ///< Unpacked flag
 };
 
+struct TplImageEntry {
+    TplImageHeader header;
+    bool hasPalette = false;
+    TplPaletteHeader paletteHeader;
+    std::vector<uint8_t> imageData;
+    std::vector<uint8_t> paletteData;
+};
+
 struct TplFile : esfa::interface::ParsedAsset {
-    std::vector<uint8_t> data;  ///<@nodoc
+    TplHeader header;
+    std::vector<TplImageEntry> images;
+    std::vector<uint8_t> data;  ///< Raw file bytes
 };
 
 void RegisterTpl(esfa::interface::Registry& registry);

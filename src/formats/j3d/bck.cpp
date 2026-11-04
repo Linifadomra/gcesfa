@@ -28,6 +28,164 @@
 
 namespace {
 
+float HermiteInterpolate(float frame, float t0, float v0, float tan0, float t1, float v1, float tan1) {
+    if (t1 == t0) return v0;
+    const float d  = t1 - t0;
+    const float u  = (frame - t0) / d;
+    const float u2 = u * u;
+    const float u3 = u2 * u;
+    return (2 * u3 - 3 * u2 + 1) * v0 + (u3 - 2 * u2 + u) * tan0 * d + (-2 * u3 + 3 * u2) * v1 +
+           (u3 - u2) * tan1 * d;
+}
+
+template <typename T>
+bool SampleHermiteCurve(const gcesfa::formats::BckKeyTable& kt, const std::vector<T>& vals, float frame, float& out) {
+    if (kt.maxFrame == 0) return false;
+    const uint32_t perKey = kt.type == 0 ? 3 : 4;
+    const size_t start = static_cast<size_t>(kt.offset);
+    if (start + static_cast<size_t>(kt.maxFrame) * perKey > vals.size()) return false;
+
+    auto val = [&](size_t i) -> float {
+        return static_cast<float>(vals[start + i]);
+    };
+
+    const uint32_t last = kt.maxFrame - 1;
+    if (frame < val(0)) {
+        out = val(1);
+        return true;
+    }
+    if (val(last * perKey) <= frame) {
+        out = val(last * perKey + 1);
+        return true;
+    }
+
+    uint32_t off = 0;
+    uint32_t n   = kt.maxFrame;
+    while (n > 1) {
+        const uint32_t half = n / 2;
+        if (frame >= val(off + half * perKey)) {
+            off += half * perKey;
+            n -= half;
+        } else {
+            n = half;
+        }
+    }
+
+    if (kt.type == 0) {
+        out = HermiteInterpolate(frame, val(off + 0), val(off + 1), val(off + 2), val(off + 3), val(off + 4), val(off + 5));
+    } else {
+        out = HermiteInterpolate(frame, val(off + 0), val(off + 1), val(off + 3), val(off + 4), val(off + 5), val(off + 6));
+    }
+    return true;
+}
+
+void DeserializeAnk1(const uint8_t* payload, size_t size, gcesfa::formats::BckAnimation& anim) {
+    if (size < 0x1C) return;
+    using gcesfa::utils::ReadBE16;
+    using gcesfa::utils::ReadBE32;
+
+    anim.attribute = payload[0x00];
+    anim.decShift  = payload[0x01];
+    anim.frameMax  = static_cast<int16_t>(ReadBE16(payload + 0x02));
+    anim.jointNum  = ReadBE16(payload + 0x04);
+
+    uint32_t scaleCount = ReadBE32(payload + 0x08);
+    (void)scaleCount;
+
+    uint32_t tableOff = ReadBE32(payload + 0x0C);
+    uint32_t scaleOff = ReadBE32(payload + 0x10);
+    uint32_t rotOff   = ReadBE32(payload + 0x14);
+    uint32_t transOff = ReadBE32(payload + 0x18);
+
+    auto toPayloadOff = [](uint32_t o) -> size_t {
+        return o >= 8 ? static_cast<size_t>(o - 8) : 0;
+    };
+
+    size_t tableStart = toPayloadOff(tableOff);
+    size_t scaleStart = toPayloadOff(scaleOff);
+    size_t rotStart   = toPayloadOff(rotOff);
+    size_t transStart = toPayloadOff(transOff);
+
+    if (tableStart != 0 && tableStart < size) {
+        anim.joints.resize(anim.jointNum);
+        for (uint16_t j = 0; j < anim.jointNum; ++j) {
+            for (size_t axis = 0; axis < 3; ++axis) {
+                size_t base = tableStart + (static_cast<size_t>(j) * 3 + axis) * 0x12;
+                if (base + 0x12 <= size) {
+                    anim.joints[j].scale[axis] = { ReadBE16(payload + base + 0), ReadBE16(payload + base + 2), ReadBE16(payload + base + 4) };
+                    anim.joints[j].rotation[axis] = { ReadBE16(payload + base + 6), ReadBE16(payload + base + 8), ReadBE16(payload + base + 10) };
+                    anim.joints[j].translation[axis] = { ReadBE16(payload + base + 12), ReadBE16(payload + base + 14), ReadBE16(payload + base + 16) };
+                }
+            }
+        }
+    }
+
+    if (scaleStart != 0 && rotStart > scaleStart && rotStart <= size) {
+        size_t count = (rotStart - scaleStart) / 4;
+        anim.scaleValues.reserve(count);
+        for (size_t i = 0; i < count; ++i) {
+            uint32_t u = ReadBE32(payload + scaleStart + i * 4);
+            float f;
+            std::memcpy(&f, &u, sizeof(f));
+            anim.scaleValues.push_back(f);
+        }
+    }
+
+    if (rotStart != 0 && transStart > rotStart && transStart <= size) {
+        size_t count = (transStart - rotStart) / 2;
+        anim.rotationValues.reserve(count);
+        for (size_t i = 0; i < count; ++i) {
+            anim.rotationValues.push_back(static_cast<int16_t>(ReadBE16(payload + rotStart + i * 2)));
+        }
+    }
+
+    if (transStart != 0 && transStart <= size) {
+        size_t count = (size - transStart) / 4;
+        anim.translationValues.reserve(count);
+        for (size_t i = 0; i < count; ++i) {
+            uint32_t u = ReadBE32(payload + transStart + i * 4);
+            float f;
+            std::memcpy(&f, &u, sizeof(f));
+            anim.translationValues.push_back(f);
+        }
+    }
+}
+
+} // namespace
+
+namespace gcesfa::formats {
+
+float BckAnimation::sampleScale(uint32_t joint, uint32_t axis, float frame) const {
+    if (joint >= joints.size() || axis >= 3) return 1.0f;
+    float out = 1.0f;
+    if (SampleHermiteCurve(joints[joint].scale[axis], scaleValues, frame, out)) {
+        return out;
+    }
+    return 1.0f;
+}
+
+float BckAnimation::sampleRotation(uint32_t joint, uint32_t axis, float frame) const {
+    if (joint >= joints.size() || axis >= 3) return 0.0f;
+    float out = 0.0f;
+    if (SampleHermiteCurve(joints[joint].rotation[axis], rotationValues, frame, out)) {
+        return out * (3.1415926535f / 32768.0f);
+    }
+    return 0.0f;
+}
+
+float BckAnimation::sampleTranslation(uint32_t joint, uint32_t axis, float frame) const {
+    if (joint >= joints.size() || axis >= 3) return 0.0f;
+    float out = 0.0f;
+    if (SampleHermiteCurve(joints[joint].translation[axis], translationValues, frame, out)) {
+        return out;
+    }
+    return 0.0f;
+}
+
+} // namespace gcesfa::formats
+
+namespace {
+
 std::shared_ptr<esfa::interface::ParsedAsset> ParseBck(
     esfa::binary::Reader& reader,
     const esfa::interface::AssetMeta& meta,
@@ -141,6 +299,13 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBck(
         reader.Seek(seAnmOffset, esfa::stream::SeekOffsetType::Start);
         bck->seAnmData.resize(seAnmSize);
         reader.Read(reinterpret_cast<char*>(bck->seAnmData.data()), static_cast<int32_t>(seAnmSize));
+    }
+
+    for (const auto& block : bck->blocks) {
+        if (block.tag == 0x414E4B31) { // 'ANK1'
+            DeserializeAnk1(block.data.data(), block.data.size(), bck->animation);
+            break;
+        }
     }
 
     return bck;
