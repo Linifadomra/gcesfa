@@ -174,6 +174,14 @@ inline void ReadBEIndices(const uint8_t* src, std::array<int16_t, N>& dst) {
     }
 }
 
+inline uint64_t Swap64(uint64_t v) {
+#if defined(_MSC_VER)
+    return _byteswap_uint64(v);
+#else
+    return __builtin_bswap64(v);
+#endif
+}
+
 inline uint16_t ReadU16(const uint8_t* p, bool big) {
     return big ? static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8) |
                                        static_cast<uint16_t>(p[1]))

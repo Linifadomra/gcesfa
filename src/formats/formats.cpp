@@ -1,5 +1,6 @@
 #include "gcesfa/formats/formats.hpp"
 
+#include "gcesfa/formats/audio/ast.hpp"
 #include "gcesfa/formats/audio/baa.hpp"
 #include "gcesfa/formats/audio/bas.hpp"
 #include "gcesfa/formats/audio/bct.hpp"
@@ -75,6 +76,7 @@ void RegisterAll(esfa::interface::Registry& registry)
     RegisterJpa(registry);
     RegisterBfn(registry);
     RegisterBaa(registry);
+    RegisterAst(registry);
     RegisterBas(registry);
     RegisterBct(registry);
     RegisterBme(registry);

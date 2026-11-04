@@ -1,10 +1,18 @@
+/**
+ * @file bct.cpp
+ *
+ * In-place byte swapper and parser for the BCT (Binary Controller Sound Table) format.
+ */
+
 #include "gcesfa/formats/audio/bct.hpp"
+#include "gcesfa/utils/endian_utils.hpp"
 
 #include <any>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "esfa/interface/asset.hpp"
@@ -15,27 +23,33 @@
 
 namespace {
 
-uint16_t Bswap16(uint16_t value)
-{
-    return static_cast<uint16_t>((value >> 8) | (value << 8));
+using gcesfa::utils::ReadU16;
+using gcesfa::utils::ReadU32;
+using gcesfa::utils::Swap16;
+using gcesfa::utils::Swap32;
+
+inline uint16_t ReadU16BE(const uint8_t* p) {
+    return ReadU16(p, true);
 }
 
-uint32_t Bswap32(uint32_t value)
-{
-    return (value >> 24) | ((value >> 8) & 0x0000FF00u) |
-           ((value << 8) & 0x00FF0000u) | (value << 24);
+inline uint32_t ReadU32BE(const uint8_t* p) {
+    return ReadU32(p, true);
 }
 
-struct RawBctFile : esfa::interface::ParsedAsset {
-    std::vector<uint8_t> data;
-};
+std::string ReadCString(const uint8_t* data, size_t size, size_t offset) {
+    if (offset >= size) return {};
+    const char* text = reinterpret_cast<const char*>(data + offset);
+    size_t length = 0;
+    while (offset + length < size && text[length] != '\0' && length < 0x100) length++;
+    return std::string(text, length);
+}
 
 std::shared_ptr<esfa::interface::ParsedAsset> ParseBct(
     esfa::binary::Reader& reader,
     const esfa::interface::AssetMeta& meta,
     std::any& /*ctx*/)
 {
-    auto file = std::make_shared<RawBctFile>();
+    auto file = std::make_shared<gcesfa::formats::BctFile>();
     file->data.resize(meta.size);
     if (meta.size > 0) {
         reader.Seek(0, esfa::stream::SeekOffsetType::Start);
@@ -43,7 +57,46 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBct(
                     static_cast<int32_t>(meta.size));
     }
 
-    gcesfa::formats::SwapBctInPlace(file->data.data(), file->data.size());
+    if (file->data.size() < sizeof(gcesfa::formats::BctHeader)) {
+        return file;
+    }
+
+    const uint8_t* raw = file->data.data();
+    const size_t size = file->data.size();
+
+    const uint32_t soundCount = ReadU32BE(raw + 0x00);
+    const uint32_t paramOff   = ReadU32BE(raw + 0x04);
+    const uint32_t nameOff    = ReadU32BE(raw + 0x08);
+
+    if (soundCount == 0 || soundCount > 0x10000 || paramOff >= size || nameOff >= size) {
+        return file;
+    }
+
+    file->parameterTableOffset = paramOff;
+    file->nameTableOffset = nameOff;
+
+    file->entries.reserve(soundCount);
+    constexpr size_t kParamSize = sizeof(gcesfa::formats::BctParameter);
+
+    for (uint32_t i = 0; i < soundCount; ++i) {
+        const size_t pEntry = paramOff + static_cast<size_t>(i) * kParamSize;
+        if (pEntry + kParamSize > size) break;
+
+        gcesfa::formats::BctEntry entry;
+        entry.soundIndex = ReadU16BE(raw + pEntry + 0x00);
+        entry.unknown04  = ReadU16BE(raw + pEntry + 0x04);
+
+        const size_t nEntry = nameOff + static_cast<size_t>(i) * 4;
+        if (nEntry + 4 <= size) {
+            const uint32_t strOff = ReadU32BE(raw + nEntry);
+            entry.name = ReadCString(raw, size, strOff);
+            if (entry.name.empty() && strOff < size) {
+                entry.name = ReadCString(raw, size, nameOff + strOff);
+            }
+        }
+        file->entries.push_back(std::move(entry));
+    }
+
     return file;
 }
 
@@ -52,7 +105,7 @@ void ExportBct(
     std::shared_ptr<esfa::interface::ParsedAsset> asset,
     std::any& /*ctx*/)
 {
-    auto file = std::static_pointer_cast<RawBctFile>(asset);
+    auto file = std::static_pointer_cast<gcesfa::formats::BctFile>(asset);
     if (!file->data.empty()) {
         writer.Write(reinterpret_cast<char*>(file->data.data()), file->data.size());
     }
@@ -77,9 +130,9 @@ void SwapBctInPlace(uint8_t* data, size_t size)
     BctHeader header;
     std::memcpy(&header, data, sizeof(header));
 
-    const uint32_t soundCount = Bswap32(header.soundCount);
-    const uint32_t parameterTableOffset = Bswap32(header.parameterTableOffset);
-    const uint32_t nameTableOffset = Bswap32(header.nameTableOffset);
+    const uint32_t soundCount = Swap32(header.soundCount);
+    const uint32_t parameterTableOffset = Swap32(header.parameterTableOffset);
+    const uint32_t nameTableOffset = Swap32(header.nameTableOffset);
     header.soundCount = soundCount;
     header.parameterTableOffset = parameterTableOffset;
     header.nameTableOffset = nameTableOffset;
@@ -94,8 +147,8 @@ void SwapBctInPlace(uint8_t* data, size_t size)
 
         BctParameter parameter;
         std::memcpy(&parameter, data + entry, sizeof(parameter));
-        parameter.soundIndex = Bswap16(parameter.soundIndex);
-        parameter.unknown04 = Bswap16(parameter.unknown04);
+        parameter.soundIndex = Swap16(parameter.soundIndex);
+        parameter.unknown04 = Swap16(parameter.unknown04);
         std::memcpy(data + entry, &parameter, sizeof(parameter));
     }
 
@@ -108,7 +161,7 @@ void SwapBctInPlace(uint8_t* data, size_t size)
 
         uint32_t nameOffset;
         std::memcpy(&nameOffset, data + entry, 4);
-        nameOffset = Bswap32(nameOffset);
+        nameOffset = Swap32(nameOffset);
         std::memcpy(data + entry, &nameOffset, 4);
     }
 }
