@@ -3,7 +3,7 @@
 /**
  * @file csw.hpp
  *
- * Byte swapper for CSW (Controller Speaker Wave) files.
+ * Byte swapper and parser for CSW (Controller Speaker Wave) files.
  *
  * References:
  *  - https://www.lumasworkshop.com/wiki/CSW_(File_Format)
@@ -12,7 +12,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
+#include "esfa/interface/asset.hpp"
 #include "esfa/interface/registry.hpp"
 
 namespace gcesfa::formats {
@@ -28,6 +30,23 @@ struct CswSoundData {
     uint32_t waveSize = 0;   ///< Size of the wave data in bytes
     uint32_t loopStart = 0;  ///< Loop start in samples, 0xFFFF when there is no loop
     uint32_t loopEnd = 0;    ///< Loop end in samples, 0xFFFF when there is no loop
+};
+
+struct CswSoundEntry {
+    uint32_t index = 0;
+    uint32_t waveSize = 0;
+    uint32_t loopStart = 0;
+    uint32_t loopEnd = 0;
+    std::vector<int16_t> samples;
+};
+
+// Top-Level Asset Representation for .csw files.
+class CswFile : public esfa::interface::ParsedAsset {
+public:
+    uint32_t fileSize = 0;
+    int sampleRate = 6144;
+    std::vector<CswSoundEntry> sounds;
+    std::vector<uint8_t> data;
 };
 
 /// Swaps the sound offset table, every sound offset and every sound header.

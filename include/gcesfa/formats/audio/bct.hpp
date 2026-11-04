@@ -3,7 +3,7 @@
 /**
  * @file bct.hpp
  *
- * Byte swapper for BCT (Binary Controller Sound Table) files.
+ * Byte swapper and parser for BCT (Binary Controller Sound Table) files.
  *
  * Super Mario Galaxy and Galaxy 2 each ship a single BCT, spktable.bct inside
  * AudioRes/SpkRes/SpkRes.arc. It is linked to the matching csw wave bank.
@@ -15,7 +15,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <vector>
 
+#include "esfa/interface/asset.hpp"
 #include "esfa/interface/registry.hpp"
 
 namespace gcesfa::formats {
@@ -35,6 +38,21 @@ struct BctParameter {
     uint8_t unknown03 = 0;    ///< Unknown
     uint16_t unknown04 = 0;   ///< Unknown, perhaps volume
     uint16_t padding = 0;     ///< Padding
+};
+
+struct BctEntry {
+    uint16_t soundIndex = 0;
+    uint16_t unknown04 = 0;
+    std::string name;
+};
+
+// Top-Level Asset Representation for .bct files.
+class BctFile : public esfa::interface::ParsedAsset {
+public:
+    uint32_t parameterTableOffset = 0;
+    uint32_t nameTableOffset = 0;
+    std::vector<BctEntry> entries;
+    std::vector<uint8_t> data;
 };
 
 /// Swaps the header, every parameter entry and the name offsets in place.
