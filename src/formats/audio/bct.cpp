@@ -28,20 +28,50 @@ using gcesfa::utils::ReadU32;
 using gcesfa::utils::Swap16;
 using gcesfa::utils::Swap32;
 
-inline uint16_t ReadU16BE(const uint8_t* p) {
-    return ReadU16(p, true);
-}
-
-inline uint32_t ReadU32BE(const uint8_t* p) {
-    return ReadU32(p, true);
-}
-
 std::string ReadCString(const uint8_t* data, size_t size, size_t offset) {
     if (offset >= size) return {};
     const char* text = reinterpret_cast<const char*>(data + offset);
     size_t length = 0;
     while (offset + length < size && text[length] != '\0' && length < 0x100) length++;
     return std::string(text, length);
+}
+
+bool ParseTable(const uint8_t* raw, size_t size, bool little, gcesfa::formats::BctFile& out) {
+    const uint32_t soundCount = ReadU32(raw + 0x00, !little);
+    const uint32_t paramOff   = ReadU32(raw + 0x04, !little);
+    const uint32_t nameOff    = ReadU32(raw + 0x08, !little);
+
+    if (soundCount == 0 || soundCount > 0x10000 || paramOff >= size || nameOff >= size) {
+        return false;
+    }
+
+    out.parameterTableOffset = paramOff;
+    out.nameTableOffset = nameOff;
+    out.entries.clear();
+    out.entries.reserve(soundCount);
+
+    constexpr size_t kParamSize = sizeof(gcesfa::formats::BctParameter);
+
+    for (uint32_t i = 0; i < soundCount; ++i) {
+        const size_t pEntry = paramOff + static_cast<size_t>(i) * kParamSize;
+        if (pEntry + kParamSize > size) break;
+
+        gcesfa::formats::BctEntry entry;
+        entry.soundIndex = ReadU16(raw + pEntry + 0x00, !little);
+        entry.unknown04  = ReadU16(raw + pEntry + 0x04, !little);
+
+        const size_t nEntry = nameOff + static_cast<size_t>(i) * 4;
+        if (nEntry + 4 <= size) {
+            const uint32_t strOff = ReadU32(raw + nEntry, !little);
+            entry.name = ReadCString(raw, size, strOff);
+            if (entry.name.empty() && strOff < size) {
+                entry.name = ReadCString(raw, size, nameOff + strOff);
+            }
+        }
+        out.entries.push_back(std::move(entry));
+    }
+
+    return !out.entries.empty();
 }
 
 std::shared_ptr<esfa::interface::ParsedAsset> ParseBct(
@@ -64,37 +94,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBct(
     const uint8_t* raw = file->data.data();
     const size_t size = file->data.size();
 
-    const uint32_t soundCount = ReadU32BE(raw + 0x00);
-    const uint32_t paramOff   = ReadU32BE(raw + 0x04);
-    const uint32_t nameOff    = ReadU32BE(raw + 0x08);
-
-    if (soundCount == 0 || soundCount > 0x10000 || paramOff >= size || nameOff >= size) {
-        return file;
-    }
-
-    file->parameterTableOffset = paramOff;
-    file->nameTableOffset = nameOff;
-
-    file->entries.reserve(soundCount);
-    constexpr size_t kParamSize = sizeof(gcesfa::formats::BctParameter);
-
-    for (uint32_t i = 0; i < soundCount; ++i) {
-        const size_t pEntry = paramOff + static_cast<size_t>(i) * kParamSize;
-        if (pEntry + kParamSize > size) break;
-
-        gcesfa::formats::BctEntry entry;
-        entry.soundIndex = ReadU16BE(raw + pEntry + 0x00);
-        entry.unknown04  = ReadU16BE(raw + pEntry + 0x04);
-
-        const size_t nEntry = nameOff + static_cast<size_t>(i) * 4;
-        if (nEntry + 4 <= size) {
-            const uint32_t strOff = ReadU32BE(raw + nEntry);
-            entry.name = ReadCString(raw, size, strOff);
-            if (entry.name.empty() && strOff < size) {
-                entry.name = ReadCString(raw, size, nameOff + strOff);
-            }
-        }
-        file->entries.push_back(std::move(entry));
+    if (!ParseTable(raw, size, false, *file)) {
+        ParseTable(raw, size, true, *file);
     }
 
     return file;
