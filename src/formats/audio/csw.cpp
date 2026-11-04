@@ -9,9 +9,11 @@
 
 #include <algorithm>
 #include <any>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -29,9 +31,42 @@ using gcesfa::utils::Swap32;
 
 constexpr size_t kHeaderSize      = 0x08;
 constexpr size_t kSoundHeaderSize = 0x0C;
+constexpr size_t kMaxScoreSamples = 2048;
+
+struct RawSound {
+    uint32_t index = 0;
+    uint32_t waveSize = 0;
+    uint32_t loopStart = 0;
+    uint32_t loopEnd = 0;
+    size_t dataStart = 0;
+    size_t dataSize = 0;
+};
 
 inline int16_t ReadS16BE(const uint8_t* p) {
     return static_cast<int16_t>(ReadU16(p, true));
+}
+
+inline int16_t ReadS16LE(const uint8_t* p) {
+    return static_cast<int16_t>(ReadU16(p, false));
+}
+
+double SampleRoughness(const uint8_t* raw, const RawSound& sound, bool littleEndian) {
+    const size_t count = std::min(sound.dataSize / 2, kMaxScoreSamples);
+    if (count < 8) return std::numeric_limits<double>::max();
+
+    const uint8_t* samples = raw + sound.dataStart;
+    int64_t deltaSum = 0;
+    int32_t amplitude = 1;
+    int32_t previous = littleEndian ? ReadS16LE(samples) : ReadS16BE(samples);
+
+    for (size_t i = 1; i < count; ++i) {
+        const int32_t value = littleEndian ? ReadS16LE(samples + i * 2) : ReadS16BE(samples + i * 2);
+        deltaSum += std::abs(value - previous);
+        amplitude = std::max(amplitude, std::abs(value));
+        previous = value;
+    }
+
+    return static_cast<double>(deltaSum) / static_cast<double>(count - 1) / static_cast<double>(amplitude);
 }
 
 std::shared_ptr<esfa::interface::ParsedAsset> ParseCsw(
@@ -51,22 +86,29 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseCsw(
     const size_t size = file->data.size();
     if (size < kHeaderSize) return file;
 
-    file->fileSize = ReadU32(raw + 0x00, true);
-    const uint32_t soundCount = ReadU32(raw + 0x04, true);
+    bool headerLittle = false;
+    uint32_t soundCount = ReadU32(raw + 0x04, true);
     if (soundCount == 0 || soundCount > 0x10000 || size < kHeaderSize + static_cast<size_t>(soundCount) * 4) {
-        return file;
+        soundCount = ReadU32(raw + 0x04, false);
+        if (soundCount == 0 || soundCount > 0x10000 || size < kHeaderSize + static_cast<size_t>(soundCount) * 4) {
+            return file;
+        }
+        headerLittle = true;
     }
 
-    file->sounds.reserve(soundCount);
+    file->fileSize = ReadU32(raw + 0x00, !headerLittle);
+
+    std::vector<RawSound> rawSounds;
+    rawSounds.reserve(soundCount);
 
     for (uint32_t i = 0; i < soundCount; i++) {
-        const uint32_t offset = ReadU32(raw + kHeaderSize + static_cast<size_t>(i) * 4, true);
+        const uint32_t offset = ReadU32(raw + kHeaderSize + static_cast<size_t>(i) * 4, !headerLittle);
         if (offset == 0 || offset >= size || size - offset < kSoundHeaderSize) continue;
 
         const uint8_t* soundHeader = raw + offset;
-        const uint32_t waveSize  = ReadU32(soundHeader + 0x00, true);
-        const uint32_t loopStart = ReadU32(soundHeader + 0x04, true);
-        const uint32_t loopEnd   = ReadU32(soundHeader + 0x08, true);
+        const uint32_t waveSize  = ReadU32(soundHeader + 0x00, !headerLittle);
+        const uint32_t loopStart = ReadU32(soundHeader + 0x04, !headerLittle);
+        const uint32_t loopEnd   = ReadU32(soundHeader + 0x08, !headerLittle);
         const size_t dataStart   = offset + kSoundHeaderSize;
 
         const size_t available = size - dataStart;
@@ -74,17 +116,45 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseCsw(
         dataSize -= dataSize % 2;
         if (dataSize < 16) continue;
 
-        gcesfa::formats::CswSoundEntry sound;
+        RawSound sound;
         sound.index = i;
         sound.waveSize  = waveSize;
         sound.loopStart = loopStart;
         sound.loopEnd   = loopEnd;
+        sound.dataStart = dataStart;
+        sound.dataSize  = dataSize;
+        rawSounds.push_back(sound);
+    }
 
-        const size_t count = dataSize / 2;
+    if (rawSounds.empty()) return file;
+
+    double bigScore = 0.0;
+    double littleScore = 0.0;
+    int scored = 0;
+    for (const RawSound& entry : rawSounds) {
+        const double big = SampleRoughness(raw, entry, false);
+        const double little = SampleRoughness(raw, entry, true);
+        if (big == std::numeric_limits<double>::max() || little == std::numeric_limits<double>::max()) continue;
+        bigScore += big;
+        littleScore += little;
+        scored++;
+    }
+    const bool pcmLittle = (scored > 0 && littleScore < bigScore) || headerLittle;
+    file->littleEndian = pcmLittle;
+
+    file->sounds.reserve(rawSounds.size());
+    for (const RawSound& entry : rawSounds) {
+        gcesfa::formats::CswSoundEntry sound;
+        sound.index = entry.index;
+        sound.waveSize  = entry.waveSize;
+        sound.loopStart = entry.loopStart;
+        sound.loopEnd   = entry.loopEnd;
+
+        const size_t count = entry.dataSize / 2;
         sound.samples.resize(count);
-        const uint8_t* samples = raw + dataStart;
+        const uint8_t* samples = raw + entry.dataStart;
         for (size_t s = 0; s < count; s++) {
-            sound.samples[s] = ReadS16BE(samples + s * 2);
+            sound.samples[s] = pcmLittle ? ReadS16LE(samples + s * 2) : ReadS16BE(samples + s * 2);
         }
 
         file->sounds.push_back(std::move(sound));
