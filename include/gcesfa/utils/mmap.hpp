@@ -15,6 +15,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(__SWITCH__)
+#include <cstdio>
+#include <cstdlib>
 #else
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -161,6 +164,27 @@ public:
         mAlignedLength = static_cast<size_t>(mapLength);
         mAddr = static_cast<const uint8_t*>(mapped) + delta;
         mLength = static_cast<size_t>(length);
+#elif defined(__SWITCH__)
+        FILE* file = std::fopen(path.c_str(), "rb");
+        if (!file) {
+            throw std::runtime_error("MemoryMapping: failed to open file " + path.string());
+        }
+
+        void* buffer = std::malloc(static_cast<size_t>(length));
+        const bool loaded = buffer &&
+            std::fseek(file, static_cast<long>(offset), SEEK_SET) == 0 &&
+            std::fread(buffer, 1, static_cast<size_t>(length), file) == static_cast<size_t>(length);
+        std::fclose(file);
+
+        if (!loaded) {
+            std::free(buffer);
+            throw std::runtime_error("MemoryMapping: failed to read file " + path.string());
+        }
+
+        mAlignedAddr = buffer;
+        mAlignedLength = static_cast<size_t>(length);
+        mAddr = static_cast<const uint8_t*>(buffer);
+        mLength = static_cast<size_t>(length);
 #else
         int fd = ::open(path.c_str(), O_RDONLY);
         if (fd < 0) {
@@ -202,6 +226,10 @@ public:
             CloseHandle(mFileHandle);
             mFileHandle = INVALID_HANDLE_VALUE;
         }
+#elif defined(__SWITCH__)
+        std::free(mAlignedAddr);
+        mAlignedAddr = nullptr;
+        mAlignedLength = 0;
 #else
         if (mAlignedAddr && mAlignedLength > 0) {
             ::munmap(mAlignedAddr, mAlignedLength);
