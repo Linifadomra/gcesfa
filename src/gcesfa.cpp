@@ -132,6 +132,8 @@ void SwapAssets(
 
     ProgressInformation cursor = progress;
     cursor.status = SwapStatus::Incomplete;
+    cursor.processed = startIndex;
+    cursor.total = catalog.size();
     ProgressTracker::Instance().Reset(cursor);
     WriteProgressJournal(output_dir, cursor);
 
