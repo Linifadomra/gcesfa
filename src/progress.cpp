@@ -147,6 +147,12 @@ void WriteProgressJournal(const std::filesystem::path& dir, const ProgressInform
     std::filesystem::rename(tempFile, progressFile, ec);
     if (ec)
     {
+        ec.clear();
+        std::filesystem::remove(progressFile, ec);
+        std::filesystem::rename(tempFile, progressFile, ec);
+    }
+    if (ec)
+    {
         std::filesystem::copy_file(
             tempFile, progressFile,
             std::filesystem::copy_options::overwrite_existing, ec);
