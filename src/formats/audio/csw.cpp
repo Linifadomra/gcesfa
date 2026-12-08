@@ -171,6 +171,34 @@ void ExportCsw(
     auto file = std::static_pointer_cast<gcesfa::formats::CswFile>(asset);
     if (!file->data.empty()) {
         writer.Write(reinterpret_cast<char*>(file->data.data()), file->data.size());
+        return;
+    }
+
+    const uint32_t count = static_cast<uint32_t>(file->sounds.size());
+    if (count == 0) return;
+
+    const uint32_t headerSize = 8u + count * 4u;
+    std::vector<uint32_t> offsets;
+    offsets.reserve(count);
+    uint32_t cursor = headerSize;
+    for (const auto& sound : file->sounds) {
+        offsets.push_back(cursor);
+        cursor += 12u + static_cast<uint32_t>(sound.samples.size() * 2u);
+    }
+
+    writer.Write(cursor);
+    writer.Write(count);
+    for (uint32_t off : offsets) {
+        writer.Write(off);
+    }
+    for (const auto& sound : file->sounds) {
+        const uint32_t waveSize = static_cast<uint32_t>(sound.samples.size() * 2u);
+        writer.Write(waveSize);
+        writer.Write(sound.loopStart);
+        writer.Write(sound.loopEnd);
+        for (int16_t sample : sound.samples) {
+            writer.Write(static_cast<uint16_t>(sample));
+        }
     }
 }
 

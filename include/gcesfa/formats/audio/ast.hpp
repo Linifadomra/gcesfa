@@ -28,6 +28,7 @@ public:
     uint32_t loopEnd = 0;
     uint32_t blockSize = 0;
     size_t blockCount = 0;
+    std::vector<std::vector<uint8_t>> blocks;
     std::vector<uint8_t> data;
 };
 

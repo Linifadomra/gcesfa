@@ -6,6 +6,7 @@
  */
 
 #include "gcesfa/formats/audio/ast.hpp"
+#include "gcesfa/utils/writer_utils.hpp"
 #include "gcesfa/utils/endian_utils.hpp"
 
 #include <any>
@@ -78,6 +79,41 @@ void ExportAst(
     auto file = std::static_pointer_cast<gcesfa::formats::AstFile>(asset);
     if (!file->data.empty()) {
         writer.Write(reinterpret_cast<char*>(file->data.data()), file->data.size());
+        return;
+    }
+
+    uint32_t totalBlocksBytes = 0;
+    for (const auto& block : file->blocks) {
+        totalBlocksBytes += 0x20u + static_cast<uint32_t>(block.size());
+    }
+
+    const uint16_t channels = file->channels > 0 ? file->channels : 1u;
+    const uint32_t blockSize = file->blockSize > 0
+        ? file->blockSize
+        : (file->blocks.empty() ? 0u : static_cast<uint32_t>(file->blocks.front().size() / channels));
+
+    gcesfa::utils::WriteBytes(writer, "STRM", 4);
+    writer.Write(totalBlocksBytes);
+    writer.Write(file->format);
+    writer.Write(static_cast<uint16_t>(16));
+    writer.Write(channels);
+    writer.Write(file->loopFlag);
+    writer.Write(file->sampleRate);
+    writer.Write(file->totalSamples);
+    writer.Write(file->loopStart);
+    writer.Write(file->loopEnd);
+    writer.Write(blockSize);
+    writer.Write(static_cast<uint32_t>(0));
+    writer.Write(static_cast<uint16_t>(0x7F00));
+    writer.Write(static_cast<uint16_t>(0));
+    gcesfa::utils::WriteZeros(writer, 0x14);
+
+    for (const auto& block : file->blocks) {
+        const uint32_t perChannel = static_cast<uint32_t>(block.size() / channels);
+        gcesfa::utils::WriteBytes(writer, "BLCK", 4);
+        writer.Write(perChannel);
+        gcesfa::utils::WriteZeros(writer, 0x18);
+        gcesfa::utils::WriteBytes(writer, block.data(), block.size());
     }
 }
 

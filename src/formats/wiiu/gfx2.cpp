@@ -109,7 +109,7 @@ void WriteGfx2(
     ) {
     auto gfx2 = std::static_pointer_cast<gcesfa::formats::Gfx2File>(asset);
 
-    writer.Write(gfx2->header.magick);
+    writer.Write(reinterpret_cast<char*>(&gfx2->header.magick), 4);
     writer.Write(gfx2->header.header_size);
     writer.Write(gfx2->header.major_version);
     writer.Write(gfx2->header.minor_version);
@@ -119,7 +119,7 @@ void WriteGfx2(
     
     for(auto& block : gfx2->blocks)
     {
-        writer.Write(block.magick);
+        writer.Write(reinterpret_cast<char*>(&block.magick), 4);
         writer.Write(block.header_size);
         writer.Write(block.major_version);
         writer.Write(block.minor_version);

@@ -304,6 +304,97 @@ void ExportThp(
     std::any& /*ctx*/)
 {
     auto thp = std::static_pointer_cast<gcesfa::formats::ThpFile>(asset);
+    if (thp->data.empty() && !thp->frames.empty()) {
+        const bool hasAudio = thp->HasAudio();
+        const uint32_t numFrames = static_cast<uint32_t>(thp->frames.size());
+        const uint32_t compOffset = 0x30u;
+        const uint32_t compSize = 20u + 12u + (hasAudio ? 16u : 0u);
+        const uint32_t frameOffsetsOffset = compOffset + compSize;
+        const uint32_t firstFrameOffset = gcesfa::utils::Align32(frameOffsetsOffset + numFrames * 4u);
+
+        std::vector<uint32_t> frameSizes(numFrames, 0);
+        uint32_t maxFrameSize = 0;
+        uint32_t totalFramesSize = 0;
+        for (uint32_t frameIndex = 0; frameIndex < numFrames; ++frameIndex) {
+            const auto& frame = thp->frames[frameIndex];
+            const uint32_t headerSize = hasAudio ? 16u : 12u;
+            const uint32_t imagePadded = gcesfa::utils::Align32(static_cast<uint32_t>(frame.imageBytes.size()));
+            const uint32_t audioPadded =
+                hasAudio ? gcesfa::utils::Align32(static_cast<uint32_t>(frame.audioBytes.size())) : 0u;
+            const uint32_t frameSize = gcesfa::utils::Align32(headerSize + imagePadded + audioPadded);
+            frameSizes[frameIndex] = frameSize;
+            if (frameSize > maxFrameSize) maxFrameSize = frameSize;
+            totalFramesSize += frameSize;
+        }
+
+        const uint32_t lastFrameOffset = firstFrameOffset + totalFramesSize - frameSizes.back();
+        gcesfa::utils::WriteBytes(writer, "THP\0", 4);
+        writer.Write(thp->header.version != 0 ? thp->header.version : 0x00011000u);
+        writer.Write(maxFrameSize);
+        writer.Write(thp->header.maxAudioSamples);
+        writer.Write(thp->header.frameRate);
+        writer.Write(numFrames);
+        writer.Write(frameSizes.front());
+        writer.Write(totalFramesSize);
+        writer.Write(compOffset);
+        writer.Write(frameOffsetsOffset);
+        writer.Write(firstFrameOffset);
+        writer.Write(lastFrameOffset);
+
+        writer.Write(hasAudio ? 2u : 1u);
+        uint8_t compTypes[16];
+        std::memset(compTypes, 0xFF, sizeof(compTypes));
+        compTypes[0] = 0;
+        if (hasAudio) compTypes[1] = 1;
+        gcesfa::utils::WriteBytes(writer, compTypes, sizeof(compTypes));
+
+        writer.Write(thp->video.width);
+        writer.Write(thp->video.height);
+        writer.Write(thp->video.videoType);
+
+        if (hasAudio) {
+            writer.Write(thp->audio.channels);
+            writer.Write(thp->audio.sampleRate);
+            writer.Write(thp->audio.numSamples);
+            writer.Write(thp->audio.numTracks != 0 ? thp->audio.numTracks : 1u);
+        }
+
+        uint32_t relativeOffset = 0;
+        for (uint32_t frameIndex = 0; frameIndex < numFrames; ++frameIndex) {
+            writer.Write(relativeOffset);
+            relativeOffset += frameSizes[frameIndex];
+        }
+
+        gcesfa::utils::WriteZeros(writer, firstFrameOffset - (frameOffsetsOffset + numFrames * 4u));
+
+        for (uint32_t frameIndex = 0; frameIndex < numFrames; ++frameIndex) {
+            const auto& frame = thp->frames[frameIndex];
+            const uint32_t nextSize = (frameIndex + 1 < numFrames) ? frameSizes[frameIndex + 1] : frameSizes[0];
+            const uint32_t prevSize = (frameIndex > 0) ? frameSizes[frameIndex - 1] : frameSizes.back();
+            const uint32_t imageSize = static_cast<uint32_t>(frame.imageBytes.size());
+            const uint32_t imagePadded = gcesfa::utils::Align32(imageSize);
+            const uint32_t audioSize = hasAudio ? static_cast<uint32_t>(frame.audioBytes.size()) : 0u;
+            const uint32_t audioPadded = hasAudio ? gcesfa::utils::Align32(audioSize) : 0u;
+
+            writer.Write(nextSize);
+            writer.Write(prevSize);
+            writer.Write(imagePadded);
+            if (hasAudio) writer.Write(audioPadded);
+
+            gcesfa::utils::WriteBytes(writer, frame.imageBytes.data(), frame.imageBytes.size());
+            gcesfa::utils::WriteZeros(writer, imagePadded - imageSize);
+
+            if (hasAudio) {
+                gcesfa::utils::WriteBytes(writer, frame.audioBytes.data(), frame.audioBytes.size());
+                gcesfa::utils::WriteZeros(writer, audioPadded - audioSize);
+            }
+
+            const uint32_t written = (hasAudio ? 16u : 12u) + imagePadded + audioPadded;
+            gcesfa::utils::WriteZeros(writer, frameSizes[frameIndex] - written);
+        }
+        return;
+    }
+
     bool swapToLE = (writer.GetEndianness() != esfa::bit::Endianness::Big);
 
     if (swapToLE && thp->data.size() >= 0x30) {
