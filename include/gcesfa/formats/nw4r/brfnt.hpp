@@ -87,6 +87,11 @@ struct RfntCmap {
 
 class BrfntFile : public esfa::interface::ParsedAsset {
 public:
+    RfntHeader header;
+    RfntFinf finf;
+    RfntTglp tglp;
+    bool hasTglp = false;
+    std::vector<std::vector<uint8_t>> sheets;
     std::vector<uint8_t> data;  ///<@nodoc
 };
 

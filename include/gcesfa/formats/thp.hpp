@@ -86,6 +86,8 @@ struct ThpFrame {
     uint32_t audioDataOffset = 0;        ///< Offset of the ADPCM data
     uint32_t audioSize = 0;              ///< Size of the audio block
     ThpAudioHeader audioHeader;          ///< Audio block header
+    std::vector<uint8_t> imageBytes;     ///< Raw JPEG frame payload for export
+    std::vector<uint8_t> audioBytes;     ///< Raw ADPCM audio block for export
 };
 
 struct ThpFile : esfa::interface::ParsedAsset {

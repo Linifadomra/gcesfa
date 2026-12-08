@@ -41,6 +41,7 @@
 #include "gcesfa/formats/scene/gst.hpp"
 #include "gcesfa/formats/scene/kcl.hpp"
 #include "gcesfa/formats/scene/plc.hpp"
+#include "gcesfa/formats/bnr.hpp"
 #include "gcesfa/formats/tpl.hpp"
 #include "gcesfa/formats/thp.hpp"
 #include "gcesfa/formats/wiiu/gfx2.hpp"
@@ -91,6 +92,7 @@ void RegisterAll(esfa::interface::Registry& registry)
     RegisterBrfnt(registry);
     RegisterRlan(registry);
     RegisterCanm(registry);
+    RegisterBnr(registry);
     RegisterTpl(registry);
     RegisterThp(registry);
     RegisterGfx2(registry);

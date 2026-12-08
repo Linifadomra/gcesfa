@@ -542,6 +542,82 @@ void ExportWsys(
     std::any& /*ctx*/)
 {
     auto file = std::static_pointer_cast<gcesfa::formats::WsysFile>(asset);
+    if (file->data.empty() && !file->archives.empty()) {
+        const auto& archive = file->archives.front();
+        const uint32_t waveCount = static_cast<uint32_t>(archive.waves.size());
+        const uint32_t archiveBankOffset = 0x20u;
+        const uint32_t archiveOffset = archiveBankOffset + 0x0Cu;
+        const uint32_t waveRecordsOffset = archiveOffset + 0x74u + waveCount * 4u;
+        const uint32_t ctrlGroupOffset = (waveRecordsOffset + waveCount * 0x24u + 3u) & ~3u;
+        const uint32_t sceneOffset = ctrlGroupOffset + 0x10u;
+        const uint32_t cdfOffset = sceneOffset + 0x10u;
+        const uint32_t ctrlWaveBase = cdfOffset + 0x08u + waveCount * 4u;
+        const uint32_t wsysSize = gcesfa::utils::Align32(ctrlWaveBase + waveCount * 4u);
+
+        gcesfa::utils::WriteBytes(writer, "WSYS", 4);
+        writer.Write(wsysSize);
+        writer.Write(file->header.id);
+        writer.Write(static_cast<uint32_t>(0));
+        writer.Write(archiveBankOffset);
+        writer.Write(ctrlGroupOffset);
+        gcesfa::utils::WriteZeros(writer, archiveBankOffset - 0x18u);
+
+        gcesfa::utils::WriteBytes(writer, "WINF", 4);
+        writer.Write(static_cast<uint32_t>(1));
+        writer.Write(archiveOffset);
+
+        char nameBuffer[0x70] = {};
+        const size_t nameLength = std::min<size_t>(archive.name.size(), sizeof(nameBuffer) - 1);
+        if (nameLength > 0) std::memcpy(nameBuffer, archive.name.data(), nameLength);
+        writer.Write(nameBuffer, sizeof(nameBuffer));
+        writer.Write(waveCount);
+        for (uint32_t waveIndex = 0; waveIndex < waveCount; ++waveIndex) {
+            writer.Write(waveRecordsOffset + waveIndex * 0x24u);
+        }
+
+        for (const auto& wave : archive.waves) {
+            writer.Write(wave.unknown00);
+            writer.Write(wave.format);
+            writer.Write(wave.baseKey);
+            writer.Write(wave.padding);
+            writer.Write(wave.sampleRate);
+            writer.Write(wave.awStart);
+            writer.Write(wave.awEnd);
+            writer.Write(wave.loopFlags);
+            writer.Write(wave.loopStart);
+            writer.Write(wave.loopEnd);
+            writer.Write(wave.sampleCount);
+            writer.Write(static_cast<uint16_t>(wave.lastPredictor));
+            writer.Write(static_cast<uint16_t>(wave.penultimatePredictor));
+        }
+        gcesfa::utils::WriteZeros(writer, ctrlGroupOffset - (waveRecordsOffset + waveCount * 0x24u));
+
+        gcesfa::utils::WriteBytes(writer, "WBCT", 4);
+        writer.Write(static_cast<uint32_t>(0));
+        writer.Write(static_cast<uint32_t>(1));
+        writer.Write(sceneOffset);
+
+        gcesfa::utils::WriteBytes(writer, "SCNE", 4);
+        writer.Write(static_cast<uint32_t>(0));
+        writer.Write(static_cast<uint32_t>(0));
+        writer.Write(cdfOffset);
+
+        gcesfa::utils::WriteBytes(writer, "C-DF", 4);
+        writer.Write(waveCount);
+        for (uint32_t waveIndex = 0; waveIndex < waveCount; ++waveIndex) {
+            writer.Write(ctrlWaveBase + waveIndex * 4u);
+        }
+        for (uint32_t waveIndex = 0; waveIndex < waveCount; ++waveIndex) {
+            const uint16_t waveId = (waveIndex < file->controlWaves.size())
+                ? static_cast<uint16_t>(file->controlWaves[waveIndex].id)
+                : static_cast<uint16_t>(waveIndex);
+            writer.Write(waveId);
+            writer.Write(static_cast<uint16_t>(0));
+        }
+        gcesfa::utils::WriteZeros(writer, wsysSize - (ctrlWaveBase + waveCount * 4u));
+        return;
+    }
+
     std::vector<uint8_t> bytes = file->data;
 
     if (!bytes.empty() && writer.GetEndianness() == esfa::bit::Endianness::Big) {
