@@ -1,7 +1,9 @@
 #include "gcesfa/formats/j3d/j3d.hpp"
 #include "gcesfa/logger.hpp"
+#include "gcesfa/utils/writer_utils.hpp"
 
 #include <algorithm>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -671,10 +673,115 @@ private:
 
 namespace gcesfa::formats {
 
+bool ParseJ3DAnimContainer(const uint8_t* data, size_t size, J3DAnimContainer& out)
+{
+    out = J3DAnimContainer{};
+    if (data == nullptr || size < 0x20) return false;
+    if (std::memcmp(data, "J3D1", 4) != 0 && std::memcmp(data, "J3D2", 4) != 0) return false;
+
+    out.magic1 = gcesfa::utils::ReadBE32(data + 0x00);
+    out.magic2 = gcesfa::utils::ReadBE32(data + 0x04);
+    const uint32_t blockNum = gcesfa::utils::ReadBE32(data + 0x0C);
+    if (blockNum == 0 || blockNum > 64) return false;
+    std::memcpy(out.svnRevision.data(), data + 0x10, 16);
+
+    size_t cursor = 0x20;
+    for (uint32_t blockIndex = 0; blockIndex < blockNum && cursor + 8 <= size; ++blockIndex) {
+        const uint32_t tag = gcesfa::utils::ReadBE32(data + cursor);
+        const uint32_t blockSize = gcesfa::utils::ReadBE32(data + cursor + 4);
+        if (blockSize < 8) return false;
+
+        const uint8_t* payload = data + cursor + 8;
+        const size_t available = size - (cursor + 8);
+        const size_t payloadSize = std::min<size_t>(blockSize - 8, available);
+
+        J3DAnimBlock block;
+        block.tag = tag;
+        block.declaredSize = blockSize;
+        if (payloadSize >= 4) {
+            block.hasHeader = true;
+            block.loopMode = payload[0];
+            block.duration = gcesfa::utils::ReadBE16(payload + 2);
+        }
+        block.payload.assign(payload, payload + payloadSize);
+        out.blocks.push_back(std::move(block));
+        cursor += blockSize;
+    }
+
+    return !out.blocks.empty();
+}
+
+bool SerializeJ3DAnimContainer(const J3DAnimContainer& container, std::vector<uint8_t>& out)
+{
+    out.clear();
+    if (container.blocks.empty()) return false;
+
+    auto pushBE32 = [](std::vector<uint8_t>& dst, uint32_t value) {
+        dst.push_back(static_cast<uint8_t>((value >> 24) & 0xFFu));
+        dst.push_back(static_cast<uint8_t>((value >> 16) & 0xFFu));
+        dst.push_back(static_cast<uint8_t>((value >> 8) & 0xFFu));
+        dst.push_back(static_cast<uint8_t>(value & 0xFFu));
+    };
+
+    std::vector<uint8_t> body;
+    for (const J3DAnimBlock& block : container.blocks) {
+        std::vector<uint8_t> payload = block.payload;
+        if (block.hasHeader && payload.size() >= 4) {
+            payload[0] = block.loopMode;
+            payload[2] = static_cast<uint8_t>((block.duration >> 8) & 0xFFu);
+            payload[3] = static_cast<uint8_t>(block.duration & 0xFFu);
+        }
+        const uint32_t blockSize = (block.declaredSize >= 8u)
+            ? block.declaredSize
+            : static_cast<uint32_t>(8u + payload.size());
+        pushBE32(body, block.tag);
+        pushBE32(body, blockSize);
+        body.insert(body.end(), payload.begin(), payload.end());
+    }
+
+    const uint32_t totalSize = static_cast<uint32_t>(0x20u + body.size());
+    out.reserve(totalSize);
+    pushBE32(out, container.magic1);
+    pushBE32(out, container.magic2);
+    pushBE32(out, totalSize);
+    pushBE32(out, static_cast<uint32_t>(container.blocks.size()));
+    out.insert(out.end(), container.svnRevision.begin(), container.svnRevision.end());
+    out.insert(out.end(), body.begin(), body.end());
+    return true;
+}
+
 void SwapJ3DBlockInPlace(uint32_t tag, uint8_t* payload, size_t payloadSize)
 {
     if (payload == nullptr || payloadSize == 0) return;
     J3DBlockSwapper(payload, payloadSize).Run(tag);
+}
+
+void SwapJ3DFileInPlace(uint8_t* data, size_t size)
+{
+    if (data == nullptr || size < 0x20) return;
+    if (std::memcmp(data, "J3D2", 4) != 0) return;
+
+    auto swapU32 = [](uint8_t* ptr) {
+        std::swap(ptr[0], ptr[3]);
+        std::swap(ptr[1], ptr[2]);
+    };
+
+    const uint32_t blockNum = gcesfa::utils::ReadBE32(data + 0x0C);
+    swapU32(data + 0x00);
+    swapU32(data + 0x04);
+    swapU32(data + 0x08);
+    swapU32(data + 0x0C);
+
+    size_t cursor = 0x20;
+    for (uint32_t blockIndex = 0; blockIndex < blockNum && cursor + 8 <= size; ++blockIndex) {
+        const uint32_t tag = gcesfa::utils::ReadBE32(data + cursor);
+        const uint32_t blockSize = gcesfa::utils::ReadBE32(data + cursor + 4);
+        if (blockSize < 8 || cursor + blockSize > size) break;
+        swapU32(data + cursor);
+        swapU32(data + cursor + 4);
+        SwapJ3DBlockInPlace(tag, data + cursor + 8, blockSize - 8);
+        cursor += blockSize;
+    }
 }
 
 } // namespace gcesfa::formats

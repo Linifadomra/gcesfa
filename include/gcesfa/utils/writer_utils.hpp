@@ -26,26 +26,42 @@ namespace gcesfa::utils {
 // TODO: fix for big endian :p
 
 inline void WriteFourCC(esfa::binary::Writer& writer, uint32_t tag) {
-    char bytes[4] = {
-        static_cast<char>(tag & 0xFF),
-        static_cast<char>((tag >> 8) & 0xFF),
-        static_cast<char>((tag >> 16) & 0xFF),
-        static_cast<char>((tag >> 24) & 0xFF)
-    };
+    char bytes[4];
+    if (writer.GetEndianness() == esfa::bit::Endianness::Big) {
+        bytes[0] = static_cast<char>((tag >> 24) & 0xFF);
+        bytes[1] = static_cast<char>((tag >> 16) & 0xFF);
+        bytes[2] = static_cast<char>((tag >> 8) & 0xFF);
+        bytes[3] = static_cast<char>(tag & 0xFF);
+    } else {
+        bytes[0] = static_cast<char>(tag & 0xFF);
+        bytes[1] = static_cast<char>((tag >> 8) & 0xFF);
+        bytes[2] = static_cast<char>((tag >> 16) & 0xFF);
+        bytes[3] = static_cast<char>((tag >> 24) & 0xFF);
+    }
     writer.Write(bytes, 4);
 }
 
 inline void WriteEightCC(esfa::binary::Writer& writer, uint64_t magic) {
-    char bytes[8] = {
-        static_cast<char>(magic & 0xFF),
-        static_cast<char>((magic >> 8) & 0xFF),
-        static_cast<char>((magic >> 16) & 0xFF),
-        static_cast<char>((magic >> 24) & 0xFF),
-        static_cast<char>((magic >> 32) & 0xFF),
-        static_cast<char>((magic >> 40) & 0xFF),
-        static_cast<char>((magic >> 48) & 0xFF),
-        static_cast<char>((magic >> 56) & 0xFF)
-    };
+    char bytes[8];
+    if (writer.GetEndianness() == esfa::bit::Endianness::Big) {
+        bytes[0] = static_cast<char>((magic >> 56) & 0xFF);
+        bytes[1] = static_cast<char>((magic >> 48) & 0xFF);
+        bytes[2] = static_cast<char>((magic >> 40) & 0xFF);
+        bytes[3] = static_cast<char>((magic >> 32) & 0xFF);
+        bytes[4] = static_cast<char>((magic >> 24) & 0xFF);
+        bytes[5] = static_cast<char>((magic >> 16) & 0xFF);
+        bytes[6] = static_cast<char>((magic >> 8) & 0xFF);
+        bytes[7] = static_cast<char>(magic & 0xFF);
+    } else {
+        bytes[0] = static_cast<char>(magic & 0xFF);
+        bytes[1] = static_cast<char>((magic >> 8) & 0xFF);
+        bytes[2] = static_cast<char>((magic >> 16) & 0xFF);
+        bytes[3] = static_cast<char>((magic >> 24) & 0xFF);
+        bytes[4] = static_cast<char>((magic >> 32) & 0xFF);
+        bytes[5] = static_cast<char>((magic >> 40) & 0xFF);
+        bytes[6] = static_cast<char>((magic >> 48) & 0xFF);
+        bytes[7] = static_cast<char>((magic >> 56) & 0xFF);
+    }
     writer.Write(bytes, 8);
 }
 
@@ -57,6 +73,15 @@ inline T Align32(T val) {
 inline void WriteBytes(esfa::binary::Writer& writer, const void* data, size_t size) {
     if (size > 0 && data != nullptr) {
         writer.Write(const_cast<char*>(reinterpret_cast<const char*>(data)), size);
+    }
+}
+
+inline void WriteZeros(esfa::binary::Writer& writer, size_t count) {
+    static constexpr char kZeroChunk[64] = {};
+    while (count > 0) {
+        const size_t step = count < sizeof(kZeroChunk) ? count : sizeof(kZeroChunk);
+        writer.Write(const_cast<char*>(kZeroChunk), step);
+        count -= step;
     }
 }
 

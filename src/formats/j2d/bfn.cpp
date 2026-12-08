@@ -196,8 +196,6 @@ void ExportBfn(
 {
     auto bfn = std::static_pointer_cast<gcesfa::formats::BfnFile>(asset);
 
-    writer.SetEndianness(esfa::bit::Endianness::Native);
-
     // 1. Calculate aligned block sizes and total file size
     uint32_t totalFileSize = kBfnHeaderSize;
     std::vector<uint32_t> blockSizes;
