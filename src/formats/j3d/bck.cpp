@@ -14,6 +14,7 @@
 #include "gcesfa/utils/error_utils.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -43,6 +44,10 @@ bool SampleHermiteCurve(const gcesfa::formats::BckKeyTable& kt, const std::vecto
     if (kt.maxFrame == 0) return false;
     const uint32_t perKey = kt.type == 0 ? 3 : 4;
     const size_t start = static_cast<size_t>(kt.offset);
+    if (kt.maxFrame == 1 && start < vals.size()) {
+        out = static_cast<float>(vals[start]);
+        return true;
+    }
     if (start + static_cast<size_t>(kt.maxFrame) * perKey > vals.size()) return false;
 
     auto val = [&](size_t i) -> float {
@@ -89,8 +94,9 @@ void DeserializeAnk1(const uint8_t* payload, size_t size, gcesfa::formats::BckAn
     anim.frameMax  = static_cast<int16_t>(ReadBE16(payload + 0x02));
     anim.jointNum  = ReadBE16(payload + 0x04);
 
-    uint32_t scaleCount = ReadBE32(payload + 0x08);
-    (void)scaleCount;
+    const size_t scaleCount = ReadBE16(payload + 0x06);
+    const size_t rotCount = ReadBE16(payload + 0x08);
+    const size_t transCount = ReadBE16(payload + 0x0A);
 
     uint32_t tableOff = ReadBE32(payload + 0x0C);
     uint32_t scaleOff = ReadBE32(payload + 0x10);
@@ -121,7 +127,7 @@ void DeserializeAnk1(const uint8_t* payload, size_t size, gcesfa::formats::BckAn
     }
 
     if (scaleStart != 0 && rotStart > scaleStart && rotStart <= size) {
-        size_t count = (rotStart - scaleStart) / 4;
+        const size_t count = std::min(scaleCount, (rotStart - scaleStart) / 4);
         anim.scaleValues.reserve(count);
         for (size_t i = 0; i < count; ++i) {
             uint32_t u = ReadBE32(payload + scaleStart + i * 4);
@@ -132,7 +138,7 @@ void DeserializeAnk1(const uint8_t* payload, size_t size, gcesfa::formats::BckAn
     }
 
     if (rotStart != 0 && transStart > rotStart && transStart <= size) {
-        size_t count = (transStart - rotStart) / 2;
+        const size_t count = std::min(rotCount, (transStart - rotStart) / 2);
         anim.rotationValues.reserve(count);
         for (size_t i = 0; i < count; ++i) {
             anim.rotationValues.push_back(static_cast<int16_t>(ReadBE16(payload + rotStart + i * 2)));
@@ -140,7 +146,7 @@ void DeserializeAnk1(const uint8_t* payload, size_t size, gcesfa::formats::BckAn
     }
 
     if (transStart != 0 && transStart <= size) {
-        size_t count = (size - transStart) / 4;
+        const size_t count = std::min(transCount, (size - transStart) / 4);
         anim.translationValues.reserve(count);
         for (size_t i = 0; i < count; ++i) {
             uint32_t u = ReadBE32(payload + transStart + i * 4);
@@ -168,7 +174,7 @@ float BckAnimation::sampleRotation(uint32_t joint, uint32_t axis, float frame) c
     if (joint >= joints.size() || axis >= 3) return 0.0f;
     float out = 0.0f;
     if (SampleHermiteCurve(joints[joint].rotation[axis], rotationValues, frame, out)) {
-        return out * (3.1415926535f / 32768.0f);
+        return std::ldexp(out * (3.1415926535f / 32768.0f), decShift);
     }
     return 0.0f;
 }
