@@ -23,6 +23,17 @@ namespace {
 
 using namespace gcesfa::test;
 
+void CheckBigEndianExport(esfa::interface::Registry& registry, const char* type,
+                          const std::shared_ptr<esfa::interface::ParsedAsset>& asset,
+                          const std::vector<uint8_t>& expected, std::any& ctx)
+{
+    auto stream = std::make_shared<esfa::stream::MemoryStream>();
+    esfa::binary::Writer writer(stream);
+    writer.SetEndianness(esfa::bit::Endianness::Big);
+    registry.Export(type, writer, asset, ctx);
+    writer.Close();
+    assert(stream->GetBuffer() == expected);
+}
 
 std::vector<uint8_t> CreateSyntheticJpc()
 {
@@ -90,10 +101,10 @@ std::vector<uint8_t> CreateSyntheticJpa()
 
     // Standalone JPA Resource Header (8 bytes)
     PushU16BE(buf, 0x0042); // resourceId
-    PushU16BE(buf, 1);      // numBlocks = 1 (BEM1)
+    PushU16BE(buf, 2);
     PushU8(buf, 0);         // fieldBlockNum
     PushU8(buf, 0);         // keyBlockNum
-    PushU8(buf, 0);         // tdb1Num
+    PushU8(buf, 1);
     PushU8(buf, 0);         // padding
 
     // BEM1 block (32 bytes)
@@ -102,6 +113,11 @@ std::vector<uint8_t> CreateSyntheticJpa()
     for (int i = 0; i < 24; ++i) {
         PushU8(buf, static_cast<uint8_t>(i + 1));
     }
+
+    PushTagBE(buf, "TDB1");
+    PushU32BE(buf, 12);
+    PushU16BE(buf, 0x1234);
+    PushU16BE(buf, 0);
 
     return buf;
 }
@@ -200,6 +216,7 @@ int main()
             const auto& exportedJpcBytes = jpcOutStream->GetBuffer();
             assert(!exportedJpcBytes.empty());
             assert(exportedJpcBytes.size() == syntheticJpc.size());
+            CheckBigEndianExport(registry, "jpc", parsedJpc, syntheticJpc, ctx);
         }
 
         // 2. Test JPAC1-00 Parsing and Export
@@ -234,6 +251,7 @@ int main()
             const auto& exportedJpcBytes = jpcOutStream->GetBuffer();
             assert(!exportedJpcBytes.empty());
             assert(exportedJpcBytes.size() == syntheticJpc100.size());
+            CheckBigEndianExport(registry, "jpc", parsedJpc, syntheticJpc100, ctx);
         }
 
         // 3. Test Standalone JPA Parsing and Export
@@ -249,7 +267,9 @@ int main()
 
             auto jpa = std::static_pointer_cast<gcesfa::formats::JpaFile>(parsedJpa);
             assert(jpa->resource.resourceId == 0x0042);
-            assert(jpa->resource.blocks.size() == 1);
+            assert(jpa->resource.blocks.size() == 2);
+            const auto& indices = jpa->resource.blocks[1].data;
+            assert(indices.size() == 4 && indices[0] == 0x34 && indices[1] == 0x12);
             assert(jpa->resource.blocks[0].tag == 0x42454D31);
 
             auto jpaOutStream = std::make_shared<esfa::stream::MemoryStream>();
@@ -262,6 +282,7 @@ int main()
             const auto& exportedJpaBytes = jpaOutStream->GetBuffer();
             assert(!exportedJpaBytes.empty());
             assert(exportedJpaBytes.size() == syntheticJpa.size());
+            CheckBigEndianExport(registry, "jpa", parsedJpa, syntheticJpa, ctx);
         }
 
         std::cout << "test_jpc: Synthetic JPC and JPA tests passed successfully!\n";

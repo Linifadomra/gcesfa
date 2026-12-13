@@ -22,11 +22,13 @@
 #include "esfa/processing/binary/reader.hpp"
 #include "esfa/processing/binary/writer.hpp"
 #include "esfa/processing/stream/stream.hpp"
+#include "gcesfa/utils/endian_utils.hpp"
 #include "gcesfa/utils/error_utils.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
 
 namespace {
 
+using esfa::bit::Endianness;
 using gcesfa::utils::WriteFourCC;
 using gcesfa::utils::Align32;
 
@@ -54,12 +56,12 @@ public:
     {
     }
 
-    void Run(uint32_t tag)
+    void Run(uint32_t tag, Endianness source)
     {
         switch (tag)
         {
         case kTagBem1: SwapDynamics(); break;
-        case kTagBsp1: SwapBaseShape(); break;
+        case kTagBsp1: SwapBaseShape(source); break;
         case kTagEsp1: SwapExtraShape(); break;
         case kTagSsp1: SwapChildShape(); break;
         case kTagEtx1: SwapExTexShape(); break;
@@ -82,21 +84,6 @@ private:
     uint8_t PeekU8(size_t offset) const
     {
         return mData[offset - kJpaBlockHeaderSize];
-    }
-
-    uint16_t PeekU16(size_t offset) const
-    {
-        const size_t i = offset - kJpaBlockHeaderSize;
-        return static_cast<uint16_t>((static_cast<uint32_t>(mData[i]) << 8) | mData[i + 1]);
-    }
-
-    uint32_t PeekU32(size_t offset) const
-    {
-        const size_t i = offset - kJpaBlockHeaderSize;
-        return (static_cast<uint32_t>(mData[i + 0]) << 24) |
-               (static_cast<uint32_t>(mData[i + 1]) << 16) |
-               (static_cast<uint32_t>(mData[i + 2]) << 8) |
-                static_cast<uint32_t>(mData[i + 3]);
     }
 
     void SwapU32(size_t offset)
@@ -140,13 +127,13 @@ private:
         SwapU16Count(0x68, 8);
     }
 
-    void SwapBaseShape()
+    void SwapBaseShape(Endianness source)
     {
         if (!Fits(0x08, 0x2C)) return;
 
-        const uint32_t flags = PeekU32(0x08);
-        const uint16_t prmAnmOffset = PeekU16(0x0C);
-        const uint16_t envAnmOffset = PeekU16(0x0E);
+        const uint32_t flags = gcesfa::utils::ReadU32(mData, source == Endianness::Big);
+        const uint16_t prmAnmOffset = gcesfa::utils::ReadU16(mData + 4, source == Endianness::Big);
+        const uint16_t envAnmOffset = gcesfa::utils::ReadU16(mData + 6, source == Endianness::Big);
         const uint8_t colorFlags = PeekU8(0x21);
         const uint8_t prmAnmKeyNum = PeekU8(0x22);
         const uint8_t envAnmKeyNum = PeekU8(0x23);
@@ -236,10 +223,10 @@ private:
     uint8_t mTexIdxNum;
 };
 
-void SwapJpaBlockInPlace(uint32_t tag, uint8_t* payload, size_t payloadSize, uint8_t texIdxNum)
+void SwapJpaBlockInPlace(uint32_t tag, uint8_t* payload, size_t payloadSize, uint8_t texIdxNum, Endianness source)
 {
     if (payload == nullptr || payloadSize == 0) return;
-    JpaBlockSwapper(payload, payloadSize, texIdxNum).Run(tag);
+    JpaBlockSwapper(payload, payloadSize, texIdxNum).Run(tag, source);
 }
 
 void SwapResTimgInPlace(uint8_t* data, size_t size)
@@ -331,7 +318,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
             block.data.resize(payloadSize);
             if (payloadSize > 0) {
                 reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
-                SwapJpaBlockInPlace(block.tag, block.data.data(), payloadSize, res.tdb1Num);
+                SwapJpaBlockInPlace(block.tag, block.data.data(), payloadSize, res.tdb1Num, Endianness::Big);
             }
             currentOffset += block.size;
             res.blocks.push_back(std::move(block));
@@ -381,6 +368,44 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpc(
     return jpc;
 }
 
+template <typename Swap>
+void WritePayload(esfa::binary::Writer& writer, const std::vector<uint8_t>& data, Swap swap)
+{
+    if (writer.GetEndianness() == Endianness::Little) {
+        gcesfa::utils::WriteBytes(writer, data.data(), data.size());
+        return;
+    }
+
+    auto swapped = data;
+    swap(swapped.data(), swapped.size());
+    gcesfa::utils::WriteBytes(writer, swapped.data(), swapped.size());
+}
+
+void WriteJpaResource(esfa::binary::Writer& writer, const gcesfa::formats::JpaResource& res, bool isV1)
+{
+    if (isV1) {
+        if (res.rawHeader.empty()) {
+            gcesfa::utils::WriteZeros(writer, 32);
+        } else {
+            gcesfa::utils::WriteBytes(writer, res.rawHeader.data(), res.rawHeader.size());
+        }
+    } else {
+        writer.Write(res.resourceId);
+        writer.Write(static_cast<uint16_t>(res.blocks.size()));
+        writer.Write(res.fieldBlockNum);
+        writer.Write(res.keyBlockNum);
+        writer.Write(res.tdb1Num);
+        writer.Write(res.padding);
+    }
+
+    for (const auto& block : res.blocks) {
+        WriteFourCC(writer, block.tag);
+        writer.Write(static_cast<uint32_t>(kJpaBlockHeaderSize + block.data.size()));
+        WritePayload(writer, block.data, [&](uint8_t* data, size_t size) {
+            SwapJpaBlockInPlace(block.tag, data, size, res.tdb1Num, Endianness::Little);
+        });
+    }
+}
 
 void ExportJpc(
     esfa::binary::Writer& writer,
@@ -415,30 +440,7 @@ void ExportJpc(
 
     // 3. Write Particles
     for (const auto& res : jpc->particles) {
-        if (isV1) {
-            if (!res.rawHeader.empty()) {
-                writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(res.rawHeader.data())), res.rawHeader.size());
-            } else {
-                std::vector<char> defHdr(32, 0);
-                writer.Write(defHdr.data(), defHdr.size());
-            }
-        } else {
-            writer.Write(res.resourceId);
-            writer.Write(static_cast<uint16_t>(res.blocks.size()));
-            writer.Write(res.fieldBlockNum);
-            writer.Write(res.keyBlockNum);
-            writer.Write(res.tdb1Num);
-            writer.Write(res.padding);
-        }
-
-        for (const auto& block : res.blocks) {
-            uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
-            WriteFourCC(writer, block.tag);
-            writer.Write(blockSize);
-            if (!block.data.empty()) {
-                writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(block.data.data())), block.data.size());
-            }
-        }
+        WriteJpaResource(writer, res, isV1);
     }
 
     // 4. Align if needed
@@ -464,9 +466,7 @@ void ExportJpc(
         writer.Write(nameBuf, 20);
 
         // Texture data payload
-        if (!tex.data.empty()) {
-            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(tex.data.data())), tex.data.size());
-        }
+        WritePayload(writer, tex.data, SwapResTimgInPlace);
     }
 }
 
@@ -505,7 +505,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseJpa(
         block.data.resize(payloadSize);
         if (payloadSize > 0) {
             reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
-            SwapJpaBlockInPlace(block.tag, block.data.data(), payloadSize, res.tdb1Num);
+            SwapJpaBlockInPlace(block.tag, block.data.data(), payloadSize, res.tdb1Num, Endianness::Big);
         }
         res.blocks.push_back(std::move(block));
     }
@@ -519,23 +519,7 @@ void ExportJpa(
     std::any& /*ctx*/)
 {
     auto jpa = std::static_pointer_cast<gcesfa::formats::JpaFile>(asset);
-    const auto& res = jpa->resource;
-
-    writer.Write(res.resourceId);
-    writer.Write(static_cast<uint16_t>(res.blocks.size()));
-    writer.Write(res.fieldBlockNum);
-    writer.Write(res.keyBlockNum);
-    writer.Write(res.tdb1Num);
-    writer.Write(res.padding);
-
-    for (const auto& block : res.blocks) {
-        uint32_t blockSize = 8 + static_cast<uint32_t>(block.data.size());
-        WriteFourCC(writer, block.tag);
-        writer.Write(blockSize);
-        if (!block.data.empty()) {
-            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(block.data.data())), block.data.size());
-        }
-    }
+    WriteJpaResource(writer, jpa->resource, false);
 }
 
 } // namespace

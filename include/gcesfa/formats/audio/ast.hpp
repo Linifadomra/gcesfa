@@ -7,6 +7,7 @@
  *
  */
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -28,7 +29,11 @@ public:
     uint32_t loopEnd = 0;
     uint32_t blockSize = 0;
     size_t blockCount = 0;
-    std::vector<std::vector<uint8_t>> blocks;
+    struct Block {
+        std::array<int16_t, 12> history{};
+        std::vector<uint8_t> data;
+    };
+    std::vector<Block> blocks;
     std::vector<uint8_t> data;
 };
 
