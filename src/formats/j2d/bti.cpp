@@ -94,8 +94,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBti(
     bti->doEdgeLOD         = reader.ReadUByte();
     bti->biasClamp         = reader.ReadUByte();
     bti->maxAnisotropy     = reader.ReadUByte();
-    bti->magFilter         = reader.ReadUByte();
     bti->minFilter         = reader.ReadUByte();
+    bti->magFilter         = reader.ReadUByte();
     bti->minLOD            = static_cast<int8_t>(reader.ReadUByte());
     bti->maxLOD            = static_cast<int8_t>(reader.ReadUByte());
     bti->imageCount        = reader.ReadUByte();
@@ -148,8 +148,8 @@ void ExportBti(
     writer.Write(bti->doEdgeLOD);
     writer.Write(bti->biasClamp);
     writer.Write(bti->maxAnisotropy);
-    writer.Write(bti->magFilter);
     writer.Write(bti->minFilter);
+    writer.Write(bti->magFilter);
     writer.Write(static_cast<uint8_t>(bti->minLOD));
     writer.Write(static_cast<uint8_t>(bti->maxLOD));
     writer.Write(bti->imageCount);

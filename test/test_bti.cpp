@@ -8,6 +8,7 @@
 //  4. Preserve opaque image/padding bytes.
 
 #include <cassert>
+#include <cstring>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -37,7 +38,7 @@ constexpr std::uint32_t kPaletteOffset = 0x4D;
 
 [[maybe_unused]] constexpr std::size_t kHeaderSize = 0x20;
 constexpr std::size_t kImageDataSize = 32;
-constexpr std::size_t kPaletteDataSize = 3;
+constexpr std::size_t kPaletteDataSize = 6;
 constexpr std::size_t kTotalFileSize = 83;
 
 [[maybe_unused]] constexpr std::size_t kImagePaddingOffset = 0x20;
@@ -61,7 +62,7 @@ const std::uint8_t kTestBtiBytes[kTotalFileSize] = {
     // Header: 0x00 - 0x1F
     0x09, 0x00, 0x00, 0x08, 0x00, 0x04, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x4D,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
     0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x28,
 
     // Padding: 0x20 - 0x27
@@ -138,6 +139,8 @@ int main()
         assert(beBti->width == 8);
         assert(beBti->height == 4);
         assert(beBti->imageCount == 1);
+        assert(beBti->minFilter == 0);
+        assert(beBti->magFilter == 1);
 
         assert(beBti->dataOffset == kDataOffset);
         assert(beBti->paletteOffset == kPaletteOffset);
@@ -154,17 +157,7 @@ int main()
 
         assert(beBti->paletteData.size() == kPaletteDataSize);
 
-        // Palette:
-        //
-        // 0x1234
-        // 0x5678
-        // 0x9ABC
-        //
-        // stored as BE bytes.
-
-        assert(beBti->paletteData[0] == 0x1234);
-        assert(beBti->paletteData[1] == 0x5678);
-        assert(beBti->paletteData[2] == 0x9ABC);
+        assert(std::memcmp(beBti->paletteData.data(), kTestBtiBytes + kPaletteOffset, kPaletteDataSize) == 0);
 
         auto outFileStream =
             std::make_shared<esfa::stream::FileStream>(
@@ -192,6 +185,7 @@ int main()
 
         assert(beBytes.size() == kTotalFileSize);
         assert(leBytes.size() == kTotalFileSize);
+        assert(leBytes[0x14] == 0 && leBytes[0x15] == 1);
 
         // Header width (0x0008 in BE) is swapped to 0x08, 0x00 in LE
         assert(leBytes[2] == 0x08 && leBytes[3] == 0x00);
@@ -204,8 +198,7 @@ int main()
         // Data offset (0x00000028 in BE) is swapped to 0x28, 0x00, 0x00, 0x00 in LE
         assert(leBytes[28] == 0x28 && leBytes[29] == 0x00 && leBytes[30] == 0x00 && leBytes[31] == 0x00);
 
-        // Palette entries (0x1234 -> 0x34, 0x12 in LE)
-        assert(leBytes[0x4D] == 0x34 && leBytes[0x4E] == 0x12);
+        assert(std::memcmp(leBytes.data() + kPaletteOffset, kTestBtiBytes + kPaletteOffset, kPaletteDataSize) == 0);
 
         auto reparsedFileStream =
             std::make_shared<esfa::stream::FileStream>(

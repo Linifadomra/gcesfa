@@ -84,13 +84,13 @@ void ExportAst(
 
     uint32_t totalBlocksBytes = 0;
     for (const auto& block : file->blocks) {
-        totalBlocksBytes += 0x20u + static_cast<uint32_t>(block.size());
+        totalBlocksBytes += 0x20u + static_cast<uint32_t>(block.data.size());
     }
 
     const uint16_t channels = file->channels > 0 ? file->channels : 1u;
     const uint32_t blockSize = file->blockSize > 0
         ? file->blockSize
-        : (file->blocks.empty() ? 0u : static_cast<uint32_t>(file->blocks.front().size() / channels));
+        : (file->blocks.empty() ? 0u : static_cast<uint32_t>(file->blocks.front().data.size() / channels));
 
     gcesfa::utils::WriteBytes(writer, "STRM", 4);
     writer.Write(totalBlocksBytes);
@@ -109,11 +109,11 @@ void ExportAst(
     gcesfa::utils::WriteZeros(writer, 0x14);
 
     for (const auto& block : file->blocks) {
-        const uint32_t perChannel = static_cast<uint32_t>(block.size() / channels);
+        const uint32_t perChannel = static_cast<uint32_t>(block.data.size() / channels);
         gcesfa::utils::WriteBytes(writer, "BLCK", 4);
         writer.Write(perChannel);
-        gcesfa::utils::WriteZeros(writer, 0x18);
-        gcesfa::utils::WriteBytes(writer, block.data(), block.size());
+        for (int16_t sample : block.history) writer.Write(sample);
+        gcesfa::utils::WriteBytes(writer, block.data.data(), block.data.size());
     }
 }
 
