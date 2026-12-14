@@ -8,6 +8,7 @@
 #include "gcesfa/utils/writer_utils.hpp"
 #include "gcesfa/logger.hpp"
 
+#include <bit>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -96,7 +97,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseTpl(
                 entry.header.wrapT = ReadBE32(ih + 16);
                 entry.header.minFilter = ReadBE32(ih + 20);
                 entry.header.magFilter = ReadBE32(ih + 24);
-                entry.header.lodBias = 0.0f;
+                entry.header.lodBias = std::bit_cast<float>(ReadBE32(ih + 28));
                 entry.header.edgeLodEnable = ih[0x20];
                 entry.header.minLod = ih[0x21];
                 entry.header.maxLod = ih[0x22];
