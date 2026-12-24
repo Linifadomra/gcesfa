@@ -31,11 +31,15 @@ class ProgressTracker
 public:
     static ProgressTracker& Instance();
 
-    void Reset(const ProgressInformation& initial = {});
+    void Reset(const ProgressInformation& initial = {},
+               const std::filesystem::path& dir = {});
+    void SetDirectory(const std::filesystem::path& dir);
     void UpdateSuccess(const std::filesystem::path& successFile);
     void UpdateFailure(const std::filesystem::path& failedFile);
     void MarkComplete();
     ProgressInformation GetProgress() const;
+    std::filesystem::path GetDirectory() const;
+    bool GetProgressFor(const std::filesystem::path& dir, ProgressInformation& out) const;
 
 private:
     ProgressTracker() = default;
@@ -43,6 +47,7 @@ private:
     mutable std::mutex mMutex;
 #endif
     ProgressInformation mProgress;
+    std::filesystem::path mDirectory;
 };
 
 ProgressInformation IsSwapped(const std::filesystem::path& dir);

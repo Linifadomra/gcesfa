@@ -134,7 +134,11 @@ void SwapAssets(
     cursor.status = SwapStatus::Incomplete;
     cursor.processed = startIndex;
     cursor.total = catalog.size();
-    ProgressTracker::Instance().Reset(cursor);
+    ProgressTracker::Instance().Reset(cursor, output_dir);
+    struct TrackerDirectoryGuard
+    {
+        ~TrackerDirectoryGuard() { ProgressTracker::Instance().SetDirectory({}); }
+    } trackerDirGuard;
     WriteProgressJournal(output_dir, cursor);
 
     std::atomic<std::size_t> nextIndex(startIndex);
@@ -166,12 +170,20 @@ void SwapAssets(
     detail::RunWorker(registry, catalog, in_dir, output_dir, nextIndex, hasFailures);
 #endif
 
-    if (!hasFailures.load(std::memory_order_relaxed)) {
-        ProgressTracker::Instance().MarkComplete();
+    const bool succeeded = !hasFailures.load(std::memory_order_relaxed);
+    ProgressInformation finalProgress = ProgressTracker::Instance().GetProgress();
+    if (succeeded)
+    {
+        finalProgress.status = SwapStatus::Complete;
+        finalProgress.failedOn.clear();
     }
 
     // Write a batch journal only on completion or failure
-    WriteProgressJournal(output_dir, ProgressTracker::Instance().GetProgress());
+    WriteProgressJournal(output_dir, finalProgress);
+    if (succeeded)
+    {
+        ProgressTracker::Instance().MarkComplete();
+    }
 
     if (hasFailures) {
         throw std::runtime_error("one or more assets failed to swap");
