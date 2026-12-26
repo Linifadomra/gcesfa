@@ -170,6 +170,10 @@ void SwapAssets(
 
     // Write a batch journal only on completion or failure
     WriteProgressJournal(output_dir, ProgressTracker::Instance().GetProgress());
+
+    if (hasFailures) {
+        throw std::runtime_error("one or more assets failed to swap");
+    }
 }
 
 void RegisterDefaultFormats(esfa::interface::Registry& registry)
