@@ -105,3 +105,15 @@ CMAP section header (0x0C bytes).
 | 0x0C | `u16` | `mapping` | 0 direct, 1 table, 2 scan |
 
 ---
+
+### `BrfntFile` (0x49 bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `RfntHeader` | `header` | - |
+| 0x10 | `RfntFinf` | `finf` | - |
+| 0x30 | `RfntTglp` | `tglp` | - |
+| 0x48 | `bool` | `hasTglp` | - |
+| - | `vector<vector<u8>>` | `sheets` | - |
+
+---

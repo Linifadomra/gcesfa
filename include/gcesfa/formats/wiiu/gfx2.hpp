@@ -198,7 +198,7 @@ struct Gfx2Block {
     std::variant<std::vector<uint8_t>, GX2Texture> data;
 };
 
-// Top-Level Asset Representation for .pack archive files.
+// Top-level asset representation for .gtx / .gsh (GFX2) files.
 class Gfx2File : public esfa::interface::ParsedAsset {
 public:
     Gfx2Header header;

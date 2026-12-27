@@ -8,6 +8,7 @@ Welcome to the **gcesfa** binary format documentation.
 
 | Format | Extension | Description | Specification |
 |--------|-----------|-------------|---------------|
+| **AST** | `.ast` | Nintendo STRM / ADP audio stream format | [AST Specification](formats/ast.md) |
 | **BAA** | `.baa` | JAudio2 audio archive descriptor format | [BAA Specification](formats/baa.md) |
 | **BAS** | `.bas` | JAudio2 sound animation table | [BAS Specification](formats/bas.md) |
 | **BCA** | `.bca` | J3D full joint transformation animation | [BCA Specification](formats/bca.md) |
@@ -20,7 +21,9 @@ Welcome to the **gcesfa** binary format documentation.
 | **BMD** | `.bmd`, `.bdl` | J3D binary model and display list format | [BMD Specification](formats/bmd.md) |
 | **BME** | `.bme` | Binary Melody sequence for the RhythmLib | [BME Specification](formats/bme.md) |
 | **BMG** | `.bmg` | JSystem text message and flow format | [BMG Specification](formats/bmg.md) |
+| **BMS** | `.bms` | JAudio2 binary music sequence | [BMS Specification](formats/bms.md) |
 | **BMT** | `.bmt` | RhythmLib chord parameter table (melody table) | [BMT Specification](formats/bmt.md) |
+| **BNR** | `.bnr` | GameCube opening banner | [BNR Specification](formats/bnr.md) |
 | **BPK** | `.bpk` | J3D material color keyframe animation | [BPK Specification](formats/bpk.md) |
 | **BRFNT** | `.brfnt` | NW4R binary bitmap font | [BRFNT Specification](formats/brfnt.md) |
 | **BRK** | `.brk` | J3D TEV color register keyframe animation | [BRK Specification](formats/brk.md) |
@@ -36,6 +39,8 @@ Welcome to the **gcesfa** binary format documentation.
 | **CSW** | `.csw` | Controller speaker wave bank | [CSW Specification](formats/csw.md) |
 | **DZB** | `.dzb` | 3D octree collision mesh format | [DZB Specification](formats/dzb.md) |
 | **DZS** | `.dzs`, `.dzr` | Stage / room scene layout and actor placement | [DZS Specification](formats/dzs.md) |
+| **GFX2** | `.gtx`, `.gsh` | Wii U GX2 texture and shader container | [GFX2 Specification](formats/gfx2.md) |
+| **GMX** | `.gmx` | Wii U GMX2 3D model format | [GMX Specification](formats/gmx.md) |
 | **GST** | `.gst` | Race ghost replay data | [GST Specification](formats/gst.md) |
 | **IBNK** | `.ibnk` | JAudio2 instrument bank, embedded in a .baa archive | [IBNK Specification](formats/ibnk.md) |
 | **JPC** | `.jpc`, `.jpa` | JSystem particle effect container and resource | [JPC Specification](formats/jpc.md) |
@@ -47,9 +52,11 @@ Welcome to the **gcesfa** binary format documentation.
 | **RLAN** | `.rlan`, `.brlan` | NW4R layout animation | [RLAN Specification](formats/rlan.md) |
 | **RLYT** | `.rlyt`, `.brlyt` | NW4R layout | [RLYT Specification](formats/rlyt.md) |
 | **STB** | `.stb` | JStudio script bytecode container | [STB Specification](formats/stb.md) |
+| **THP** | `.thp` | GameCube / Wii video and ADPCM audio stream | [THP Specification](formats/thp.md) |
+| **TMPK** | `.pack` | Wii U TMPK archive container | [TMPK Specification](formats/tmpk.md) |
 | **TPL** | `.tpl` | Texture palette library | [TPL Specification](formats/tpl.md) |
 | **WSYS** | `.wsys` | JAudio2 wave system, embedded in a .baa archive | [WSYS Specification](formats/wsys.md) |
-| **J3D Blocks** | *(internal)* | Internal block specification for J3D model and animation chunks (`INF1`, `VTX1`, `JNT1`, `SHP1`, `MAT3`, `ANK1`, `TTK1`, `TRK1`) | [J3D Block Specifications](formats/j3d_blocks.md) |
+| **J3D** | *(internal)* | Common J3D model and animation block structures | [J3D Specification](formats/j3d.md) |
 
 ## Automatic Generation
 

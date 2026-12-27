@@ -138,7 +138,7 @@ Control wave used by instrument banks to address a wave record.
 
 ---
 
-### `WsysFile` (0x1C bytes)
+### `WsysFile` (0x18 bytes)
 
 | Offset | Type | Name | Description |
 |--------|------|------|-------------|
@@ -146,6 +146,5 @@ Control wave used by instrument banks to address a wave record.
 | - | `vector<WsysArchive>` | `archives` | Wave archives in bank order |
 | - | `vector<WsysControlWave>` | `controlWaves` | Control id mappings in file order |
 | - | `vector<u8>` | `data` | Blob bytes |
-| 0x18 | `const WsysControlWave* FindControlWave(uint32_t id)` | `const` | - |
 
 ---

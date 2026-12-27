@@ -145,14 +145,3 @@ Top-Level Asset Representation for .bls files.
 | - | `vector<BlsBlock>` | `blocks` | Raw section blocks |
 
 ---
-
-### `BlsFile` (0x20 bytes)
-
-Top-Level Asset Representation for .bls files.
-
-| Offset | Type | Name | Description |
-|--------|------|------|-------------|
-| 0x00 | `BlsFileHeader` | `header` | File header (0x20 bytes) |
-| - | `vector<BlsBlock>` | `blocks` | Animation data blocks |
-
----

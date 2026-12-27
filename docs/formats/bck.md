@@ -70,7 +70,42 @@ Joint Transformation Keyframe Block (0x24 bytes header).
 
 ---
 
-### `BckFile` (0x44 bytes)
+### `BckKeyTable` (0x6 bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `u16` | `maxFrame` | - |
+| 0x02 | `u16` | `offset` | - |
+| 0x04 | `u16` | `type` | - |
+
+---
+
+### `BckJointAnimation` (0x36 bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `BckKeyTable[3]` | `scale` | X, Y, Z scale track keys |
+| 0x12 | `BckKeyTable[3]` | `rotation` | X, Y, Z rotation track keys |
+| 0x24 | `BckKeyTable[3]` | `translation` | X, Y, Z translation track keys |
+
+---
+
+### `BckAnimation` (0x6 bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `u8` | `attribute` | - |
+| 0x01 | `u8` | `decShift` | - |
+| 0x02 | `s16` | `frameMax` | - |
+| 0x04 | `u16` | `jointNum` | - |
+| - | `vector<BckJointAnimation>` | `joints` | - |
+| - | `vector<f32>` | `scaleValues` | - |
+| - | `vector<s16>` | `rotationValues` | - |
+| - | `vector<f32>` | `translationValues` | - |
+
+---
+
+### `BckFile` (0x4A bytes)
 
 Top-Level Asset Representation for .bck files.
 
@@ -84,17 +119,6 @@ Top-Level Asset Representation for .bck files.
 | - | `vector<f32>` | `transValues` | Translation table values |
 | - | `vector<BckBlock>` | `blocks` | Raw section blocks |
 | - | `vector<u8>` | `seAnmData` | Sound animation data (SE) |
-
----
-
-### `BckFile` (0x20 bytes)
-
-Top-Level Asset Representation for .bck files.
-
-| Offset | Type | Name | Description |
-|--------|------|------|-------------|
-| 0x00 | `BckFileHeader` | `header` | File header (0x20 bytes) |
-| - | `vector<BckBlock>` | `blocks` | Animation data blocks |
-| - | `vector<u8>` | `seAnmData` | Sound effect animation data (SE) |
+| 0x44 | `BckAnimation` | `animation` | Deserialized joint animation curves |
 
 ---

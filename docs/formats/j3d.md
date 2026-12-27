@@ -42,3 +42,27 @@ Full-Key Joint Animation Track Descriptor (0x04 bytes).
 | 0x20 | `TrackType` | `zTrans` | Translation of the Z coordinate |
 
 ---
+
+### `J3DAnimBlock` (0xC bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `u32` | `tag` | - |
+| 0x04 | `u32` | `declaredSize` | - |
+| 0x08 | `u8` | `loopMode` | - |
+| 0x09 | `u16` | `duration` | - |
+| 0x0B | `bool` | `hasHeader` | - |
+| - | `vector<u8>` | `payload` | - |
+
+---
+
+### `J3DAnimContainer` (0x18 bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `u32` | `magic1` | - |
+| 0x04 | `u32` | `magic2` | - |
+| 0x08 | `u8[16]` | `svnRevision` | - |
+| - | `vector<J3DAnimBlock>` | `blocks` | - |
+
+---

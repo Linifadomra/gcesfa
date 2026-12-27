@@ -1,9 +1,6 @@
 # BMD Format Specification
 
 Data model and reader/writer for Nintendo J3D BMD and BDL 3D model formats.
-@warning The J3D material table shares the bmt extension with the RhythmLib
-melody table, which has no magic.
-
 **Warning:** The J3D material table shares the bmt extension with the RhythmLib
 melody table, which has no magic.
 
@@ -474,16 +471,5 @@ Top-Level Asset Representation for .bmd and .bdl files.
 | - | `vector<BmdTextureHeader>` | `textureHeaders` | Texture headers |
 | - | `vector<BmdHierarchyNode>` | `hierarchy` | Scenegraph hierarchy nodes |
 | - | `vector<BmdBlock>` | `blocks` | Raw section blocks |
-
----
-
-### `BmdFile` (0x20 bytes)
-
-Top-Level Asset Representation for .bmd and .bdl files.
-
-| Offset | Type | Name | Description |
-|--------|------|------|-------------|
-| 0x00 | `BmdFileHeader` | `header` | File header (0x20 bytes) |
-| - | `vector<BmdBlock>` | `blocks` | Model data blocks |
 
 ---

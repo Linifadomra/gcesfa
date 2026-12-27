@@ -115,14 +115,3 @@ Top-Level Asset Representation for .btk files.
 | - | `vector<BtkBlock>` | `blocks` | Raw section blocks |
 
 ---
-
-### `BtkFile` (0x20 bytes)
-
-Top-Level Asset Representation for .btk files.
-
-| Offset | Type | Name | Description |
-|--------|------|------|-------------|
-| 0x00 | `BtkFileHeader` | `header` | File header (0x20 bytes) |
-| - | `vector<BtkBlock>` | `blocks` | Animation data blocks |
-
----
