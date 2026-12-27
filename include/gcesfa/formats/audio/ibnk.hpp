@@ -86,14 +86,17 @@ struct IbnkPercussionMap {
 
 // Resolved key region of an instrument program.
 struct IbnkKeyRegion {
+    size_t velocityOffset = 0;
     uint8_t highKey = 0;                    ///< Upper key bound
-    uint16_t waveId = 0;                    ///< Wave id of the first velocity region
+    int waveId = -1;                        ///< Wave id of the first velocity region
     float volume = 1.0f;                    ///< Region volume
     float pitch = 1.0f;                     ///< Region pitch
 };
 
 // Resolved percussion key of a drum program.
 struct IbnkDrum {
+    size_t velocityOffset = 0;
+    size_t mapOffset = 0;
     bool present = false;                   ///< False when the key has no Pmap record
     uint16_t waveId = 0;                    ///< Wave id of the first velocity region
     float volume = 1.0f;                    ///< Key volume
@@ -104,20 +107,37 @@ struct IbnkDrum {
 
 // Instrument bank program, either a key-mapped instrument or a drum kit.
 struct IbnkProgram {
+    size_t offset = 0;
+    std::vector<uint32_t> oscillators;
     bool percussion = false;                ///< True when built from a Perc record
     std::vector<IbnkKeyRegion> keyRegions;  ///< Key regions in file order
     std::vector<IbnkDrum> drums;            ///< Drum keys indexed by note
 };
 
+struct IbnkEnvelopePoint {
+    int16_t mode;
+    int16_t time;
+    int16_t value;
+};
+
 // Top-Level Asset Representation for IBNK blobs.
 class IbnkFile : public esfa::interface::ParsedAsset {
 public:
+    size_t programTableOffset = 0;
+    size_t envelopeOffset = 0;
+    size_t oscillatorOffset = 0;
+    std::vector<IbnkOscillator> oscillators;
+    std::vector<IbnkEnvelopePoint> envelope;
     IbnkFileHeader header;                  ///< File header
     std::vector<IbnkProgram> programs;      ///< Programs in LIST order
     std::vector<uint8_t> data;              ///< Blob bytes
 };
 
-/// Swaps every scalar field of an embedded IBNK blob in place
+/// Swaps every scalar field of an embedded IBNK blob in place without changing its size.
+/// The size must be the real extent of the blob, such as the distance to whatever the
+/// containing archive stores next, because a few banks understate it in their header.
+/// Throws std::runtime_error on a bad magic, a version other than 1, or any access that
+/// would leave the blob.
 void SwapIbnkInPlace(uint8_t* data, size_t size, bool dataIsBigEndian = true);
 
 void RegisterIbnk(esfa::interface::Registry& registry);

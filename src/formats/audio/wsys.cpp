@@ -385,7 +385,7 @@ void ParseArchive(const uint8_t* data, size_t size, uint32_t archiveOffset,
 
     const uint32_t waveCount = gcesfa::utils::ReadU32(data + archiveOffset + kArchiveWaveCount, true);
     const size_t offsetsBase = archiveOffset + kArchiveWaveOffsets;
-    if (waveCount > 0x1000 || offsetsBase > size || (size - offsetsBase) / kOffsetSize < waveCount) {
+    if (waveCount > UINT16_MAX || offsetsBase > size || (size - offsetsBase) / kOffsetSize < waveCount) {
         return;
     }
 
@@ -398,6 +398,7 @@ void ParseArchive(const uint8_t* data, size_t size, uint32_t archiveOffset,
 
         const uint8_t* wave = data + waveOffset;
         gcesfa::formats::WsysWave record;
+        record.offset = waveOffset;
         record.unknown00 = wave[0x00];
         record.format = wave[0x01];
         record.baseKey = wave[0x02];
@@ -455,7 +456,7 @@ void ParseControlGroup(gcesfa::formats::WsysFile& file)
         const uint32_t ctrlWaveCount =
             gcesfa::utils::ReadU32(data + ctrlOffset + kCtrlWaveCount, true);
         const size_t ctrlWaves = ctrlOffset + kCtrlWaveOffsets;
-        if (ctrlWaveCount > 0x1000 || ctrlWaves > size ||
+        if (ctrlWaveCount > UINT16_MAX || ctrlWaves > size ||
             (size - ctrlWaves) / kOffsetSize < ctrlWaveCount) {
             continue;
         }
@@ -557,7 +558,7 @@ void ExportWsys(
         gcesfa::utils::WriteBytes(writer, "WSYS", 4);
         writer.Write(wsysSize);
         writer.Write(file->header.id);
-        writer.Write(static_cast<uint32_t>(0));
+        writer.Write(std::max(file->header.waveTableSize, waveCount));
         writer.Write(archiveBankOffset);
         writer.Write(ctrlGroupOffset);
         gcesfa::utils::WriteZeros(writer, archiveBankOffset - 0x18u);
@@ -611,8 +612,7 @@ void ExportWsys(
             const uint16_t waveId = (waveIndex < file->controlWaves.size())
                 ? static_cast<uint16_t>(file->controlWaves[waveIndex].id)
                 : static_cast<uint16_t>(waveIndex);
-            writer.Write(waveId);
-            writer.Write(static_cast<uint16_t>(0));
+            writer.Write(static_cast<uint32_t>(waveId));
         }
         gcesfa::utils::WriteZeros(writer, wsysSize - (ctrlWaveBase + waveCount * 4u));
         return;

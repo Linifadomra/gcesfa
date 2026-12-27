@@ -46,6 +46,7 @@ struct WsysWaveArchive {
 
 // WSYS Wave Record (0x24 bytes).
 struct WsysWave {
+    uint32_t offset = 0;
     uint8_t unknown00 = 0;                  ///< Unused leading byte
     uint8_t format = 0;                     ///< Sample encoding format
     uint8_t baseKey = 0;                    ///< Base key the sample is tuned to

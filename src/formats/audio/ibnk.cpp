@@ -589,7 +589,6 @@ constexpr size_t kVmapWaveIdOffset = 0x06;
 constexpr size_t kVmapVolumeOffset = 0x08;
 constexpr size_t kVmapPitchOffset = 0x0C;
 constexpr size_t kPmapPanOffset = 0x0C;
-constexpr size_t kEffectSize = 0x10;
 
 size_t FindChunkOffset(const uint8_t* data, size_t size, uint32_t tag)
 {
@@ -613,13 +612,19 @@ bool ParseInstrument(const uint8_t* data, size_t size, size_t offset,
     }
 
     const uint32_t oscCount = gcesfa::utils::ReadU32(data + position, true);
-    position += kCountSize + static_cast<size_t>(oscCount) * kOffsetSize;
-    if (position + kCountSize > size) {
+    position += kCountSize;
+    if (oscCount > (size - position) / kOffsetSize) {
         return false;
     }
 
+    for (size_t i = 0; i < oscCount; ++i) {
+        program.oscillators.push_back(gcesfa::utils::ReadU32(data + position, true));
+        position += kOffsetSize;
+    }
+    if (position + kCountSize > size) return false;
+
     const uint32_t effectCount = gcesfa::utils::ReadU32(data + position, true);
-    position += kCountSize + static_cast<size_t>(effectCount) * kEffectSize;
+    position += kCountSize + static_cast<size_t>(effectCount) * kOffsetSize;
     if (position + kCountSize > size) {
         return false;
     }
@@ -632,21 +637,32 @@ bool ParseInstrument(const uint8_t* data, size_t size, size_t offset,
 
     program.keyRegions.reserve(regionCount);
     for (uint32_t i = 0; i < regionCount; ++i) {
-        if (position + kKeymapHeaderSize + kVmapSize > size) {
+        if (position + kKeymapHeaderSize > size) {
             return false;
         }
 
         gcesfa::formats::IbnkKeyRegion region;
         region.highKey = data[position];
-        region.waveId = gcesfa::utils::ReadU16(data + position + kKeymapWaveIdOffset, true);
-        region.volume = gcesfa::utils::ReadF32(data + position + kKeymapVolumeOffset, true);
-        region.pitch = gcesfa::utils::ReadF32(data + position + kKeymapPitchOffset, true);
-
         const uint32_t velocityCount = gcesfa::utils::ReadU32(data + position + kCountSize, true);
+        if (velocityCount > (size - position - kKeymapHeaderSize) / kVmapSize) return false;
+        if (velocityCount) {
+            region.velocityOffset = position + kKeymapHeaderSize;
+            region.waveId = gcesfa::utils::ReadU16(data + position + kKeymapWaveIdOffset, true);
+            region.volume = gcesfa::utils::ReadF32(data + position + kKeymapVolumeOffset, true);
+            region.pitch = gcesfa::utils::ReadF32(data + position + kKeymapPitchOffset, true);
+        }
         position += kKeymapHeaderSize + static_cast<size_t>(velocityCount) * kVmapSize;
         program.keyRegions.push_back(region);
     }
 
+    if (position + 8 <= size) {
+        const float volume = gcesfa::utils::ReadF32(data + position, true);
+        const float pitch = gcesfa::utils::ReadF32(data + position + 4, true);
+        for (auto& region : program.keyRegions) {
+            region.volume *= volume;
+            region.pitch *= pitch;
+        }
+    }
     return !program.keyRegions.empty();
 }
 
@@ -696,9 +712,13 @@ bool ParsePercussion(const uint8_t* data, size_t size, size_t offset,
 
         gcesfa::formats::IbnkDrum drum;
         drum.present = true;
+        drum.velocityOffset = cursor;
+        drum.mapOffset = pmapOffset;
         drum.waveId = gcesfa::utils::ReadU16(data + cursor + kVmapWaveIdOffset, true);
-        drum.volume = gcesfa::utils::ReadF32(data + cursor + kVmapVolumeOffset, true);
-        drum.pitch = gcesfa::utils::ReadF32(data + cursor + kVmapPitchOffset, true);
+        drum.volume = gcesfa::utils::ReadF32(data + pmapOffset + kPmapVolumeOffset, true) *
+                      gcesfa::utils::ReadF32(data + cursor + kVmapVolumeOffset, true);
+        drum.pitch = gcesfa::utils::ReadF32(data + pmapOffset + kPmapPitchOffset, true) *
+                      gcesfa::utils::ReadF32(data + cursor + kVmapPitchOffset, true);
         drum.pan = static_cast<float>(data[pmapOffset + kPmapPanOffset]) / 127.0f;
         drum.release = gcesfa::utils::ReadU16(data + pmapOffset + kPmapReleaseOffset, true);
         program.drums[i] = drum;
@@ -707,11 +727,50 @@ bool ParsePercussion(const uint8_t* data, size_t size, size_t offset,
     return true;
 }
 
+void ParseOscillators(gcesfa::formats::IbnkFile& file)
+{
+    const uint8_t* data = file.data.data();
+    const size_t size = file.data.size();
+
+    const size_t env = FindChunkOffset(data, size, kEnvtTag);
+    if (env < size) {
+        const size_t length = gcesfa::utils::ReadU32(data + env + kChunkSizeOffset, true);
+        if (length > size - env - kChunkHeaderSize) return;
+        file.envelopeOffset = env + kChunkHeaderSize;
+        for (size_t i = 0; i + 6 <= length; i += 6) {
+            const auto* point = data + env + kChunkHeaderSize + i;
+            file.envelope.push_back({static_cast<int16_t>(gcesfa::utils::ReadU16(point, true)),
+                                     static_cast<int16_t>(gcesfa::utils::ReadU16(point + 2, true)),
+                                     static_cast<int16_t>(gcesfa::utils::ReadU16(point + 4, true))});
+        }
+    }
+
+    const size_t osc = FindChunkOffset(data, size, kOsctTag);
+    if (osc < size) {
+        const size_t length = gcesfa::utils::ReadU32(data + osc + kChunkSizeOffset, true);
+        if (length < kCountSize || length > size - osc - kChunkHeaderSize) return;
+        file.oscillatorOffset = osc + kChunkHeaderSize + kCountSize;
+        const auto* table = data + osc + kChunkHeaderSize;
+        const size_t count = gcesfa::utils::ReadU32(table, true);
+        if (count > (length - kCountSize) / kOscSize) return;
+        for (size_t i = 0; i < count; ++i) {
+            const auto* entry = table + kCountSize + i * kOscSize;
+            file.oscillators.push_back({gcesfa::utils::ReadU32(entry, true), entry[4],
+                                        gcesfa::utils::ReadF32(entry + kOscRateOffset, true),
+                                        gcesfa::utils::ReadU32(entry + kOscAttackOffset, true),
+                                        gcesfa::utils::ReadU32(entry + kOscReleaseOffset, true),
+                                        gcesfa::utils::ReadF32(entry + kOscScaleOffset, true),
+                                        gcesfa::utils::ReadF32(entry + kOscVertexOffset, true)});
+        }
+    }
+}
+
 void ParsePrograms(gcesfa::formats::IbnkFile& file)
 {
     const uint8_t* data = file.data.data();
     const size_t size = file.data.size();
 
+    ParseOscillators(file);
     const size_t list = FindChunkOffset(data, size, kListTag);
     if (list == size || list + kCountSize * 3 > size) {
         return;
@@ -722,6 +781,7 @@ void ParsePrograms(gcesfa::formats::IbnkFile& file)
         return;
     }
 
+    file.programTableOffset = list + kCountSize * 3;
     file.programs.resize(count);
     for (uint32_t i = 0; i < count; ++i) {
         const uint32_t offset = gcesfa::utils::ReadU32(data + list + kCountSize * 3 + i * kOffsetSize, true);
@@ -731,11 +791,12 @@ void ParsePrograms(gcesfa::formats::IbnkFile& file)
 
         const uint32_t magic = gcesfa::utils::ReadU32(data + offset, true);
         gcesfa::formats::IbnkProgram& program = file.programs[i];
+        program.offset = offset;
         if (magic == kInstMagic) {
-            ParseInstrument(data, size, offset, program);
+            if (!ParseInstrument(data, size, offset, program)) program = {};
         } else if (magic == kPercMagic) {
             program.percussion = true;
-            ParsePercussion(data, size, offset, program);
+            if (!ParsePercussion(data, size, offset, program)) program = {};
         }
     }
 }
