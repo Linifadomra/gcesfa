@@ -41,4 +41,13 @@ std::vector<uint8_t> InMemorySwapAlloc(
     const void* data,
     std::size_t size);
 
+std::string IdentifyFormat(
+    const esfa::interface::Registry& registry,
+    const std::filesystem::path& path);
+
+bool TryInMemorySwap(
+    const esfa::interface::Registry& registry,
+    const std::filesystem::path& path,
+    std::vector<uint8_t>& buffer);
+
 }
