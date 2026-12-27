@@ -104,16 +104,17 @@ struct WsysControlWave {
 
 class WsysFile : public esfa::interface::ParsedAsset {
 public:
-    WsysHeader header;                      ///< File header
-    std::vector<WsysArchive> archives;      ///< Wave archives in bank order
+    WsysHeader header;                         ///< File header
+    std::vector<WsysArchive> archives;         ///< Wave archives in bank order
     std::vector<WsysControlWave> controlWaves; ///< Control id mappings in file order
-    std::vector<uint8_t> data;              ///< Blob bytes
+    std::vector<uint8_t> data;                 ///< Blob bytes
 
     /// Last control mapping registered for a wave id, or nullptr.
     const WsysControlWave* FindControlWave(uint32_t id) const;
 };
 
-/// Swaps every scalar field of an embedded WSYS blob in place.
+/// Swaps every scalar field of an embedded WSYS blob in place without changing its size.
+/// Throws std::runtime_error on a bad magic or any access that would leave the blob.
 void SwapWsysInPlace(uint8_t* data, size_t size, bool dataIsBigEndian = true);
 
 void RegisterWsys(esfa::interface::Registry& registry);
