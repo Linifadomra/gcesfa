@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
 #if defined(GCESFA_ENABLE_THREADS) && GCESFA_ENABLE_THREADS
 #include <mutex>
@@ -20,6 +21,8 @@ struct ProgressInformation
     SwapStatus status = SwapStatus::NotStarted;
     std::filesystem::path failedOn;    // empty if no failure recorded
     std::filesystem::path lastSuccess; // empty if nothing has succeeded yet
+    std::size_t processed = 0;
+    std::size_t total = 0;
 };
 
 // Thread-safe (when threads enabled) in-memory progress tracker

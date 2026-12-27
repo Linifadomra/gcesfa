@@ -29,6 +29,7 @@ void ProgressTracker::UpdateSuccess(const std::filesystem::path& successFile)
 #endif
     mProgress.status = SwapStatus::Incomplete;
     mProgress.lastSuccess = successFile;
+    ++mProgress.processed;
 }
 
 void ProgressTracker::UpdateFailure(const std::filesystem::path& failedFile)
@@ -37,6 +38,7 @@ void ProgressTracker::UpdateFailure(const std::filesystem::path& failedFile)
     std::lock_guard<std::mutex> lock(mMutex);
 #endif
     mProgress.status = SwapStatus::Incomplete;
+    ++mProgress.processed;
     if (mProgress.failedOn.empty()) {
         mProgress.failedOn = failedFile;
     }
@@ -143,6 +145,12 @@ void WriteProgressJournal(const std::filesystem::path& dir, const ProgressInform
 
     std::error_code ec;
     std::filesystem::rename(tempFile, progressFile, ec);
+    if (ec)
+    {
+        ec.clear();
+        std::filesystem::remove(progressFile, ec);
+        std::filesystem::rename(tempFile, progressFile, ec);
+    }
     if (ec)
     {
         std::filesystem::copy_file(
