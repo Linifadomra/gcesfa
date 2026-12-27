@@ -1,35 +1,8 @@
 #pragma once
 
-#include <cstdint>
+#include "gcesfa/utils/writer_utils.hpp"
 
 namespace gcesfa::utils {
-
-inline uint16_t Swap16(uint16_t val) {
-    return static_cast<uint16_t>((val << 8) | (val >> 8));
-}
-
-inline uint32_t Swap32(uint32_t val) {
-    return ((val >> 24) & 0xFF) |
-           ((val >> 8)  & 0xFF00) |
-           ((val << 8)  & 0xFF0000) |
-           ((val << 24) & 0xFF000000);
-}
-
-template <typename T, size_t N>
-inline void SwapArray32(T (&arr)[N]) {
-    static_assert(sizeof(T) == 1 || sizeof(T) == 4, "SwapArray32 expects 32-bit element types or byte buffers");
-    uint32_t* p = reinterpret_cast<uint32_t*>(arr);
-    for (size_t i = 0; i < (sizeof(arr) / 4); ++i) {
-        p[i] = Swap32(p[i]);
-    }
-}
-
-inline void SwapSpan32(void* ptr, size_t byteSize) {
-    uint32_t* p = reinterpret_cast<uint32_t*>(ptr);
-    for (size_t i = 0; i < byteSize / 4; ++i) {
-        p[i] = Swap32(p[i]);
-    }
-}
 
 inline void SwapResNTAB(uint8_t* p, uint32_t size) {
     if (size < 4) return;
@@ -62,44 +35,17 @@ inline void SwapPAK1(uint8_t* payload, uint32_t payloadSize) {
     uint32_t bValOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x24));
     uint32_t aValOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x28));
 
-    if (tableOff >= 8 && tableOff - 8 < payloadSize) {
-        uint8_t* pTable = payload + (tableOff - 8);
-        uint32_t tableCount = updateMatNum * 4 * 3;
-        for (uint32_t i = 0; i < tableCount; ++i) {
-            if ((tableOff - 8) + (i + 1) * 2 > payloadSize) break;
-            uint16_t* u = reinterpret_cast<uint16_t*>(pTable + i * 2);
-            *u = Swap16(*u);
-        }
-    }
-
-    if (matIdOff >= 8 && matIdOff - 8 < payloadSize) {
-        uint8_t* pMatId = payload + (matIdOff - 8);
-        for (uint32_t i = 0; i < updateMatNum; ++i) {
-            if ((matIdOff - 8) + (i + 1) * 2 > payloadSize) break;
-            uint16_t* u = reinterpret_cast<uint16_t*>(pMatId + i * 2);
-            *u = Swap16(*u);
-        }
-    }
+    SwapArray16At(payload, payloadSize, tableOff, updateMatNum * 4 * 3);
+    SwapArray16At(payload, payloadSize, matIdOff, updateMatNum);
 
     if (nameTabOff >= 8 && nameTabOff - 8 < payloadSize) {
         SwapResNTAB(payload + (nameTabOff - 8), payloadSize - (nameTabOff - 8));
     }
 
-    auto swapS16Array = [&](uint32_t off, uint16_t count) {
-        if (off >= 8 && off - 8 < payloadSize) {
-            uint8_t* pArr = payload + (off - 8);
-            for (uint32_t i = 0; i < count; ++i) {
-                if ((off - 8) + (i + 1) * 2 > payloadSize) break;
-                uint16_t* u = reinterpret_cast<uint16_t*>(pArr + i * 2);
-                *u = Swap16(*u);
-            }
-        }
-    };
-
-    swapS16Array(rValOff, rCount);
-    swapS16Array(gValOff, gCount);
-    swapS16Array(bValOff, bCount);
-    swapS16Array(aValOff, aCount);
+    SwapArray16At(payload, payloadSize, rValOff, rCount);
+    SwapArray16At(payload, payloadSize, gValOff, gCount);
+    SwapArray16At(payload, payloadSize, bValOff, bCount);
+    SwapArray16At(payload, payloadSize, aValOff, aCount);
 
     *reinterpret_cast<uint16_t*>(payload + 0x04) = frameMax;
     *reinterpret_cast<uint16_t*>(payload + 0x06) = updateMatNum;
@@ -150,85 +96,29 @@ inline void SwapTTK1(uint8_t* payload, uint32_t payloadSize) {
     uint32_t transVal2Off = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x50));
     uint32_t texMtxCalcType = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x54));
 
-    if (tableOff >= 8 && tableOff - 8 < payloadSize) {
-        uint8_t* pTable = payload + (tableOff - 8);
-        uint32_t count = updateMatNum * 3 * 3;
-        for (uint32_t i = 0; i < count; ++i) {
-            if ((tableOff - 8) + (i + 1) * 2 > payloadSize) break;
-            uint16_t* u = reinterpret_cast<uint16_t*>(pTable + i * 2);
-            *u = Swap16(*u);
-        }
-    }
-
-    if (matIdOff >= 8 && matIdOff - 8 < payloadSize) {
-        uint8_t* pMatId = payload + (matIdOff - 8);
-        uint32_t matCount = updateMatNum / 3;
-        for (uint32_t i = 0; i < matCount; ++i) {
-            if ((matIdOff - 8) + (i + 1) * 2 > payloadSize) break;
-            uint16_t* u = reinterpret_cast<uint16_t*>(pMatId + i * 2);
-            *u = Swap16(*u);
-        }
-    }
+    SwapArray16At(payload, payloadSize, tableOff, updateMatNum * 3 * 3);
+    SwapArray16At(payload, payloadSize, matIdOff, updateMatNum / 3);
 
     if (nameTab1Off >= 8 && nameTab1Off - 8 < payloadSize) {
         SwapResNTAB(payload + (nameTab1Off - 8), payloadSize - (nameTab1Off - 8));
     }
 
-    auto swapU32Array = [&](uint32_t off, uint16_t count) {
-        if (off >= 8 && off - 8 < payloadSize) {
-            uint8_t* pArr = payload + (off - 8);
-            for (uint32_t i = 0; i < count; ++i) {
-                if ((off - 8) + (i + 1) * 4 > payloadSize) break;
-                uint32_t* u = reinterpret_cast<uint32_t*>(pArr + i * 4);
-                *u = Swap32(*u);
-            }
-        }
-    };
-
-    auto swapS16Array = [&](uint32_t off, uint16_t count) {
-        if (off >= 8 && off - 8 < payloadSize) {
-            uint8_t* pArr = payload + (off - 8);
-            for (uint32_t i = 0; i < count; ++i) {
-                if ((off - 8) + (i + 1) * 2 > payloadSize) break;
-                uint16_t* u = reinterpret_cast<uint16_t*>(pArr + i * 2);
-                *u = Swap16(*u);
-            }
-        }
-    };
-
-    swapU32Array(unkOff, (updateMatNum / 3) * 3);
-    swapU32Array(scaleValOff, scaleCount);
-    swapS16Array(rotValOff, rotCount);
-    swapU32Array(transValOff, transCount);
+    SwapArray32At(payload, payloadSize, unkOff, (updateMatNum / 3) * 3);
+    SwapArray32At(payload, payloadSize, scaleValOff, scaleCount);
+    SwapArray16At(payload, payloadSize, rotValOff, rotCount);
+    SwapArray32At(payload, payloadSize, transValOff, transCount);
 
     if (nameTab2Off >= 8 && nameTab2Off - 8 < payloadSize) {
         SwapResNTAB(payload + (nameTab2Off - 8), payloadSize - (nameTab2Off - 8));
     }
 
-    if (table2Off >= 8 && table2Off - 8 < payloadSize) {
-        uint8_t* pTable = payload + (table2Off - 8);
-        uint32_t count = matNum2 * 3 * 3;
-        for (uint32_t i = 0; i < count; ++i) {
-            if ((table2Off - 8) + (i + 1) * 2 > payloadSize) break;
-            uint16_t* u = reinterpret_cast<uint16_t*>(pTable + i * 2);
-            *u = Swap16(*u);
-        }
-    }
+    SwapArray16At(payload, payloadSize, table2Off, matNum2 * 3 * 3);
+    SwapArray16At(payload, payloadSize, matId2Off, matNum2 / 3);
 
-    if (matId2Off >= 8 && matId2Off - 8 < payloadSize) {
-        uint8_t* pMatId = payload + (matId2Off - 8);
-        uint32_t matCount2 = matNum2 / 3;
-        for (uint32_t i = 0; i < matCount2; ++i) {
-            if ((matId2Off - 8) + (i + 1) * 2 > payloadSize) break;
-            uint16_t* u = reinterpret_cast<uint16_t*>(pMatId + i * 2);
-            *u = Swap16(*u);
-        }
-    }
-
-    swapU32Array(center2Off, (matNum2 / 3) * 3);
-    swapU32Array(scaleVal2Off, scaleCount2);
-    swapS16Array(rotVal2Off, rotCount2);
-    swapU32Array(transVal2Off, transCount2);
+    SwapArray32At(payload, payloadSize, center2Off, (matNum2 / 3) * 3);
+    SwapArray32At(payload, payloadSize, scaleVal2Off, scaleCount2);
+    SwapArray16At(payload, payloadSize, rotVal2Off, rotCount2);
+    SwapArray32At(payload, payloadSize, transVal2Off, transCount2);
 
 
     *reinterpret_cast<uint16_t*>(payload + 0x02) = frameMax;
@@ -274,41 +164,18 @@ inline void SwapANK1(uint8_t* payload, uint32_t payloadSize) {
     uint32_t rotOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x14));
     uint32_t transOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x18));
 
-    if (tableOff >= 8 && tableOff - 8 < payloadSize) {
-        uint8_t* pTable = payload + (tableOff - 8);
-        uint32_t count = jointNum * 3 * 9;
-        for (uint32_t i = 0; i < count; ++i) {
-            if ((tableOff - 8) + (i + 1) * 2 > payloadSize) break;
-            uint16_t* u = reinterpret_cast<uint16_t*>(pTable + i * 2);
-            *u = Swap16(*u);
-        }
-    }
+    SwapArray16At(payload, payloadSize, tableOff, jointNum * 3 * 9);
 
     if (scaleOff >= 8 && rotOff > scaleOff && rotOff - 8 <= payloadSize) {
-        uint32_t count = (rotOff - scaleOff) / 4;
-        uint8_t* pArr = payload + (scaleOff - 8);
-        for (uint32_t i = 0; i < count; ++i) {
-            uint32_t* u = reinterpret_cast<uint32_t*>(pArr + i * 4);
-            *u = Swap32(*u);
-        }
+        SwapArray32At(payload, payloadSize, scaleOff, (rotOff - scaleOff) / 4);
     }
 
     if (rotOff >= 8 && transOff > rotOff && transOff - 8 <= payloadSize) {
-        uint32_t count = (transOff - rotOff) / 2;
-        uint8_t* pArr = payload + (rotOff - 8);
-        for (uint32_t i = 0; i < count; ++i) {
-            uint16_t* u = reinterpret_cast<uint16_t*>(pArr + i * 2);
-            *u = Swap16(*u);
-        }
+        SwapArray16At(payload, payloadSize, rotOff, (transOff - rotOff) / 2);
     }
 
     if (transOff >= 8 && transOff - 8 < payloadSize) {
-        uint32_t count = (payloadSize - (transOff - 8)) / 4;
-        uint8_t* pArr = payload + (transOff - 8);
-        for (uint32_t i = 0; i < count; ++i) {
-            uint32_t* u = reinterpret_cast<uint32_t*>(pArr + i * 4);
-            *u = Swap32(*u);
-        }
+        SwapArray32At(payload, payloadSize, transOff, (payloadSize - (transOff - 8)) / 4);
     }
 
     *reinterpret_cast<uint16_t*>(payload + 0x02) = frameMax;
@@ -345,47 +212,11 @@ inline void SwapTRK1(uint8_t* payload, uint32_t payloadSize) {
         kValOffs[i] = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x40 + i * 4));
     }
 
-    if (cRegTableOff >= 8 && cRegTableOff - 8 < payloadSize) {
-        uint8_t* pTable = payload + (cRegTableOff - 8);
-        for (uint32_t m = 0; m < cRegMatNum; ++m) {
-            uint8_t* entry = pTable + m * 0x1C;
-            for (uint32_t i = 0; i < 12; ++i) {
-                if (entry + (i + 1) * 2 > payload + payloadSize) break;
-                uint16_t* u = reinterpret_cast<uint16_t*>(entry + i * 2);
-                *u = Swap16(*u);
-            }
-        }
-    }
+    SwapStridedArray16At(payload, payloadSize, cRegTableOff, cRegMatNum, 0x1C, 12);
+    SwapStridedArray16At(payload, payloadSize, kRegTableOff, kRegMatNum, 0x1C, 12);
 
-    if (kRegTableOff >= 8 && kRegTableOff - 8 < payloadSize) {
-        uint8_t* pTable = payload + (kRegTableOff - 8);
-        for (uint32_t m = 0; m < kRegMatNum; ++m) {
-            uint8_t* entry = pTable + m * 0x1C;
-            for (uint32_t i = 0; i < 12; ++i) {
-                if (entry + (i + 1) * 2 > payload + payloadSize) break;
-                uint16_t* u = reinterpret_cast<uint16_t*>(entry + i * 2);
-                *u = Swap16(*u);
-            }
-        }
-    }
-
-    if (cRegMatIdOff >= 8 && cRegMatIdOff - 8 < payloadSize) {
-        uint8_t* pMatId = payload + (cRegMatIdOff - 8);
-        for (uint32_t i = 0; i < cRegMatNum; ++i) {
-            if ((cRegMatIdOff - 8) + (i + 1) * 2 > payloadSize) break;
-            uint16_t* u = reinterpret_cast<uint16_t*>(pMatId + i * 2);
-            *u = Swap16(*u);
-        }
-    }
-
-    if (kRegMatIdOff >= 8 && kRegMatIdOff - 8 < payloadSize) {
-        uint8_t* pMatId = payload + (kRegMatIdOff - 8);
-        for (uint32_t i = 0; i < kRegMatNum; ++i) {
-            if ((kRegMatIdOff - 8) + (i + 1) * 2 > payloadSize) break;
-            uint16_t* u = reinterpret_cast<uint16_t*>(pMatId + i * 2);
-            *u = Swap16(*u);
-        }
-    }
+    SwapArray16At(payload, payloadSize, cRegMatIdOff, cRegMatNum);
+    SwapArray16At(payload, payloadSize, kRegMatIdOff, kRegMatNum);
 
     if (cRegNameTabOff >= 8 && cRegNameTabOff - 8 < payloadSize) {
         SwapResNTAB(payload + (cRegNameTabOff - 8), payloadSize - (cRegNameTabOff - 8));
@@ -394,20 +225,9 @@ inline void SwapTRK1(uint8_t* payload, uint32_t payloadSize) {
         SwapResNTAB(payload + (kRegNameTabOff - 8), payloadSize - (kRegNameTabOff - 8));
     }
 
-    auto swapS16Arr = [&](uint32_t off, uint16_t count) {
-        if (off >= 8 && off - 8 < payloadSize) {
-            uint8_t* pArr = payload + (off - 8);
-            for (uint32_t i = 0; i < count; ++i) {
-                if ((off - 8) + (i + 1) * 2 > payloadSize) break;
-                uint16_t* u = reinterpret_cast<uint16_t*>(pArr + i * 2);
-                *u = Swap16(*u);
-            }
-        }
-    };
-
     for (int i = 0; i < 4; ++i) {
-        swapS16Arr(cValOffs[i], cCounts[i]);
-        swapS16Arr(kValOffs[i], kCounts[i]);
+        SwapArray16At(payload, payloadSize, cValOffs[i], cCounts[i]);
+        SwapArray16At(payload, payloadSize, kValOffs[i], kCounts[i]);
     }
 
     *reinterpret_cast<uint16_t*>(payload + 0x02) = frameMax;
@@ -442,34 +262,10 @@ inline void SwapTPT1(uint8_t* payload, uint32_t payloadSize) {
     uint32_t matIdOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x10));
     uint32_t nameTabOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x14));
 
-    if (tableOff >= 8 && tableOff - 8 < payloadSize) {
-        uint8_t* pTable = payload + (tableOff - 8);
-        for (uint32_t i = 0; i < updateMatNum; ++i) {
-            if ((tableOff - 8) + (i + 1) * 8 > payloadSize) break;
-            uint16_t* maxFrame = reinterpret_cast<uint16_t*>(pTable + i * 8);
-            uint16_t* offset = reinterpret_cast<uint16_t*>(pTable + i * 8 + 2);
-            *maxFrame = Swap16(*maxFrame);
-            *offset = Swap16(*offset);
-        }
-    }
+    SwapStridedArray16At(payload, payloadSize, tableOff, updateMatNum, 8, 2);
 
-    if (valOff >= 8 && valOff - 8 < payloadSize) {
-        uint8_t* pVal = payload + (valOff - 8);
-        for (uint32_t i = 0; i < valNum; ++i) {
-            if ((valOff - 8) + (i + 1) * 2 > payloadSize) break;
-            uint16_t* u = reinterpret_cast<uint16_t*>(pVal + i * 2);
-            *u = Swap16(*u);
-        }
-    }
-
-    if (matIdOff >= 8 && matIdOff - 8 < payloadSize) {
-        uint8_t* pMatId = payload + (matIdOff - 8);
-        for (uint32_t i = 0; i < updateMatNum; ++i) {
-            if ((matIdOff - 8) + (i + 1) * 2 > payloadSize) break;
-            uint16_t* u = reinterpret_cast<uint16_t*>(pMatId + i * 2);
-            *u = Swap16(*u);
-        }
-    }
+    SwapArray16At(payload, payloadSize, valOff, valNum);
+    SwapArray16At(payload, payloadSize, matIdOff, updateMatNum);
 
     if (nameTabOff >= 8 && nameTabOff - 8 < payloadSize) {
         SwapResNTAB(payload + (nameTabOff - 8), payloadSize - (nameTabOff - 8));
@@ -495,15 +291,7 @@ inline void SwapVAF1(uint8_t* payload, uint32_t payloadSize) {
     uint32_t tableOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x08));
     uint32_t valOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x0C));
 
-    if (tableOff >= 8 && tableOff - 8 < payloadSize) {
-        uint8_t* pTable = payload + (tableOff - 8);
-        uint32_t count = count1 * 2;
-        for (uint32_t i = 0; i < count; ++i) {
-            if ((tableOff - 8) + (i + 1) * 2 > payloadSize) break;
-            uint16_t* u = reinterpret_cast<uint16_t*>(pTable + i * 2);
-            *u = Swap16(*u);
-        }
-    }
+    SwapArray16At(payload, payloadSize, tableOff, count1 * 2);
 
     *reinterpret_cast<uint16_t*>(payload + 0x02) = frameMax;
     *reinterpret_cast<uint16_t*>(payload + 0x04) = count1;
@@ -524,41 +312,18 @@ inline void SwapANF1(uint8_t* payload, uint32_t payloadSize) {
     uint32_t rotOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x14));
     uint32_t transOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x18));
 
-    if (tableOff >= 8 && tableOff - 8 < payloadSize) {
-        uint8_t* pTable = payload + (tableOff - 8);
-        uint32_t count = jointNum * 3 * 6;
-        for (uint32_t i = 0; i < count; ++i) {
-            if ((tableOff - 8) + (i + 1) * 2 > payloadSize) break;
-            uint16_t* u = reinterpret_cast<uint16_t*>(pTable + i * 2);
-            *u = Swap16(*u);
-        }
-    }
+    SwapArray16At(payload, payloadSize, tableOff, jointNum * 3 * 6);
 
     if (scaleOff >= 8 && rotOff > scaleOff && rotOff - 8 <= payloadSize) {
-        uint32_t count = (rotOff - scaleOff) / 4;
-        uint8_t* pArr = payload + (scaleOff - 8);
-        for (uint32_t i = 0; i < count; ++i) {
-            uint32_t* u = reinterpret_cast<uint32_t*>(pArr + i * 4);
-            *u = Swap32(*u);
-        }
+        SwapArray32At(payload, payloadSize, scaleOff, (rotOff - scaleOff) / 4);
     }
 
     if (rotOff >= 8 && transOff > rotOff && transOff - 8 <= payloadSize) {
-        uint32_t count = (transOff - rotOff) / 2;
-        uint8_t* pArr = payload + (rotOff - 8);
-        for (uint32_t i = 0; i < count; ++i) {
-            uint16_t* u = reinterpret_cast<uint16_t*>(pArr + i * 2);
-            *u = Swap16(*u);
-        }
+        SwapArray16At(payload, payloadSize, rotOff, (transOff - rotOff) / 2);
     }
 
     if (transOff >= 8 && transOff - 8 < payloadSize) {
-        uint32_t count = (payloadSize - (transOff - 8)) / 4;
-        uint8_t* pArr = payload + (transOff - 8);
-        for (uint32_t i = 0; i < count; ++i) {
-            uint32_t* u = reinterpret_cast<uint32_t*>(pArr + i * 4);
-            *u = Swap32(*u);
-        }
+        SwapArray32At(payload, payloadSize, transOff, (payloadSize - (transOff - 8)) / 4);
     }
 
     *reinterpret_cast<uint16_t*>(payload + 0x02) = frameMax;
@@ -580,23 +345,13 @@ inline void SwapCLK1(uint8_t* payload, uint32_t payloadSize) {
     uint32_t tableOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x08));
     uint32_t weightOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x0C));
 
-    if (tableOff >= 8 && tableOff - 8 < payloadSize) {
-        uint8_t* pTable = payload + (tableOff - 8);
-        uint32_t tableEnd = (weightOff > tableOff && weightOff - 8 <= payloadSize) ? weightOff - 8 : payloadSize;
-        uint32_t count = (tableEnd - (tableOff - 8)) / 2;
-        for (uint32_t i = 0; i < count; ++i) {
-            uint16_t* u = reinterpret_cast<uint16_t*>(pTable + i * 2);
-            *u = Swap16(*u);
-        }
+    uint32_t tableEnd = (weightOff > tableOff && weightOff - 8 <= payloadSize) ? weightOff - 8 : payloadSize;
+    if (tableOff >= 8 && tableOff - 8 < tableEnd) {
+        SwapArray16At(payload, payloadSize, tableOff, (tableEnd - (tableOff - 8)) / 2);
     }
 
     if (weightOff >= 8 && weightOff - 8 < payloadSize) {
-        uint32_t count = (payloadSize - (weightOff - 8)) / 4;
-        uint8_t* pArr = payload + (weightOff - 8);
-        for (uint32_t i = 0; i < count; ++i) {
-            uint32_t* u = reinterpret_cast<uint32_t*>(pArr + i * 4);
-            *u = Swap32(*u);
-        }
+        SwapArray32At(payload, payloadSize, weightOff, (payloadSize - (weightOff - 8)) / 4);
     }
 
     *reinterpret_cast<uint16_t*>(payload + 0x02) = frameMax;
@@ -617,23 +372,13 @@ inline void SwapCLF1(uint8_t* payload, uint32_t payloadSize) {
     uint32_t tableOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x08));
     uint32_t weightOff = Swap32(*reinterpret_cast<uint32_t*>(payload + 0x0C));
 
-    if (tableOff >= 8 && tableOff - 8 < payloadSize) {
-        uint8_t* pTable = payload + (tableOff - 8);
-        uint32_t tableEnd = (weightOff > tableOff && weightOff - 8 <= payloadSize) ? weightOff - 8 : payloadSize;
-        uint32_t count = (tableEnd - (tableOff - 8)) / 2;
-        for (uint32_t i = 0; i < count; ++i) {
-            uint16_t* u = reinterpret_cast<uint16_t*>(pTable + i * 2);
-            *u = Swap16(*u);
-        }
+    uint32_t tableEnd = (weightOff > tableOff && weightOff - 8 <= payloadSize) ? weightOff - 8 : payloadSize;
+    if (tableOff >= 8 && tableOff - 8 < tableEnd) {
+        SwapArray16At(payload, payloadSize, tableOff, (tableEnd - (tableOff - 8)) / 2);
     }
 
     if (weightOff >= 8 && weightOff - 8 < payloadSize) {
-        uint32_t count = (payloadSize - (weightOff - 8)) / 4;
-        uint8_t* pArr = payload + (weightOff - 8);
-        for (uint32_t i = 0; i < count; ++i) {
-            uint32_t* u = reinterpret_cast<uint32_t*>(pArr + i * 4);
-            *u = Swap32(*u);
-        }
+        SwapArray32At(payload, payloadSize, weightOff, (payloadSize - (weightOff - 8)) / 4);
     }
 
     *reinterpret_cast<uint16_t*>(payload + 0x02) = frameMax;

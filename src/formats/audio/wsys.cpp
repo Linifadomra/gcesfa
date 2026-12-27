@@ -8,14 +8,27 @@
  */
 
 #include "gcesfa/formats/audio/wsys.hpp"
+#include "gcesfa/utils/endian_utils.hpp"
+#include "gcesfa/utils/writer_utils.hpp"
+#include "esfa/processing/binary/reader.hpp"
+#include "esfa/processing/binary/writer.hpp"
+#include "esfa/interface/registry.hpp"
 
 #include <algorithm>
+#include <any>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
+#include <vector>
+
+#include "esfa/interface/asset.hpp"
+#include "esfa/interface/registry.hpp"
+#include "esfa/processing/binary/reader.hpp"
+#include "esfa/processing/binary/writer.hpp"
 
 namespace {
 
@@ -346,6 +359,301 @@ void SwapWsysInPlace(uint8_t* data, size_t size, bool dataIsBigEndian)
     }
 
     WsysSwapper(data, size, dataIsBigEndian).Run();
+}
+
+namespace {
+
+constexpr uint32_t kWinfMagic = 0x57494E46u;
+constexpr uint32_t kWbctMagic = 0x57424354u;
+
+std::string ReadArchiveName(const uint8_t* data, size_t archiveOffset)
+{
+    const uint8_t* name = data + archiveOffset;
+    size_t length = 0;
+    while (length < 0x70 && name[length] != 0) {
+        ++length;
+    }
+    return std::string(reinterpret_cast<const char*>(name), length);
+}
+
+void ParseArchive(const uint8_t* data, size_t size, uint32_t archiveOffset,
+                  gcesfa::formats::WsysArchive& archive)
+{
+    if (archiveOffset > size || size - archiveOffset < kArchiveHeaderSize) {
+        return;
+    }
+
+    archive.name = ReadArchiveName(data, archiveOffset);
+    archive.nameOffset = archiveOffset;
+    archive.waveCountOffset = archiveOffset + kArchiveWaveCount;
+
+    const uint32_t waveCount = gcesfa::utils::ReadBE32(data + archiveOffset + kArchiveWaveCount);
+    const size_t offsetsBase = archiveOffset + kArchiveWaveOffsets;
+    if (waveCount > UINT16_MAX || offsetsBase > size || (size - offsetsBase) / kOffsetSize < waveCount) {
+        return;
+    }
+
+    archive.waves.reserve(waveCount);
+    for (uint32_t i = 0; i < waveCount; ++i) {
+        const uint32_t waveOffset = gcesfa::utils::ReadBE32(data + offsetsBase + i * kOffsetSize);
+        if (waveOffset > size || size - waveOffset < kWaveSize) {
+            continue;
+        }
+
+        const uint8_t* wave = data + waveOffset;
+        gcesfa::formats::WsysWave record;
+        record.offset = waveOffset;
+        record.unknown00 = wave[0x00];
+        record.format = wave[0x01];
+        record.baseKey = wave[0x02];
+        record.padding = wave[0x03];
+        record.sampleRate = gcesfa::utils::ReadBEFloat(wave + kWaveSampleRate);
+        record.awStart = gcesfa::utils::ReadBE32(wave + kWaveArchiveStart);
+        record.awEnd = gcesfa::utils::ReadBE32(wave + kWaveArchiveEnd);
+        record.loopFlags = gcesfa::utils::ReadBE32(wave + kWaveLoopFlags);
+        record.loopStart = gcesfa::utils::ReadBE32(wave + kWaveLoopStartSample);
+        record.loopEnd = gcesfa::utils::ReadBE32(wave + kWaveLoopEndSample);
+        record.sampleCount = gcesfa::utils::ReadBE32(wave + kWaveSampleCount);
+        record.lastPredictor = static_cast<int16_t>(
+            gcesfa::utils::ReadBE16(wave + kWaveLastPredictor));
+        record.penultimatePredictor = static_cast<int16_t>(
+            gcesfa::utils::ReadBE16(wave + kWavePenultPredictor));
+        archive.waves.push_back(record);
+    }
+}
+
+void ParseControlGroup(gcesfa::formats::WsysFile& file)
+{
+    const uint8_t* data = file.data.data();
+    const size_t size = file.data.size();
+    const uint32_t groupOffset = file.header.ctrlGroupOffset;
+
+    if (groupOffset > size || size - groupOffset < kCtrlGroupHeaderSize) {
+        return;
+    }
+    if (gcesfa::utils::ReadBE32(data + groupOffset + kCtrlGroupMagic) != kWbctMagic) {
+        return;
+    }
+
+    const uint32_t groupCount = gcesfa::utils::ReadBE32(data + groupOffset + kCtrlGroupCount);
+    const size_t sceneOffsets = groupOffset + kCtrlGroupSceneOffsets;
+    if (groupCount > 0x1000 || sceneOffsets > size ||
+        (size - sceneOffsets) / kOffsetSize < groupCount) {
+        return;
+    }
+
+    for (uint32_t group = 0; group < groupCount && group < file.archives.size(); ++group) {
+        const uint32_t sceneOffset =
+            gcesfa::utils::ReadBE32(data + sceneOffsets + group * kOffsetSize);
+        if (sceneOffset > size || size - sceneOffset < kCtrlSceneSize) {
+            continue;
+        }
+
+        const uint32_t ctrlOffset =
+            gcesfa::utils::ReadBE32(data + sceneOffset + kCtrlSceneCtrlPtr);
+        if (ctrlOffset > size || size - ctrlOffset < kCtrlHeaderSize) {
+            continue;
+        }
+
+        file.archives[group].ctrlWaveCountOffset = ctrlOffset + kCtrlWaveCount;
+
+        const uint32_t ctrlWaveCount =
+            gcesfa::utils::ReadBE32(data + ctrlOffset + kCtrlWaveCount);
+        const size_t ctrlWaves = ctrlOffset + kCtrlWaveOffsets;
+        if (ctrlWaveCount > UINT16_MAX || ctrlWaves > size ||
+            (size - ctrlWaves) / kOffsetSize < ctrlWaveCount) {
+            continue;
+        }
+
+        const size_t recordCount =
+            std::min<size_t>(ctrlWaveCount, file.archives[group].waves.size());
+        for (size_t i = 0; i < recordCount; ++i) {
+            const uint32_t waveOffset =
+                gcesfa::utils::ReadBE32(data + ctrlWaves + i * kOffsetSize);
+            if (waveOffset > size || size - waveOffset < kCtrlWaveSize) {
+                continue;
+            }
+
+            gcesfa::formats::WsysControlWave mapping;
+            mapping.id = gcesfa::utils::ReadBE32(data + waveOffset) & 0xFFFFu;
+            mapping.archive = static_cast<uint16_t>(group);
+            mapping.record = static_cast<uint16_t>(i);
+            file.controlWaves.push_back(mapping);
+        }
+    }
+}
+
+void ParseWsysData(gcesfa::formats::WsysFile& file)
+{
+    const uint8_t* data = file.data.data();
+    const size_t size = file.data.size();
+
+    file.header.magic = gcesfa::utils::ReadBE32(data + kHeaderMagicOffset);
+    file.header.size = gcesfa::utils::ReadBE32(data + kHeaderSizeOffset);
+    file.header.id = gcesfa::utils::ReadBE32(data + kHeaderIdOffset);
+    file.header.waveTableSize = gcesfa::utils::ReadBE32(data + kHeaderWaveTableOffset);
+    file.header.archiveBankOffset = gcesfa::utils::ReadBE32(data + kHeaderArchiveBankPtr);
+    file.header.ctrlGroupOffset = gcesfa::utils::ReadBE32(data + kHeaderCtrlGroupPtr);
+
+    const uint32_t bankOffset = file.header.archiveBankOffset;
+    if (bankOffset <= size && size - bankOffset >= kArchiveBankHeaderSize &&
+        gcesfa::utils::ReadBE32(data + bankOffset + kArchiveBankMagic) == kWinfMagic) {
+        const uint32_t archiveCount =
+            gcesfa::utils::ReadBE32(data + bankOffset + kArchiveBankCount);
+        const size_t offsetsBase = bankOffset + kArchiveBankOffsets;
+        if (archiveCount <= 0x1000 && offsetsBase <= size &&
+            (size - offsetsBase) / kOffsetSize >= archiveCount) {
+            file.archives.reserve(archiveCount);
+            for (uint32_t i = 0; i < archiveCount; ++i) {
+                gcesfa::formats::WsysArchive archive;
+                const uint32_t archiveOffset =
+                    gcesfa::utils::ReadBE32(data + offsetsBase + i * kOffsetSize);
+                ParseArchive(data, size, archiveOffset, archive);
+                file.archives.push_back(std::move(archive));
+            }
+        }
+    }
+
+    ParseControlGroup(file);
+}
+
+std::shared_ptr<esfa::interface::ParsedAsset> ParseWsys(
+    esfa::binary::Reader& reader,
+    const esfa::interface::AssetMeta& meta,
+    std::any& /*ctx*/)
+{
+    auto file = std::make_shared<gcesfa::formats::WsysFile>();
+    file->data.resize(meta.size);
+    reader.Seek(0, esfa::stream::SeekOffsetType::Start);
+    if (meta.size > 0) {
+        reader.Read(reinterpret_cast<char*>(file->data.data()), static_cast<int32_t>(meta.size));
+    }
+
+    if (file->data.size() < kHeaderSize) {
+        throw std::runtime_error("ParseWsys: blob smaller than header");
+    }
+
+    if (gcesfa::utils::ReadBE32(file->data.data()) != gcesfa::formats::kWsysMagic) {
+        throw std::runtime_error("ParseWsys: bad magic, expected 'WSYS'");
+    }
+
+    ParseWsysData(*file);
+    return file;
+}
+
+void WriteZeros(esfa::binary::Writer& writer, size_t count)
+{
+    for (size_t i = 0; i < count; ++i) {
+        writer.Write(static_cast<uint8_t>(0));
+    }
+}
+
+void ExportWsys(
+    esfa::binary::Writer& writer,
+    std::shared_ptr<esfa::interface::ParsedAsset> asset,
+    std::any& /*ctx*/)
+{
+    auto file = std::static_pointer_cast<gcesfa::formats::WsysFile>(asset);
+    if (file->data.empty() && !file->archives.empty()) {
+        const auto& archive = file->archives.front();
+        const uint32_t waveCount = static_cast<uint32_t>(archive.waves.size());
+        const uint32_t archiveBankOffset = 0x20u;
+        const uint32_t archiveOffset = archiveBankOffset + 0x0Cu;
+        const uint32_t waveRecordsOffset = archiveOffset + 0x74u + waveCount * 4u;
+        const uint32_t ctrlGroupOffset = (waveRecordsOffset + waveCount * 0x24u + 3u) & ~3u;
+        const uint32_t sceneOffset = ctrlGroupOffset + 0x10u;
+        const uint32_t cdfOffset = sceneOffset + 0x10u;
+        const uint32_t ctrlWaveBase = cdfOffset + 0x08u + waveCount * 4u;
+        const uint32_t wsysSize = gcesfa::utils::Align32(ctrlWaveBase + waveCount * 4u);
+
+        gcesfa::utils::WriteBytes(writer, "WSYS", 4);
+        writer.Write(wsysSize);
+        writer.Write(file->header.id);
+        writer.Write(std::max(file->header.waveTableSize, waveCount));
+        writer.Write(archiveBankOffset);
+        writer.Write(ctrlGroupOffset);
+        WriteZeros(writer, archiveBankOffset - 0x18u);
+
+        gcesfa::utils::WriteBytes(writer, "WINF", 4);
+        writer.Write(static_cast<uint32_t>(1));
+        writer.Write(archiveOffset);
+
+        char nameBuffer[0x70] = {};
+        const size_t nameLength = std::min<size_t>(archive.name.size(), sizeof(nameBuffer) - 1);
+        if (nameLength > 0) std::memcpy(nameBuffer, archive.name.data(), nameLength);
+        writer.Write(nameBuffer, sizeof(nameBuffer));
+        writer.Write(waveCount);
+        for (uint32_t waveIndex = 0; waveIndex < waveCount; ++waveIndex) {
+            writer.Write(waveRecordsOffset + waveIndex * 0x24u);
+        }
+
+        for (const auto& wave : archive.waves) {
+            writer.Write(wave.unknown00);
+            writer.Write(wave.format);
+            writer.Write(wave.baseKey);
+            writer.Write(wave.padding);
+            writer.Write(wave.sampleRate);
+            writer.Write(wave.awStart);
+            writer.Write(wave.awEnd);
+            writer.Write(wave.loopFlags);
+            writer.Write(wave.loopStart);
+            writer.Write(wave.loopEnd);
+            writer.Write(wave.sampleCount);
+            writer.Write(static_cast<uint16_t>(wave.lastPredictor));
+            writer.Write(static_cast<uint16_t>(wave.penultimatePredictor));
+        }
+        WriteZeros(writer, ctrlGroupOffset - (waveRecordsOffset + waveCount * 0x24u));
+
+        gcesfa::utils::WriteBytes(writer, "WBCT", 4);
+        writer.Write(static_cast<uint32_t>(0));
+        writer.Write(static_cast<uint32_t>(1));
+        writer.Write(sceneOffset);
+
+        gcesfa::utils::WriteBytes(writer, "SCNE", 4);
+        writer.Write(static_cast<uint32_t>(0));
+        writer.Write(static_cast<uint32_t>(0));
+        writer.Write(cdfOffset);
+
+        gcesfa::utils::WriteBytes(writer, "C-DF", 4);
+        writer.Write(waveCount);
+        for (uint32_t waveIndex = 0; waveIndex < waveCount; ++waveIndex) {
+            writer.Write(ctrlWaveBase + waveIndex * 4u);
+        }
+        for (uint32_t waveIndex = 0; waveIndex < waveCount; ++waveIndex) {
+            const uint16_t waveId = (waveIndex < file->controlWaves.size())
+                ? static_cast<uint16_t>(file->controlWaves[waveIndex].id)
+                : static_cast<uint16_t>(waveIndex);
+            writer.Write(static_cast<uint32_t>(waveId));
+        }
+        WriteZeros(writer, wsysSize - (ctrlWaveBase + waveCount * 4u));
+        return;
+    }
+
+    std::vector<uint8_t> bytes = file->data;
+
+    if (!bytes.empty() && writer.GetEndianness() == esfa::bit::Endianness::Big) {
+        gcesfa::formats::SwapWsysInPlace(bytes.data(), bytes.size(), true);
+    }
+
+    gcesfa::utils::WriteBytes(writer, bytes.data(), bytes.size());
+}
+
+} // namespace
+
+const WsysControlWave* WsysFile::FindControlWave(uint32_t id) const
+{
+    for (auto it = controlWaves.rbegin(); it != controlWaves.rend(); ++it) {
+        if (it->id == id) {
+            return &*it;
+        }
+    }
+    return nullptr;
+}
+
+void RegisterWsys(esfa::interface::Registry& registry)
+{
+    registry.RegisterReader("wsys", ParseWsys);
+    registry.RegisterWriter("wsys", ExportWsys);
 }
 
 } // namespace gcesfa::formats

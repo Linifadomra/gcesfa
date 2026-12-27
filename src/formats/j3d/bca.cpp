@@ -87,6 +87,40 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBca(
             reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
         }
 
+        if (block.tag == 0x414E4631 && block.data.size() >= 0x1C) { // 'ANF1'
+            const uint8_t* p = block.data.data();
+            bca->anf1.tag = block.tag;
+            bca->anf1.size = block.size;
+            bca->anf1.loopMode = p[0];
+            bca->anf1.rotFrac = p[1];
+            bca->anf1.duration = gcesfa::utils::ReadBE16(p + 0x02);
+            bca->anf1.jointNum = gcesfa::utils::ReadBE16(p + 0x04);
+            bca->anf1.scaleCount = gcesfa::utils::ReadBE16(p + 0x06);
+            bca->anf1.rotCount = gcesfa::utils::ReadBE16(p + 0x08);
+            bca->anf1.transCount = gcesfa::utils::ReadBE16(p + 0x0A);
+            bca->anf1.jointTableOff = gcesfa::utils::ReadBE32(p + 0x0C);
+            bca->anf1.scaleValOff = gcesfa::utils::ReadBE32(p + 0x10);
+            bca->anf1.rotValOff = gcesfa::utils::ReadBE32(p + 0x14);
+            bca->anf1.transValOff = gcesfa::utils::ReadBE32(p + 0x18);
+
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), bca->anf1.jointTableOff, bca->anf1.jointNum, 0x24, bca->joints,
+                [](const uint8_t* ep, gcesfa::formats::BcaJointEntry& joint) {
+                    joint.xScale = gcesfa::formats::J3dFullTrack::FromBE(ep);
+                    joint.xRot = gcesfa::formats::J3dFullTrack::FromBE(ep + 4);
+                    joint.xTrans = gcesfa::formats::J3dFullTrack::FromBE(ep + 8);
+                    joint.yScale = gcesfa::formats::J3dFullTrack::FromBE(ep + 12);
+                    joint.yRot = gcesfa::formats::J3dFullTrack::FromBE(ep + 16);
+                    joint.yTrans = gcesfa::formats::J3dFullTrack::FromBE(ep + 20);
+                    joint.zScale = gcesfa::formats::J3dFullTrack::FromBE(ep + 24);
+                    joint.zRot = gcesfa::formats::J3dFullTrack::FromBE(ep + 28);
+                    joint.zTrans = gcesfa::formats::J3dFullTrack::FromBE(ep + 32);
+                });
+
+            gcesfa::utils::ReadBEFloatArray(block.data.data(), block.data.size(), bca->anf1.scaleValOff, bca->anf1.scaleCount, bca->scaleValues);
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), bca->anf1.rotValOff, bca->anf1.rotCount, bca->rotValues);
+            gcesfa::utils::ReadBEFloatArray(block.data.data(), block.data.size(), bca->anf1.transValOff, bca->anf1.transCount, bca->transValues);
+        }
+
         bca->blocks.push_back(std::move(block));
         currentOffset += block.size;
     }

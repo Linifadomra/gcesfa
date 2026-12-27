@@ -18,6 +18,7 @@
 #include "esfa/processing/binary/writer.hpp"
 #include "esfa/processing/stream/memory_stream.hpp"
 #include "gcesfa/formats/audio/baa.hpp"
+#include "gcesfa/utils/endian_utils.hpp"
 #include "test_utils.hpp"
 
 namespace {
@@ -192,34 +193,31 @@ int main()
             auto parsed = registry.Parse("baa", reader, meta, ctx);
             auto bfcaBaa = std::static_pointer_cast<gcesfa::formats::BaaFile>(parsed);
 
-            auto loadHost32 = [](const uint8_t* p) -> uint32_t {
-                return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
-                       (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
+            assert(bfcaBaa->payload == rarc);
+            auto encode = [&](esfa::bit::Endianness order) {
+                auto stream = std::make_shared<esfa::stream::MemoryStream>();
+                esfa::binary::Writer writer(stream);
+                writer.SetEndianness(order);
+                registry.Export("baa", writer, bfcaBaa, ctx);
+                writer.Close();
+                return stream->GetBuffer();
             };
-
-            const uint8_t* arc = bfcaBaa->payload.data();
-            const uint32_t headerLength = loadHost32(arc + 0x08);
-            const uint32_t fileEntryOffset = loadHost32(arc + headerLength + 0x0C);
-            const uint32_t fileDataOffset = loadHost32(arc + 0x0C);
-            const uint8_t* child = arc + headerLength + fileDataOffset +
-                                   loadHost32(arc + headerLength + fileEntryOffset + 0x08);
-
-            assert(child[0] == 0xAB);
+            const auto swapped = encode(esfa::bit::Endianness::Little);
+            assert(swapped.size() == baaBytes.size());
+            auto readOffset = [&](size_t offset) {
+                assert(offset + 4 <= rarc.size());
+                return gcesfa::utils::ReadU32(swapped.data() + commandStreamSize + offset, false);
+            };
+            const size_t headerLength = readOffset(0x08);
+            const size_t fileEntry = headerLength + readOffset(headerLength + 0x0C);
+            const size_t child = headerLength + readOffset(0x0C) + readOffset(fileEntry + 0x08);
+            assert(child + fxLine.size() <= rarc.size());
+            const auto* data = swapped.data() + commandStreamSize + child;
+            assert(data[0] == 0xAB);
             for (size_t off : fieldOffsets) {
-                assert(child[off] == 0x34 && child[off + 1] == 0x12);
+                assert(data[off] == 0x34 && data[off + 1] == 0x12);
             }
-
-            auto outStream = std::make_shared<esfa::stream::MemoryStream>();
-            esfa::binary::Writer writer(outStream);
-            writer.SetEndianness(esfa::bit::Endianness::Big);
-            registry.Export("baa", writer, bfcaBaa, ctx);
-            writer.Close();
-
-            const auto& outBytes = outStream->GetBuffer();
-            assert(outBytes.size() == baaBytes.size());
-            for (size_t i = commandStreamSize; i < baaBytes.size(); ++i) {
-                assert(outBytes[i] == baaBytes[i]);
-            }
+            assert(encode(esfa::bit::Endianness::Big) == baaBytes);
 
             std::cout << "test_baa: bfca reverb swap test passed.\n";
         }

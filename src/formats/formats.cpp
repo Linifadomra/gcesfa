@@ -1,18 +1,20 @@
 #include "gcesfa/formats/formats.hpp"
 
+#include "gcesfa/formats/audio/ast.hpp"
 #include "gcesfa/formats/audio/baa.hpp"
 #include "gcesfa/formats/audio/bas.hpp"
 #include "gcesfa/formats/audio/bct.hpp"
 #include "gcesfa/formats/audio/bme.hpp"
+#include "gcesfa/formats/audio/bms.hpp"
 #include "gcesfa/formats/audio/brs.hpp"
 #include "gcesfa/formats/audio/cit.hpp"
 #include "gcesfa/formats/audio/csw.hpp"
-#include "gcesfa/formats/audio/bst.hpp"
 #include "gcesfa/formats/audio/ibnk.hpp"
+#include "gcesfa/formats/audio/wsys.hpp"
 #include "gcesfa/formats/audio/msm.hpp"
 #include "gcesfa/formats/audio/pdt.hpp"
-#include "gcesfa/formats/audio/wsys.hpp"
 #include "gcesfa/formats/archives/rarc.hpp"
+#include "gcesfa/formats/archives/tmpk.hpp"
 #include "gcesfa/formats/camera/canm.hpp"
 #include "gcesfa/formats/effects/jpc.hpp"
 #include "gcesfa/formats/j2d/bfn.hpp"
@@ -39,8 +41,11 @@
 #include "gcesfa/formats/scene/gst.hpp"
 #include "gcesfa/formats/scene/kcl.hpp"
 #include "gcesfa/formats/scene/plc.hpp"
+#include "gcesfa/formats/bnr.hpp"
 #include "gcesfa/formats/tpl.hpp"
 #include "gcesfa/formats/thp.hpp"
+#include "gcesfa/formats/wiiu/gfx2.hpp"
+#include "gcesfa/formats/wiiu/gmx.hpp"
 
 namespace gcesfa::formats {
 
@@ -72,19 +77,27 @@ void RegisterAll(esfa::interface::Registry& registry)
     RegisterJpa(registry);
     RegisterBfn(registry);
     RegisterBaa(registry);
+    RegisterAst(registry);
     RegisterBas(registry);
     RegisterBct(registry);
     RegisterBme(registry);
+    RegisterBms(registry);
     RegisterBrs(registry);
     RegisterCit(registry);
     RegisterCsw(registry);
+    RegisterIbnk(registry);
+    RegisterWsys(registry);
     RegisterStb(registry);
     RegisterRlyt(registry);
     RegisterBrfnt(registry);
     RegisterRlan(registry);
     RegisterCanm(registry);
+    RegisterBnr(registry);
     RegisterTpl(registry);
     RegisterThp(registry);
+    RegisterGfx2(registry);
+    RegisterTmpk(registry);
+    RegisterGmx(registry);
 }
 
 } // namespace gcesfa::formats

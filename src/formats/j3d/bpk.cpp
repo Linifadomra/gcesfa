@@ -87,6 +87,46 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBpk(
             reader.Read(reinterpret_cast<char*>(block.data.data()), static_cast<int32_t>(payloadSize));
         }
 
+        if (block.tag == 0x50414B31 && block.data.size() >= 0x2C) { // 'PAK1'
+            const uint8_t* p = block.data.data();
+            bpk->pak1.tag = block.tag;
+            bpk->pak1.size = block.size;
+            bpk->pak1.loopMode = p[0];
+            bpk->pak1.padding = p[1];
+            bpk->pak1.duration = gcesfa::utils::ReadBE16(p + 0x02);
+            bpk->pak1.updateMatNum = gcesfa::utils::ReadBE16(p + 0x04);
+            bpk->pak1.rCount = gcesfa::utils::ReadBE16(p + 0x06);
+            bpk->pak1.gCount = gcesfa::utils::ReadBE16(p + 0x08);
+            bpk->pak1.bCount = gcesfa::utils::ReadBE16(p + 0x0A);
+            bpk->pak1.aCount = gcesfa::utils::ReadBE16(p + 0x0C);
+            bpk->pak1.tableOff = gcesfa::utils::ReadBE32(p + 0x0E);
+            bpk->pak1.matIdOff = gcesfa::utils::ReadBE32(p + 0x12);
+            bpk->pak1.nameTabOff = gcesfa::utils::ReadBE32(p + 0x16);
+            bpk->pak1.rValOff = gcesfa::utils::ReadBE32(p + 0x1A);
+            bpk->pak1.gValOff = gcesfa::utils::ReadBE32(p + 0x1E);
+            bpk->pak1.bValOff = gcesfa::utils::ReadBE32(p + 0x22);
+            bpk->pak1.aValOff = gcesfa::utils::ReadBE32(p + 0x26);
+
+            gcesfa::utils::ReadBEStructArray(block.data.data(), block.data.size(), bpk->pak1.tableOff, bpk->pak1.updateMatNum, 0x18, bpk->animations,
+                [](const uint8_t* ep, gcesfa::formats::BpkColorAnimationEntry& anim) {
+                    auto readTrack = [](const uint8_t* tp) {
+                        auto tr = gcesfa::formats::J3dKeyTrack::FromBE(tp);
+                        return gcesfa::formats::BpkComponentTrack{tr.count, tr.index, tr.tangentMode};
+                    };
+                    anim.red = readTrack(ep);
+                    anim.green = readTrack(ep + 6);
+                    anim.blue = readTrack(ep + 12);
+                    anim.alpha = readTrack(ep + 18);
+                });
+
+            gcesfa::utils::ReadBEU16Array(block.data.data(), block.data.size(), bpk->pak1.matIdOff, bpk->pak1.updateMatNum, bpk->materialIds);
+
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), bpk->pak1.rValOff, bpk->pak1.rCount, bpk->rValues);
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), bpk->pak1.gValOff, bpk->pak1.gCount, bpk->gValues);
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), bpk->pak1.bValOff, bpk->pak1.bCount, bpk->bValues);
+            gcesfa::utils::ReadBES16Array(block.data.data(), block.data.size(), bpk->pak1.aValOff, bpk->pak1.aCount, bpk->aValues);
+        }
+
         bpk->blocks.push_back(std::move(block));
         currentOffset += block.size;
     }

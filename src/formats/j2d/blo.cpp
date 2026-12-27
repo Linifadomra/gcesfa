@@ -11,6 +11,7 @@
  */
 
 #include <cstring>
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -199,9 +200,15 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
                 return best;
             };
 
-            auto getSlice = [&](uint32_t offset) -> std::pair<const uint8_t*, uint32_t> {
+            auto getSlice = [&](int idx) -> std::pair<const uint8_t*, uint32_t> {
+                const uint32_t offset = item.mat1.offsets[idx];
                 if (offset == 0 || offset < 0x68 || offset >= blockSize) {
                     return {nullptr, 0};
+                }
+                for (int j = idx + 1; j < 23; ++j) {
+                    if (item.mat1.offsets[j] == offset) {
+                        return {nullptr, 0};
+                    }
                 }
                 uint32_t endOff = getSectionEnd(offset);
                 uint32_t localOff = offset - 0x68;
@@ -214,7 +221,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
 
             // 1. InitData (0x0C -> offsets[0])
             if (item.mat1.offsets[0] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[0]);
+                auto [ptr, len] = getSlice(0);
                 uint32_t count = len / 0xE8;
                 item.mat1.initData.resize(count);
                 for (uint32_t i = 0; i < count; ++i) {
@@ -255,7 +262,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
 
             // 2. MatIndices (0x10 -> offsets[1])
             if (item.mat1.offsets[1] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[1]);
+                auto [ptr, len] = getSlice(1);
                 uint32_t count = len / 2;
                 item.mat1.matIndices.resize(count);
                 for (uint32_t i = 0; i < count; ++i) {
@@ -265,19 +272,19 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
 
             // 3. ResNTAB (0x14 -> offsets[2])
             if (item.mat1.offsets[2] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[2]);
+                auto [ptr, len] = getSlice(2);
                 item.mat1.resNTAB.assign(ptr, ptr + len);
             }
 
             // 4. IndData (0x18 -> offsets[3])
             if (item.mat1.offsets[3] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[3]);
+                auto [ptr, len] = getSlice(3);
                 item.mat1.indData.assign(ptr, ptr + len);
             }
 
             // 5. CullModes (0x1C -> offsets[4])
             if (item.mat1.offsets[4] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[4]);
+                auto [ptr, len] = getSlice(4);
                 uint32_t count = len / 4;
                 item.mat1.cullModes.resize(count);
                 for (uint32_t i = 0; i < count; ++i) {
@@ -290,37 +297,37 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
 
             // 6. MatColors (0x20 -> offsets[5])
             if (item.mat1.offsets[5] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[5]);
+                auto [ptr, len] = getSlice(5);
                 item.mat1.matColors.assign(ptr, ptr + len);
             }
 
             // 7. ColorChanNum (0x24 -> offsets[6])
             if (item.mat1.offsets[6] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[6]);
+                auto [ptr, len] = getSlice(6);
                 item.mat1.colorChanNum.assign(ptr, ptr + len);
             }
 
             // 8. ColorChanInfo (0x28 -> offsets[7])
             if (item.mat1.offsets[7] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[7]);
+                auto [ptr, len] = getSlice(7);
                 item.mat1.colorChanInfo.assign(ptr, ptr + len);
             }
 
             // 9. TexGenNum (0x2C -> offsets[8])
             if (item.mat1.offsets[8] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[8]);
+                auto [ptr, len] = getSlice(8);
                 item.mat1.texGenNum.assign(ptr, ptr + len);
             }
 
             // 10. TexCoordInfo (0x30 -> offsets[9])
             if (item.mat1.offsets[9] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[9]);
+                auto [ptr, len] = getSlice(9);
                 item.mat1.texCoordInfo.assign(ptr, ptr + len);
             }
 
             // 11. TexMtxInfo (0x34 -> offsets[10])
             if (item.mat1.offsets[10] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[10]);
+                auto [ptr, len] = getSlice(10);
                 uint32_t count = len / 0x24;
                 item.mat1.texMtxInfo.resize(count);
                 for (uint32_t i = 0; i < count; ++i) {
@@ -351,7 +358,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
 
             // 12. TexNumbers (0x38 -> offsets[11])
             if (item.mat1.offsets[11] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[11]);
+                auto [ptr, len] = getSlice(11);
                 uint32_t count = len / 2;
                 item.mat1.texNumbers.resize(count);
                 for (uint32_t i = 0; i < count; ++i) {
@@ -361,7 +368,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
 
             // 13. FontNumbers (0x3C -> offsets[12])
             if (item.mat1.offsets[12] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[12]);
+                auto [ptr, len] = getSlice(12);
                 uint32_t count = len / 2;
                 item.mat1.fontNumbers.resize(count);
                 for (uint32_t i = 0; i < count; ++i) {
@@ -371,13 +378,13 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
 
             // 14. TevOrderInfo (0x40 -> offsets[13])
             if (item.mat1.offsets[13] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[13]);
+                auto [ptr, len] = getSlice(13);
                 item.mat1.tevOrderInfo.assign(ptr, ptr + len);
             }
 
             // 15. TevColors (0x44 -> offsets[14])
             if (item.mat1.offsets[14] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[14]);
+                auto [ptr, len] = getSlice(14);
                 uint32_t count = len / 2;
                 item.mat1.tevColors.resize(count);
                 for (uint32_t i = 0; i < count; ++i) {
@@ -387,49 +394,49 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBlo(
 
             // 16. TevKColors (0x48 -> offsets[15])
             if (item.mat1.offsets[15] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[15]);
+                auto [ptr, len] = getSlice(15);
                 item.mat1.tevKColors.assign(ptr, ptr + len);
             }
 
             // 17. TevStageNum (0x4C -> offsets[16])
             if (item.mat1.offsets[16] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[16]);
+                auto [ptr, len] = getSlice(16);
                 item.mat1.tevStageNum.assign(ptr, ptr + len);
             }
 
             // 18. TevStageInfo (0x50 -> offsets[17])
             if (item.mat1.offsets[17] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[17]);
+                auto [ptr, len] = getSlice(17);
                 item.mat1.tevStageInfo.assign(ptr, ptr + len);
             }
 
             // 19. TevSwapModeInfo (0x54 -> offsets[18])
             if (item.mat1.offsets[18] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[18]);
+                auto [ptr, len] = getSlice(18);
                 item.mat1.tevSwapModeInfo.assign(ptr, ptr + len);
             }
 
             // 20. TevSwapModeTableInfo (0x58 -> offsets[19])
             if (item.mat1.offsets[19] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[19]);
+                auto [ptr, len] = getSlice(19);
                 item.mat1.tevSwapModeTableInfo.assign(ptr, ptr + len);
             }
 
             // 21. AlphaCompInfo (0x5C -> offsets[20])
             if (item.mat1.offsets[20] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[20]);
+                auto [ptr, len] = getSlice(20);
                 item.mat1.alphaCompInfo.assign(ptr, ptr + len);
             }
 
             // 22. BlendInfo (0x60 -> offsets[21])
             if (item.mat1.offsets[21] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[21]);
+                auto [ptr, len] = getSlice(21);
                 item.mat1.blendInfo.assign(ptr, ptr + len);
             }
 
             // 23. Dither (0x64 -> offsets[22])
             if (item.mat1.offsets[22] != 0) {
-                auto [ptr, len] = getSlice(item.mat1.offsets[22]);
+                auto [ptr, len] = getSlice(22);
                 item.mat1.dither.assign(ptr, ptr + len);
             }
 

@@ -110,3 +110,75 @@ IBNK Percussion Key Record, variable length, reached through a percussion offset
 | 0x0F | `u32` | `oscillatorCount` | Number of OSCT indices that follow, then a velocity region count and its regions |
 
 ---
+
+### `IbnkKeyRegion` (0xD bytes)
+
+Resolved key region of an instrument program.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| - | `size_t` | `velocityOffset` | - |
+| 0x00 | `u8` | `highKey` | Upper key bound |
+| 0x01 | `int` | `waveId` | Wave id of the first velocity region |
+| 0x05 | `f32` | `volume` | Region volume |
+| 0x09 | `f32` | `pitch` | Region pitch |
+
+---
+
+### `IbnkDrum` (0x11 bytes)
+
+Resolved percussion key of a drum program.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| - | `size_t` | `velocityOffset` | - |
+| - | `size_t` | `mapOffset` | - |
+| 0x00 | `bool` | `present` | False when the key has no Pmap record |
+| 0x01 | `u16` | `waveId` | Wave id of the first velocity region |
+| 0x03 | `f32` | `volume` | Key volume |
+| 0x07 | `f32` | `pitch` | Key pitch |
+| 0x0B | `f32` | `pan` | Stereo pan, 0 left to 1 right |
+| 0x0F | `u16` | `release` | Release time |
+
+---
+
+### `IbnkProgram` (0x1 bytes)
+
+Instrument bank program, either a key-mapped instrument or a drum kit.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| - | `size_t` | `offset` | - |
+| - | `vector<u32>` | `oscillators` | - |
+| 0x00 | `bool` | `percussion` | True when built from a Perc record |
+| - | `vector<IbnkKeyRegion>` | `keyRegions` | Key regions in file order |
+| - | `vector<IbnkDrum>` | `drums` | Drum keys indexed by note |
+
+---
+
+### `IbnkEnvelopePoint` (0x6 bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `s16` | `mode` | - |
+| 0x02 | `s16` | `time` | - |
+| 0x04 | `s16` | `value` | - |
+
+---
+
+### `IbnkFile` (0x20 bytes)
+
+Top-Level Asset Representation for IBNK blobs.
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| - | `size_t` | `programTableOffset` | - |
+| - | `size_t` | `envelopeOffset` | - |
+| - | `size_t` | `oscillatorOffset` | - |
+| - | `vector<IbnkOscillator>` | `oscillators` | - |
+| - | `vector<IbnkEnvelopePoint>` | `envelope` | - |
+| 0x00 | `IbnkFileHeader` | `header` | File header |
+| - | `vector<IbnkProgram>` | `programs` | Programs in LIST order |
+| - | `vector<u8>` | `data` | Blob bytes |
+
+---

@@ -9,6 +9,7 @@
 
 #include "esfa/processing/stream/memory_stream.hpp"
 
+#include "gcesfa/compression/gzip.hpp"
 #include "gcesfa/progress.hpp"
 #include "gcesfa/logger.hpp"
 #include "gcesfa/compression/yaz0.hpp"
@@ -64,6 +65,15 @@ bool DecompressIfYaz0(std::vector<uint8_t>& bytes)
     return true;
 }
 
+bool DecompressIfGzip(std::vector<uint8_t>& bytes)
+{
+    if (bytes.size() < 2 || !compression::IsGzip(bytes.data(), bytes.size()))
+        return false;
+
+    bytes = compression::DecompressGzip(bytes.data(), bytes.size());
+    return true;
+}
+
 std::shared_ptr<esfa::interface::ParsedAsset> LoadAndParse(
     esfa::Processor& processor,
     const AssetMeta& meta,
@@ -72,7 +82,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> LoadAndParse(
     std::vector<uint8_t> bytes = ReadAssetBytes(meta);
 
     AssetMeta parseMeta = meta;
-    if (DecompressIfYaz0(bytes))
+    if (DecompressIfYaz0(bytes) || DecompressIfGzip(bytes))
     {
         parseMeta.offset = 0;
         parseMeta.size = static_cast<uint32_t>(bytes.size());

@@ -207,6 +207,65 @@ std::string ResourceName(const esfa::interface::AssetMeta& meta)
     return name;
 }
 
+void PopulateBrfntFields(gcesfa::formats::BrfntFile& brfnt, const std::vector<uint8_t>& raw)
+{
+    if (raw.size() < 0x30) return;
+    const uint8_t* bytes = raw.data();
+    if (bytes[0] != 'R' || bytes[1] != 'F' || bytes[2] != 'N' || bytes[3] != 'T') return;
+
+    brfnt.header.signature = ReadBE32(bytes + 0x00);
+    brfnt.header.byteOrder = gcesfa::utils::ReadBE16(bytes + 0x04);
+    brfnt.header.version = gcesfa::utils::ReadBE16(bytes + 0x06);
+    brfnt.header.fileSize = ReadBE32(bytes + 0x08);
+    brfnt.header.finfOffset = gcesfa::utils::ReadBE16(bytes + 0x0C);
+    brfnt.header.sectionNum = gcesfa::utils::ReadBE16(bytes + 0x0E);
+
+    const size_t finfOffset = brfnt.header.finfOffset;
+    if (finfOffset + 0x20 > raw.size()) return;
+    brfnt.finf.magic = ReadBE32(bytes + finfOffset + 0x00);
+    brfnt.finf.size = ReadBE32(bytes + finfOffset + 0x04);
+    brfnt.finf.fontType = bytes[finfOffset + 0x08];
+    brfnt.finf.leading = bytes[finfOffset + 0x09];
+    brfnt.finf.defaultGlyphIndex = gcesfa::utils::ReadBE16(bytes + finfOffset + 0x0A);
+    brfnt.finf.defaultLeftSpacing = bytes[finfOffset + 0x0C];
+    brfnt.finf.defaultGlyphWidth = bytes[finfOffset + 0x0D];
+    brfnt.finf.defaultCharWidth = bytes[finfOffset + 0x0E];
+    brfnt.finf.encoding = bytes[finfOffset + 0x0F];
+    brfnt.finf.tglpOffset = ReadBE32(bytes + finfOffset + 0x10);
+    brfnt.finf.cwdhOffset = ReadBE32(bytes + finfOffset + 0x14);
+    brfnt.finf.cmapOffset = ReadBE32(bytes + finfOffset + 0x18);
+
+    const size_t tglpOffset = brfnt.finf.tglpOffset;
+    if (tglpOffset < 8 || tglpOffset + 0x18 > raw.size()) return;
+    brfnt.tglp.magic = ReadBE32(bytes + tglpOffset - 8);
+    brfnt.tglp.size = ReadBE32(bytes + tglpOffset - 4);
+    brfnt.tglp.cellWidth = bytes[tglpOffset + 0x00];
+    brfnt.tglp.cellHeight = bytes[tglpOffset + 0x01];
+    brfnt.tglp.cellBaseline = bytes[tglpOffset + 0x02];
+    brfnt.tglp.maxCharWidth = bytes[tglpOffset + 0x03];
+    brfnt.tglp.sheetSize = ReadBE32(bytes + tglpOffset + 0x04);
+    brfnt.tglp.sheetNum = gcesfa::utils::ReadBE16(bytes + tglpOffset + 0x08);
+    brfnt.tglp.sheetFormat = gcesfa::utils::ReadBE16(bytes + tglpOffset + 0x0A);
+    brfnt.tglp.sheetColumn = gcesfa::utils::ReadBE16(bytes + tglpOffset + 0x0C);
+    brfnt.tglp.sheetRow = gcesfa::utils::ReadBE16(bytes + tglpOffset + 0x0E);
+    brfnt.tglp.sheetWidth = gcesfa::utils::ReadBE16(bytes + tglpOffset + 0x10);
+    brfnt.tglp.sheetHeight = gcesfa::utils::ReadBE16(bytes + tglpOffset + 0x12);
+    brfnt.tglp.sheetDataOffset = ReadBE32(bytes + tglpOffset + 0x14);
+    brfnt.hasTglp = true;
+
+    if (brfnt.tglp.sheetSize == 0 || brfnt.tglp.sheetNum == 0 || brfnt.tglp.sheetDataOffset >= raw.size()) {
+        return;
+    }
+    for (uint16_t sheetIndex = 0; sheetIndex < brfnt.tglp.sheetNum; ++sheetIndex) {
+        const size_t sheetOffset =
+            static_cast<size_t>(brfnt.tglp.sheetDataOffset) + static_cast<size_t>(sheetIndex) * brfnt.tglp.sheetSize;
+        if (sheetOffset >= raw.size()) break;
+        const size_t sheetLength = std::min<size_t>(brfnt.tglp.sheetSize, raw.size() - sheetOffset);
+        brfnt.sheets.emplace_back(raw.begin() + static_cast<std::ptrdiff_t>(sheetOffset),
+                                  raw.begin() + static_cast<std::ptrdiff_t>(sheetOffset + sheetLength));
+    }
+}
+
 std::shared_ptr<esfa::interface::ParsedAsset> ParseBrfnt(
     esfa::binary::Reader& reader,
     const esfa::interface::AssetMeta& meta,
@@ -219,6 +278,8 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBrfnt(
         reader.Seek(0, esfa::stream::SeekOffsetType::Start);
         reader.Read(reinterpret_cast<char*>(brfnt->data.data()), static_cast<int32_t>(meta.size));
     }
+
+    PopulateBrfntFields(*brfnt, brfnt->data);
 
     if (reader.GetEndianness() == esfa::bit::Endianness::Native) {
         return brfnt;

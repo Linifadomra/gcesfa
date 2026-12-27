@@ -8,14 +8,27 @@
  */
 
 #include "gcesfa/formats/audio/ibnk.hpp"
+#include "gcesfa/utils/endian_utils.hpp"
+#include "gcesfa/utils/writer_utils.hpp"
+#include "esfa/processing/binary/reader.hpp"
+#include "esfa/processing/binary/writer.hpp"
+#include "esfa/interface/registry.hpp"
 
 #include <algorithm>
+#include <any>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
+#include <vector>
+
+#include "esfa/interface/asset.hpp"
+#include "esfa/interface/registry.hpp"
+#include "esfa/processing/binary/reader.hpp"
+#include "esfa/processing/binary/writer.hpp"
 
 namespace {
 
@@ -75,7 +88,6 @@ constexpr size_t kEffectSize             = 0x10;
 constexpr size_t kEffectFirstFloatOffset = 0x08;
 constexpr size_t kEffectSecondFloatOffset = 0x0C;
 
-constexpr uint32_t kIbnkMagicReversed    = 0x4B4E4249u;
 
 std::string HexOffset(size_t value)
 {
@@ -569,6 +581,286 @@ void SwapIbnkInPlace(uint8_t* data, size_t size, bool dataIsBigEndian)
     }
 
     IbnkSwapper(data, size, dataIsBigEndian).Run();
+}
+
+namespace {
+
+constexpr size_t kInstMagicSize = 0x04;
+constexpr size_t kKeymapWaveIdOffset = 0x0E;
+constexpr size_t kKeymapVolumeOffset = 0x10;
+constexpr size_t kKeymapPitchOffset = 0x14;
+constexpr size_t kVmapWaveIdOffset = 0x06;
+constexpr size_t kVmapVolumeOffset = 0x08;
+constexpr size_t kVmapPitchOffset = 0x0C;
+constexpr size_t kPmapPanOffset = 0x0C;
+
+size_t FindChunkOffset(const uint8_t* data, size_t size, uint32_t tag)
+{
+    size_t position = kFileHeaderSize;
+    while (position + kChunkHeaderSize <= size) {
+        if (gcesfa::utils::ReadBE32(data + position + kChunkTagOffset) == tag) {
+            return position;
+        }
+        const uint32_t chunkSize = gcesfa::utils::ReadBE32(data + position + kChunkSizeOffset);
+        position = (position + kChunkStepBias + chunkSize) & kChunkAlignMask;
+    }
+    return size;
+}
+
+bool ParseInstrument(const uint8_t* data, size_t size, size_t offset,
+                     gcesfa::formats::IbnkProgram& program)
+{
+    size_t position = offset + kInstMagicSize;
+    if (position + kCountSize > size) {
+        return false;
+    }
+
+    const uint32_t oscCount = gcesfa::utils::ReadBE32(data + position);
+    position += kCountSize;
+    if (oscCount > (size - position) / kOffsetSize) {
+        return false;
+    }
+
+    for (size_t i = 0; i < oscCount; ++i) {
+        program.oscillators.push_back(gcesfa::utils::ReadBE32(data + position));
+        position += kOffsetSize;
+    }
+    if (position + kCountSize > size) return false;
+
+    const uint32_t effectCount = gcesfa::utils::ReadBE32(data + position);
+    position += kCountSize + static_cast<size_t>(effectCount) * kOffsetSize;
+    if (position + kCountSize > size) {
+        return false;
+    }
+
+    const uint32_t regionCount = gcesfa::utils::ReadBE32(data + position);
+    position += kCountSize;
+    if (regionCount > 0x100) {
+        return false;
+    }
+
+    program.keyRegions.reserve(regionCount);
+    for (uint32_t i = 0; i < regionCount; ++i) {
+        if (position + kKeymapHeaderSize > size) {
+            return false;
+        }
+
+        gcesfa::formats::IbnkKeyRegion region;
+        region.highKey = data[position];
+        const uint32_t velocityCount = gcesfa::utils::ReadBE32(data + position + kCountSize);
+        if (velocityCount > (size - position - kKeymapHeaderSize) / kVmapSize) return false;
+        if (velocityCount) {
+            region.velocityOffset = position + kKeymapHeaderSize;
+            region.waveId = gcesfa::utils::ReadBE16(data + position + kKeymapWaveIdOffset);
+            region.volume = gcesfa::utils::ReadBEFloat(data + position + kKeymapVolumeOffset);
+            region.pitch = gcesfa::utils::ReadBEFloat(data + position + kKeymapPitchOffset);
+        }
+        position += kKeymapHeaderSize + static_cast<size_t>(velocityCount) * kVmapSize;
+        program.keyRegions.push_back(region);
+    }
+
+    if (position + 8 <= size) {
+        const float volume = gcesfa::utils::ReadBEFloat(data + position);
+        const float pitch = gcesfa::utils::ReadBEFloat(data + position + 4);
+        for (auto& region : program.keyRegions) {
+            region.volume *= volume;
+            region.pitch *= pitch;
+        }
+    }
+    return !program.keyRegions.empty();
+}
+
+bool ParsePercussion(const uint8_t* data, size_t size, size_t offset,
+                     gcesfa::formats::IbnkProgram& program)
+{
+    size_t position = offset + kPercCountOffset;
+    if (position + kCountSize > size) {
+        return false;
+    }
+
+    const uint32_t count = gcesfa::utils::ReadBE32(data + position);
+    position += kCountSize;
+    if (count > 0x80) {
+        return false;
+    }
+
+    program.drums.assign(count, gcesfa::formats::IbnkDrum{});
+    for (uint32_t i = 0; i < count; ++i) {
+        if (position + kOffsetSize > size) {
+            return false;
+        }
+
+        const uint32_t pmapOffset = gcesfa::utils::ReadBE32(data + position);
+        position += kOffsetSize;
+        if (pmapOffset == 0 || pmapOffset > size || size - pmapOffset < kPmapHeaderSize ||
+            gcesfa::utils::ReadBE32(data + pmapOffset) != kPmapMagic) {
+            continue;
+        }
+
+        size_t cursor = pmapOffset + kPmapOscCountOffset;
+        if (cursor + kCountSize > size) {
+            continue;
+        }
+
+        const uint32_t oscCount = gcesfa::utils::ReadBE32(data + cursor);
+        cursor += kCountSize + static_cast<size_t>(oscCount) * kOffsetSize;
+        if (cursor + kCountSize > size) {
+            continue;
+        }
+
+        const uint32_t velocityCount = gcesfa::utils::ReadBE32(data + cursor);
+        cursor += kCountSize;
+        if (velocityCount == 0 || cursor + kVmapSize > size) {
+            continue;
+        }
+
+        gcesfa::formats::IbnkDrum drum;
+        drum.present = true;
+        drum.velocityOffset = cursor;
+        drum.mapOffset = pmapOffset;
+        drum.waveId = gcesfa::utils::ReadBE16(data + cursor + kVmapWaveIdOffset);
+        drum.volume = gcesfa::utils::ReadBEFloat(data + pmapOffset + kPmapVolumeOffset) *
+                      gcesfa::utils::ReadBEFloat(data + cursor + kVmapVolumeOffset);
+        drum.pitch = gcesfa::utils::ReadBEFloat(data + pmapOffset + kPmapPitchOffset) *
+                      gcesfa::utils::ReadBEFloat(data + cursor + kVmapPitchOffset);
+        drum.pan = static_cast<float>(data[pmapOffset + kPmapPanOffset]) / 127.0f;
+        drum.release = gcesfa::utils::ReadBE16(data + pmapOffset + kPmapReleaseOffset);
+        program.drums[i] = drum;
+    }
+
+    return true;
+}
+
+void ParseOscillators(gcesfa::formats::IbnkFile& file)
+{
+    const uint8_t* data = file.data.data();
+    const size_t size = file.data.size();
+
+    const size_t env = FindChunkOffset(data, size, kEnvtTag);
+    if (env < size) {
+        const size_t length = gcesfa::utils::ReadBE32(data + env + kChunkSizeOffset);
+        if (length > size - env - kChunkHeaderSize) return;
+        file.envelopeOffset = env + kChunkHeaderSize;
+        for (size_t i = 0; i + 6 <= length; i += 6) {
+            const auto* point = data + env + kChunkHeaderSize + i;
+            file.envelope.push_back({static_cast<int16_t>(gcesfa::utils::ReadBE16(point)),
+                                     static_cast<int16_t>(gcesfa::utils::ReadBE16(point + 2)),
+                                     static_cast<int16_t>(gcesfa::utils::ReadBE16(point + 4))});
+        }
+    }
+
+    const size_t osc = FindChunkOffset(data, size, kOsctTag);
+    if (osc < size) {
+        const size_t length = gcesfa::utils::ReadBE32(data + osc + kChunkSizeOffset);
+        if (length < kCountSize || length > size - osc - kChunkHeaderSize) return;
+        file.oscillatorOffset = osc + kChunkHeaderSize + kCountSize;
+        const auto* table = data + osc + kChunkHeaderSize;
+        const size_t count = gcesfa::utils::ReadBE32(table);
+        if (count > (length - kCountSize) / kOscSize) return;
+        for (size_t i = 0; i < count; ++i) {
+            const auto* entry = table + kCountSize + i * kOscSize;
+            file.oscillators.push_back({gcesfa::utils::ReadBE32(entry), entry[4],
+                                        gcesfa::utils::ReadBEFloat(entry + kOscRateOffset),
+                                        gcesfa::utils::ReadBE32(entry + kOscAttackOffset),
+                                        gcesfa::utils::ReadBE32(entry + kOscReleaseOffset),
+                                        gcesfa::utils::ReadBEFloat(entry + kOscScaleOffset),
+                                        gcesfa::utils::ReadBEFloat(entry + kOscVertexOffset)});
+        }
+    }
+}
+
+void ParsePrograms(gcesfa::formats::IbnkFile& file)
+{
+    const uint8_t* data = file.data.data();
+    const size_t size = file.data.size();
+
+    ParseOscillators(file);
+    const size_t list = FindChunkOffset(data, size, kListTag);
+    if (list == size || list + kCountSize * 3 > size) {
+        return;
+    }
+
+    const uint32_t count = gcesfa::utils::ReadBE32(data + list + kCountSize * 2);
+    if (count > 0x100 || (size - list - kCountSize * 3) / kOffsetSize < count) {
+        return;
+    }
+
+    file.programTableOffset = list + kCountSize * 3;
+    file.programs.resize(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint32_t offset = gcesfa::utils::ReadBE32(data + list + kCountSize * 3 + i * kOffsetSize);
+        if (offset == 0 || offset > size || size - offset < kInstMagicSize) {
+            continue;
+        }
+
+        const uint32_t magic = gcesfa::utils::ReadBE32(data + offset);
+        gcesfa::formats::IbnkProgram& program = file.programs[i];
+        program.offset = offset;
+        if (magic == kInstMagic) {
+            if (!ParseInstrument(data, size, offset, program)) program = {};
+        } else if (magic == kPercMagic) {
+            program.percussion = true;
+            if (!ParsePercussion(data, size, offset, program)) program = {};
+        }
+    }
+}
+
+std::shared_ptr<esfa::interface::ParsedAsset> ParseIbnk(
+    esfa::binary::Reader& reader,
+    const esfa::interface::AssetMeta& meta,
+    std::any& /*ctx*/)
+{
+    auto file = std::make_shared<gcesfa::formats::IbnkFile>();
+    file->data.resize(meta.size);
+    reader.Seek(0, esfa::stream::SeekOffsetType::Start);
+    if (meta.size > 0) {
+        reader.Read(reinterpret_cast<char*>(file->data.data()), static_cast<int32_t>(meta.size));
+    }
+
+    if (file->data.size() < kFileHeaderSize) {
+        throw std::runtime_error("ParseIbnk: blob smaller than header");
+    }
+
+    const uint8_t* data = file->data.data();
+    if (gcesfa::utils::ReadBE32(data) != gcesfa::formats::kIbnkMagic) {
+        throw std::runtime_error("ParseIbnk: bad magic, expected 'IBNK'");
+    }
+
+    file->header.magic = gcesfa::utils::ReadBE32(data + kHeaderMagicOffset);
+    file->header.size = gcesfa::utils::ReadBE32(data + kHeaderSizeOffset);
+    file->header.id = gcesfa::utils::ReadBE32(data + kHeaderIdOffset);
+    file->header.version = gcesfa::utils::ReadBE32(data + kHeaderVersionOffset);
+    std::memcpy(file->header.padding, data + 0x10, sizeof(file->header.padding));
+
+    if (file->header.version != gcesfa::formats::kIbnkVersion) {
+        throw std::runtime_error("ParseIbnk: unsupported bank version");
+    }
+
+    ParsePrograms(*file);
+    return file;
+}
+
+void ExportIbnk(
+    esfa::binary::Writer& writer,
+    std::shared_ptr<esfa::interface::ParsedAsset> asset,
+    std::any& /*ctx*/)
+{
+    auto file = std::static_pointer_cast<gcesfa::formats::IbnkFile>(asset);
+    std::vector<uint8_t> bytes = file->data;
+
+    if (!bytes.empty() && writer.GetEndianness() == esfa::bit::Endianness::Big) {
+        gcesfa::formats::SwapIbnkInPlace(bytes.data(), bytes.size(), true);
+    }
+
+    gcesfa::utils::WriteBytes(writer, bytes.data(), bytes.size());
+}
+
+} // namespace
+
+void RegisterIbnk(esfa::interface::Registry& registry)
+{
+    registry.RegisterReader("ibnk", ParseIbnk);
+    registry.RegisterWriter("ibnk", ExportIbnk);
 }
 
 } // namespace gcesfa::formats

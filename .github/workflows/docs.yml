@@ -1,0 +1,40 @@
+name: docs
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check generated documentation is current
+        run: python3 scripts/gen_format_docs.py --check
+
+      - name: Regenerate documentation for review
+        if: failure()
+        run: python3 scripts/gen_format_docs.py
+
+      - name: Upload regenerated documentation
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regenerated-docs
+          path: |
+            docs/index.md
+            docs/formats
+            docs/assets/figures
+          retention-days: 7

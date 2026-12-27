@@ -67,3 +67,25 @@ Image header (0x24 bytes).
 | 0x23 | `u8` | `unpacked` | Unpacked flag |
 
 ---
+
+### `TplImageEntry` (0x31 bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `TplImageHeader` | `header` | - |
+| 0x24 | `bool` | `hasPalette` | - |
+| 0x25 | `TplPaletteHeader` | `paletteHeader` | - |
+| - | `vector<u8>` | `imageData` | - |
+| - | `vector<u8>` | `paletteData` | - |
+
+---
+
+### `TplFile` (0xC bytes)
+
+| Offset | Type | Name | Description |
+|--------|------|------|-------------|
+| 0x00 | `TplHeader` | `header` | - |
+| - | `vector<TplImageEntry>` | `images` | - |
+| - | `vector<u8>` | `data` | Raw file bytes |
+
+---

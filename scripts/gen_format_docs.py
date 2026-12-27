@@ -96,6 +96,12 @@ def parse_type_size(type_str: str, known_structs: Dict[str, int], known_constant
     if clean_type == "std::string":
         return 0, "string"
 
+    if clean_type in ("size_t", "std::size_t"):
+        return 0, "size_t"
+
+    if re.match(r"std::variant\s*<", clean_type):
+        return 0, clean_type
+
     if clean_type in TYPE_SIZES:
         size = TYPE_SIZES[clean_type]
         name_map = {
@@ -196,7 +202,10 @@ def parse_header_file(file_path: Path) -> HeaderDoc:
                     if clean:
                         in_ref = False
             if not in_ref:
-                desc_lines.append(clean_description(clean))
+                if clean.startswith("@warning"):
+                    desc_lines.append("**Warning:** " + clean_description(clean[len("@warning"):].strip()))
+                else:
+                    desc_lines.append(clean_description(clean))
         doc.description = "\n".join(desc_lines).strip()
 
     known_structs: Dict[str, int] = {}
@@ -223,10 +232,17 @@ def parse_header_file(file_path: Path) -> HeaderDoc:
         struct_doc = StructDoc(name=struct_name, description=clean_description(struct_desc))
 
         cur_offset = 0
+        nested_depth = 0
         field_lines = body.splitlines()
 
         for line in field_lines:
             clean_l = line.strip()
+            if nested_depth > 0:
+                nested_depth += clean_l.count("{") - clean_l.count("}")
+                continue
+            if re.match(r"^(?:struct|class|enum|union)\b", clean_l) and "{" in clean_l:
+                nested_depth += clean_l.count("{") - clean_l.count("}")
+                continue
             if not clean_l or clean_l.startswith("//") or clean_l.startswith("/*") or clean_l.startswith("public:") or clean_l.startswith("private:"):
                 continue
             if clean_l.startswith("static constexpr"):
@@ -256,6 +272,9 @@ def parse_header_file(file_path: Path) -> HeaderDoc:
             field_name = m.group(2).strip()
             arr_dim = m.group(3)
 
+            if "(" in decl or ")" in decl:
+                continue
+
             if field_name in ("public", "private", "protected", "struct", "class", "enum"):
                 continue
             if not raw_type:
@@ -278,8 +297,8 @@ def parse_header_file(file_path: Path) -> HeaderDoc:
                         description=comment,
                     )
                 )
-            if f_size > 0:
-                cur_offset += f_size
+                if f_size > 0:
+                    cur_offset += f_size
 
         if "@nodoc" in struct_desc:
             continue

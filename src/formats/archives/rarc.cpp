@@ -18,6 +18,9 @@
 #include "gcesfa/formats/archives/rarc.hpp"
 #include "gcesfa/formats/scene/bcsv.hpp"
 #include "gcesfa/compression/yaz0.hpp"
+#include "gcesfa/utils/writer_utils.hpp"
+#include "gcesfa/utils/error_utils.hpp"
+#include "gcesfa/utils/mmap.hpp"
 #include "gcesfa/context.hpp"
 #include "gcesfa/logger.hpp"
 
@@ -25,9 +28,6 @@
 #include "esfa/processing/binary/writer.hpp"
 #include "esfa/processing/stream/memory_stream.hpp"
 #include "esfa/interface/registry.hpp"
-#include "gcesfa/utils/writer_utils.hpp"
-#include "gcesfa/utils/error_utils.hpp"
-#include "gcesfa/utils/mmap.hpp"
 #include "esfa/processing/stream/memory_view_stream.hpp"
 
 namespace {
@@ -317,6 +317,8 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
                         fourcc.c_str(),
                         e.what());
                 }
+            } else {
+                gcesfa::log(gcesfa::LogLevel::Debug, "Unknown nested file: %s\n", node.name.c_str());
             }
         }
     }

@@ -11,12 +11,16 @@
 #include "gcesfa/formats/audio/wsys.hpp"
 #include "gcesfa/utils/writer_utils.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <vector>
+
+#include "gcesfa/utils/endian_utils.hpp"
 
 #include "esfa/interface/asset.hpp"
 #include "esfa/interface/registry.hpp"
@@ -186,6 +190,67 @@ void SwapBaaPayload(gcesfa::formats::BaaFile& baa, bool dataIsBigEndian)
     }
 }
 
+struct SubBankCandidate {
+    uint32_t offset = 0;
+    uint32_t id = 0;
+    bool waveSystem = false;
+};
+
+void CollectSubBanks(gcesfa::formats::BaaFile& baa)
+{
+    const uint32_t payloadStart = baa.payloadOffset;
+    const uint32_t payloadEnd = payloadStart + static_cast<uint32_t>(baa.payload.size());
+
+    std::vector<SubBankCandidate> candidates;
+    for (const auto& command : baa.commands) {
+        const bool waveSystem = command.tag == MakeFourCC('w', 's', ' ', ' ');
+        if (!waveSystem && command.tag != MakeFourCC('b', 'n', 'k', ' ')) {
+            continue;
+        }
+        if (command.argCount < 2) {
+            continue;
+        }
+
+        const uint32_t offset = command.args[1];
+        if (offset < payloadStart || offset >= payloadEnd || payloadEnd - offset < 8) {
+            continue;
+        }
+
+        const uint8_t* blob = baa.payload.data() + (offset - payloadStart);
+        const bool matches = waveSystem ? (std::memcmp(blob, "WSYS", 4) == 0 ||
+                                           std::memcmp(blob, "SYSW", 4) == 0)
+                                        : (std::memcmp(blob, "IBNK", 4) == 0 ||
+                                           std::memcmp(blob, "KNBI", 4) == 0);
+        if (!matches) {
+            continue;
+        }
+
+        const uint32_t declared = gcesfa::utils::ReadU32(blob + 4, true);
+        if (declared < 8 || declared > payloadEnd - offset) {
+            continue;
+        }
+
+        candidates.push_back({offset, command.args[0], waveSystem});
+    }
+
+    std::sort(candidates.begin(), candidates.end(),
+              [](const SubBankCandidate& a, const SubBankCandidate& b) {
+                  return a.offset < b.offset;
+              });
+
+    baa.subBanks.reserve(candidates.size());
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        const uint32_t end = i + 1 < candidates.size() ? candidates[i + 1].offset : payloadEnd;
+
+        gcesfa::formats::BaaSubBank bank;
+        bank.waveSystem = candidates[i].waveSystem;
+        bank.id = candidates[i].id;
+        bank.offset = candidates[i].offset;
+        bank.size = end - candidates[i].offset;
+        baa.subBanks.push_back(bank);
+    }
+}
+
 std::shared_ptr<esfa::interface::ParsedAsset> ParseBaa(
     esfa::binary::Reader& reader,
     const esfa::interface::AssetMeta& meta,
@@ -194,8 +259,6 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBaa(
     if (meta.size < 8) {
         throw std::runtime_error("ParseBaa: file smaller than header");
     }
-
-    const bool sourceIsBigEndian = reader.GetEndianness() == esfa::bit::Endianness::Big;
 
     auto baa = std::make_shared<gcesfa::formats::BaaFile>();
     baa->magic = reader.ReadUInt32();
@@ -214,7 +277,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBaa(
         position += 4;
 
         if (tag == kBaaTerminator) {
-            baa->terminator = tag;
+            baa->terminator = kBaaTerminator;
             terminated = true;
             break;
         }
@@ -264,10 +327,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseBaa(
             static_cast<int32_t>(payloadSize));
     }
 
-    if (sourceIsBigEndian) {
-        SwapBaaPayload(*baa, true);
-    }
-
+    CollectSubBanks(*baa);
     return baa;
 }
 
@@ -279,8 +339,8 @@ void ExportBaa(
     auto baa = std::static_pointer_cast<gcesfa::formats::BaaFile>(asset);
     gcesfa::formats::BaaFile exportCopy = *baa;
 
-    if (writer.GetEndianness() == esfa::bit::Endianness::Big) {
-        SwapBaaPayload(exportCopy, false);
+    if (writer.GetEndianness() != esfa::bit::Endianness::Big) {
+        SwapBaaPayload(exportCopy, true);
     }
 
     writer.Write(exportCopy.magic);
@@ -305,6 +365,53 @@ void ExportBaa(
 } // namespace
 
 namespace gcesfa::formats {
+
+std::vector<uint8_t> BuildBnkContainer(const BaaFile& baa)
+{
+    std::vector<const BaaSubBank*> waveSystems;
+    std::vector<const BaaSubBank*> instruments;
+    for (const BaaSubBank& bank : baa.subBanks) {
+        (bank.waveSystem ? waveSystems : instruments).push_back(&bank);
+    }
+    if (waveSystems.empty() || instruments.empty()) {
+        return {};
+    }
+
+    const uint32_t payloadStart = baa.payloadOffset;
+
+    const size_t waveTable = 0x10;
+    const size_t instrumentTable = waveTable + waveSystems.size() * 8;
+    std::vector<uint8_t> out(instrumentTable + instruments.size() * 8, 0);
+
+    const auto putU32 = [&out](size_t offset, uint32_t value) {
+        out[offset + 0] = static_cast<uint8_t>(value >> 24);
+        out[offset + 1] = static_cast<uint8_t>(value >> 16);
+        out[offset + 2] = static_cast<uint8_t>(value >> 8);
+        out[offset + 3] = static_cast<uint8_t>(value);
+    };
+
+    putU32(0x00, static_cast<uint32_t>(waveTable));
+    putU32(0x04, static_cast<uint32_t>(waveSystems.size()));
+    putU32(0x08, static_cast<uint32_t>(instrumentTable));
+    putU32(0x0C, static_cast<uint32_t>(instruments.size()));
+
+    const auto append = [&](const BaaSubBank& bank, size_t table, size_t index) {
+        const uint8_t* blob = baa.payload.data() + (bank.offset - payloadStart);
+
+        putU32(table + index * 8, static_cast<uint32_t>(out.size()));
+        putU32(table + index * 8 + 4, bank.size);
+        out.insert(out.end(), blob, blob + bank.size);
+    };
+
+    for (size_t i = 0; i < waveSystems.size(); ++i) {
+        append(*waveSystems[i], waveTable, i);
+    }
+    for (size_t i = 0; i < instruments.size(); ++i) {
+        append(*instruments[i], instrumentTable, i);
+    }
+
+    return out;
+}
 
 void SwapBfcaInPlace(uint8_t* data, size_t size, bool dataIsBigEndian)
 {
