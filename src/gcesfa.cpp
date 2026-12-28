@@ -19,6 +19,8 @@
 #include "gcesfa/logger.hpp"
 
 #include "gcesfa/formats/formats.hpp"
+#include "gcesfa/compression/gzip.hpp"
+#include "gcesfa/compression/yaz0.hpp"
 #include "gcesfa/context.hpp"
 
 #include "_progress_writer.hpp"
@@ -212,24 +214,24 @@ void InMemorySwap(
     std::memcpy(data, result.data(), result.size());
 }
 
-std::vector<uint8_t> InMemorySwapAlloc(
+namespace {
+
+std::vector<uint8_t> SwapBufferInternal(
     const esfa::interface::Registry& registry,
     const std::string& format,
-    const void* data,
-    std::size_t size)
+    const std::filesystem::path& sourceFile,
+    std::vector<uint8_t>&& input)
 {
     esfa::Processor processor(registry);
     std::any ctx = GcContext{ const_cast<esfa::interface::Registry*>(&registry) };
 
     AssetMeta meta;
+    meta.sourceFile = sourceFile;
     meta.name = format;
-    meta.size = static_cast<uint32_t>(size);
+    meta.offset = 0;
+    meta.size = static_cast<uint32_t>(input.size());
 
-    std::vector<uint8_t> src(
-        static_cast<const uint8_t*>(data),
-        static_cast<const uint8_t*>(data) + size);
-    auto inStream = std::make_shared<esfa::stream::MemoryStream>(std::move(src));
-
+    auto inStream = std::make_shared<esfa::stream::MemoryStream>(std::move(input));
     auto asset = processor.ParseAsset(format, inStream, meta, ctx, esfa::bit::Endianness::Big);
 
     auto outStream = std::make_shared<esfa::stream::MemoryStream>();
@@ -238,6 +240,57 @@ std::vector<uint8_t> InMemorySwapAlloc(
                           std::numeric_limits<uint64_t>::max());
 
     return outStream->GetBuffer();
+}
+
+} // namespace
+
+std::vector<uint8_t> InMemorySwapAlloc(
+    const esfa::interface::Registry& registry,
+    const std::string& format,
+    const void* data,
+    std::size_t size)
+{
+    std::vector<uint8_t> src(
+        static_cast<const uint8_t*>(data),
+        static_cast<const uint8_t*>(data) + size);
+    return SwapBufferInternal(registry, format, {}, std::move(src));
+}
+
+std::string IdentifyFormat(
+    const esfa::interface::Registry& registry,
+    const std::filesystem::path& path)
+{
+    auto ext = path.extension().string();
+    if (ext.size() <= 1) {
+        return {};
+    }
+
+    std::string id = ext.substr(1);
+    if (!registry.ContainsReader(id) || !registry.ContainsWriter(id)) {
+        return {};
+    }
+
+    return id;
+}
+
+bool TryInMemorySwap(
+    const esfa::interface::Registry& registry,
+    const std::filesystem::path& path,
+    std::vector<uint8_t>& buffer)
+{
+    const std::string format = IdentifyFormat(registry, path);
+    if (format.empty()) {
+        return false;
+    }
+
+    if (buffer.size() >= 16 && compression::IsYaz0(buffer.data(), 16)) {
+        buffer = compression::DecompressYaz0(buffer.data(), buffer.size());
+    } else if (buffer.size() >= 2 && compression::IsGzip(buffer.data(), buffer.size())) {
+        buffer = compression::DecompressGzip(buffer.data(), buffer.size());
+    }
+
+    buffer = SwapBufferInternal(registry, format, path, std::move(buffer));
+    return true;
 }
 
 } // namespace gcesfa
