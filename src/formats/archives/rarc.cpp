@@ -48,6 +48,158 @@ static std::string GetExtension(std::string_view filename) {
     return ext;
 }
 
+static bool IsArchiveMagic(std::span<const uint8_t> data, bool includeYaz0) {
+    if (data.size() >= 0x20) {
+        const bool isRarc =
+            (data[0] == 'R' && data[1] == 'A' && data[2] == 'R' && data[3] == 'C') ||
+            (data[0] == 'C' && data[1] == 'R' && data[2] == 'A' && data[3] == 'R');
+        const bool isU8 =
+            (data[0] == 0x55 && data[1] == 0xAA && data[2] == 0x38 && data[3] == 0x2D) ||
+            (data[0] == 0x2D && data[1] == 0x38 && data[2] == 0xAA && data[3] == 0x55);
+        if (isRarc || isU8) {
+            return true;
+        }
+    }
+    return includeYaz0 && IsYaz0(data.data(), data.size());
+}
+
+static std::string ResolveNestedAssetFormat(
+    std::string_view name,
+    std::span<const uint8_t> data,
+    const esfa::interface::Registry& registry)
+{
+    std::string ext = GetExtension(name);
+    bool rejectedKnownExt = false;
+
+    if (ext == "arc" || ext == "rarc" || ext == "szs") {
+        if (!IsArchiveMagic(data, true)) {
+            if (ext == "szs" && name.size() > 4) {
+                ext = GetExtension(name.substr(0, name.size() - 4));
+                if (ext == "arc" || ext == "rarc" || ext == "szs") {
+                    ext.clear();
+                    rejectedKnownExt = true;
+                }
+            } else {
+                ext.clear();
+                rejectedKnownExt = true;
+            }
+        }
+    }
+
+    if (ext == "plc") {
+        if (data.size() < 8 || data[0] != 'S' || data[1] != 'P' ||
+            data[2] != 'L' || data[3] != 'C') {
+            ext.clear();
+            rejectedKnownExt = true;
+        }
+    } else if (ext == "blo") {
+        if (data.size() < 8 || data[0] != 'S' || data[1] != 'C' ||
+            data[2] != 'R' || data[3] != 'N') {
+            ext.clear();
+            rejectedKnownExt = true;
+        }
+    } else if (ext == "bmg") {
+        if (data.size() < 8 || data[0] != 'M' || data[1] != 'E' ||
+            data[2] != 'S' || data[3] != 'G') {
+            ext.clear();
+            rejectedKnownExt = true;
+        }
+    } else if (ext == "bfn") {
+        if (data.size() < 8 || data[0] != 'F' || data[1] != 'O' ||
+            data[2] != 'N' || data[3] != 'T') {
+            ext.clear();
+            rejectedKnownExt = true;
+        }
+    } else if (ext == "jpc") {
+        if (data.size() < 8 || data[0] != 'J' || data[1] != 'P' ||
+            data[2] != 'A' || data[3] != 'C') {
+            ext.clear();
+            rejectedKnownExt = true;
+        }
+    } else if (ext == "bmd" || ext == "bdl" || ext == "bck" || ext == "btk" || ext == "brk" ||
+               ext == "bpk" || ext == "btp" || ext == "bca" || ext == "bva" || ext == "blk" || ext == "bls") {
+        if (data.size() < 32) {
+            ext.clear();
+            rejectedKnownExt = true;
+        } else {
+            const bool isJ3D = (data[0] == 'J' && data[1] == '3' && data[2] == 'D' &&
+                                (data[3] == '1' || data[3] == '2')) ||
+                               ((data[0] == '1' || data[0] == '2') && data[1] == 'D' &&
+                                data[2] == '3' && data[3] == 'J');
+            if (!isJ3D) {
+                ext.clear();
+                rejectedKnownExt = true;
+            }
+        }
+    } else if (ext == "baa") {
+        if (data.size() < 8 || data[0] != 'A' || data[1] != 'A' ||
+            data[2] != '_' || data[3] != '<') {
+            ext.clear();
+            rejectedKnownExt = true;
+        }
+    } else if (ext == "bti") {
+        if (data.size() < 32) {
+            ext.clear();
+            rejectedKnownExt = true;
+        }
+    }
+
+    if (!rejectedKnownExt && (ext.empty() || !registry.ContainsReader(ext))) {
+        if (data.size() >= 4) {
+            if (IsArchiveMagic(data, true)) {
+                ext = "arc";
+            } else if (data.size() >= 8 && data[0] == 'J' &&
+                       data[1] == '3' && data[2] == 'D') {
+                const std::string magic(
+                    reinterpret_cast<const char*>(data.data()) + 4, 4);
+                if (magic == "bmd3" || magic == "bdl4" || magic == "bdl3") {
+                    ext = "bmd";
+                } else if (magic == "btk1") {
+                    ext = "btk";
+                } else if (magic == "bck1") {
+                    ext = "bck";
+                } else if (magic == "brk1") {
+                    ext = "brk";
+                } else if (magic == "bpk1") {
+                    ext = "bpk";
+                } else if (magic == "btp1") {
+                    ext = "btp";
+                } else if (magic == "bca1") {
+                    ext = "bca";
+                } else if (magic == "bva1") {
+                    ext = "bva";
+                }
+            } else if (data[0] == 'R' && data[1] == 'L' &&
+                       data[2] == 'Y' && data[3] == 'T') {
+                ext = "rlyt";
+            } else if (data[0] == 'R' && data[1] == 'L' &&
+                       data[2] == 'A' && data[3] == 'N') {
+                ext = "rlan";
+            } else if (data[0] == 0x00 && data[1] == 0x20 &&
+                       data[2] == 0xAF && data[3] == 0x30) {
+                ext = "tpl";
+            } else if (gcesfa::formats::LooksLikeBcsv(data.data(), data.size())) {
+                ext = "bcsv";
+            }
+        }
+    }
+
+    return ext;
+}
+
+static int RarcPreloadBucket(uint8_t typeFlags) {
+    if ((typeFlags & 0x10) != 0) {
+        return 0; // MRAM
+    }
+    if ((typeFlags & 0x20) != 0) {
+        return 1; // ARAM
+    }
+    if ((typeFlags & 0x40) != 0) {
+        return 2; // DVD
+    }
+    return 3; // untagged
+}
+
 static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
     esfa::binary::Reader& reader,
     const esfa::interface::AssetMeta& meta,
@@ -156,121 +308,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
                 }
             }
 
-            std::string ext = GetExtension(node.name);
-            if (ext == "arc" || ext == "rarc" || ext == "szs") {
-                if (node.data.size() >= 4) {
-                    bool isRarc = (node.data[0] == 'R' && node.data[1] == 'A' &&
-                                   node.data[2] == 'R' && node.data[3] == 'C');
-                    bool isU8 = (node.data[0] == 0x55 && node.data[1] == 0xAA &&
-                                 node.data[2] == 0x38 && node.data[3] == 0x2D);
-                    bool isYaz0 = (node.data[0] == 'Y' && node.data[1] == 'a' &&
-                                   node.data[2] == 'z' && node.data[3] == '0');
-                    if (!isRarc && !isU8 && !isYaz0) {
-                        ext = "";
-                    }
-                } else {
-                    ext = "";
-                }
-            } else if (ext == "plc") {
-                if (node.data.size() < 8 || node.data[0] != 'S' || node.data[1] != 'P' ||
-                    node.data[2] != 'L' || node.data[3] != 'C') {
-                    ext = "";
-                }
-            } else if (ext == "blo") {
-                if (node.data.size() < 8 || node.data[0] != 'S' || node.data[1] != 'C' ||
-                    node.data[2] != 'R' || node.data[3] != 'N') {
-                    ext = "";
-                }
-            } else if (ext == "bmg") {
-                if (node.data.size() < 8 || node.data[0] != 'M' || node.data[1] != 'E' ||
-                    node.data[2] != 'S' || node.data[3] != 'G') {
-                    ext = "";
-                }
-            } else if (ext == "bfn") {
-                if (node.data.size() < 8 || node.data[0] != 'F' || node.data[1] != 'O' ||
-                    node.data[2] != 'N' || node.data[3] != 'T') {
-                    ext = "";
-                }
-            } else if (ext == "jpc") {
-                if (node.data.size() < 8 || node.data[0] != 'J' || node.data[1] != 'P' ||
-                    node.data[2] != 'A' || node.data[3] != 'C') {
-                    ext = "";
-                }
-            } else if (ext == "bmd" || ext == "bdl" || ext == "bck" || ext == "btk" || ext == "brk" ||
-                       ext == "bpk" || ext == "btp" || ext == "bca" || ext == "bva" || ext == "blk" || ext == "bls") {
-                if (node.data.size() < 32) {
-                    ext = "";
-                } else {
-                    bool isJ3D = (node.data[0] == 'J' && node.data[1] == '3' && node.data[2] == 'D' &&
-                                  (node.data[3] == '1' || node.data[3] == '2')) ||
-                                 ((node.data[0] == '1' || node.data[0] == '2') && node.data[1] == 'D' &&
-                                  node.data[2] == '3' && node.data[3] == 'J');
-                    if (!isJ3D) {
-                        ext = "";
-                    }
-                }
-            } else if (ext == "baa") {
-                if (node.data.size() < 8 || node.data[0] != 'A' || node.data[1] != 'A' ||
-                    node.data[2] != '_' || node.data[3] != '<') {
-                    ext = "";
-                }
-            } else if (ext == "bti") {
-                if (node.data.size() < 32) {
-                    ext = "";
-                }
-            } else if (ext.empty() || !registry->ContainsReader(ext)) {
-                if (node.data.size() >= 4) {
-                    if (node.data[0] == 'R' && node.data[1] == 'A' &&
-                        node.data[2] == 'R' && node.data[3] == 'C')
-                    {
-                        ext = "arc";
-                    } else if (node.data[0] == 0x55 && node.data[1] == 0xAA &&
-                               node.data[2] == 0x38 && node.data[3] == 0x2D)
-                    {
-                        ext = "arc";
-                    } else if (node.data[0] == 'Y' && node.data[1] == 'a' &&
-                               node.data[2] == 'z' && node.data[3] == '0')
-                    {
-                        ext = "arc";
-                    } else if (node.data.size() >= 8 && node.data[0] == 'J' &&
-                               node.data[1] == '3' && node.data[2] == 'D')
-                    {
-                        const std::string magic(
-                            reinterpret_cast<const char*>(node.data.data()) + 4, 4);
-                        if (magic == "bmd3" || magic == "bdl4" || magic == "bdl3") {
-                            ext = "bmd";
-                        } else if (magic == "btk1") {
-                            ext = "btk";
-                        } else if (magic == "bck1") {
-                            ext = "bck";
-                        } else if (magic == "brk1") {
-                            ext = "brk";
-                        } else if (magic == "bpk1") {
-                            ext = "bpk";
-                        } else if (magic == "btp1") {
-                            ext = "btp";
-                        } else if (magic == "bca1") {
-                            ext = "bca";
-                        } else if (magic == "bva1") {
-                            ext = "bva";
-                        }
-                    } else if (node.data[0] == 'R' && node.data[1] == 'L' &&
-                               node.data[2] == 'Y' && node.data[3] == 'T')
-                    {
-                        ext = "rlyt";
-                    } else if (node.data[0] == 'R' && node.data[1] == 'L' &&
-                               node.data[2] == 'A' && node.data[3] == 'N')
-                    {
-                        ext = "rlan";
-                    } else if (node.data[0] == 0x00 && node.data[1] == 0x20 &&
-                               node.data[2] == 0xAF && node.data[3] == 0x30)
-                    {
-                        ext = "tpl";
-                    } else if (gcesfa::formats::LooksLikeBcsv(node.data.data(), node.data.size())) {
-                        ext = "bcsv";
-                    }
-                }
-            }
+            std::string ext = ResolveNestedAssetFormat(node.name, node.data, *registry);
 
             if (!ext.empty() && registry->ContainsReader(ext) && registry->ContainsWriter(ext)) {
                 try {
@@ -338,6 +376,12 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
     std::shared_ptr<gcesfa::formats::RarcArchive> rarc,
     std::span<const uint8_t> baseSpan)
 {
+    if (baseSpan.size() < 4) {
+        rarc->isRawPassthrough = true;
+        rarc->rawPassthrough = baseSpan;
+        return rarc;
+    }
+
     // 1. Read SArcHeader (0x20 bytes)
     reader.SetEndianness(esfa::bit::Endianness::Big);
     rarc->signature        = reader.ReadUInt32();
@@ -350,8 +394,18 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
         rarc->signature = 0x55AA382D;
     }
 
-    if (rarc->signature == 0x55AA382D) { // 'U.8-'
+    if (rarc->signature == 0x55AA382D && baseSpan.size() >= 0x20) { // 'U.8-'
         return ParseU8Internal(reader, meta, ctx, rarc, baseSpan);
+    }
+
+    if (rarc->signature != 0x52415243 || baseSpan.size() < 0x20) { // 'RARC'
+        gcesfa::log(
+            gcesfa::LogLevel::Debug,
+            "[GCESFA] Non-RARC signature 0x%08X in '%s' (treating as raw passthrough)",
+            rarc->signature, meta.sourceFile.string().c_str());
+        rarc->isRawPassthrough = true;
+        rarc->rawPassthrough = baseSpan;
+        return rarc;
     }
 
     rarc->fileLength       = reader.ReadUInt32();
@@ -370,15 +424,6 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
     rarc->mramSize         = reader.ReadUInt32();
     rarc->aramSize         = reader.ReadUInt32();
     rarc->dvdSize          = reader.ReadUInt32();
-
-    if (rarc->signature != 0x52415243) { // 'RARC'
-        gcesfa::log(
-            gcesfa::LogLevel::Debug,
-            "[GCESFA] Non-RARC signature 0x%08X in '%s' (treating as raw passthrough)",
-            rarc->signature, meta.sourceFile.string().c_str());
-        rarc->rawPassthrough = baseSpan;
-        return rarc;
-    }
 
     // 2. Read SArcDataInfo (0x20 bytes) at headerLength
     reader.Seek(rarc->headerLength, esfa::stream::SeekOffsetType::Start);
@@ -501,116 +546,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                 }
             }
 
-            std::string ext = GetExtension(entry.name);
-            if (ext == "arc" || ext == "rarc" || ext == "szs") {
-                // Only treat as nested RARC if it starts with 'RARC' or 'Yaz0'
-                if (entry.data.size() >= 4) {
-                    bool isRarc = (entry.data[0] == 'R' && entry.data[1] == 'A' &&
-                                   entry.data[2] == 'R' && entry.data[3] == 'C');
-                    bool isYaz0 = (entry.data[0] == 'Y' && IsYaz0(entry.data.data(), entry.data.size()));
-                    if (!isRarc && !isYaz0) {
-                        ext = "";
-                    }
-                } else {
-                    ext = "";
-                }
-            } else if (ext == "plc") {
-                if (entry.data.size() < 8 || entry.data[0] != 'S' || entry.data[1] != 'P' ||
-                    entry.data[2] != 'L' || entry.data[3] != 'C') {
-                    ext = "";
-                }
-            } else if (ext == "blo") {
-                if (entry.data.size() < 8 || entry.data[0] != 'S' || entry.data[1] != 'C' ||
-                    entry.data[2] != 'R' || entry.data[3] != 'N') {
-                    ext = "";
-                }
-            } else if (ext == "bmg") {
-                if (entry.data.size() < 8 || entry.data[0] != 'M' || entry.data[1] != 'E' ||
-                    entry.data[2] != 'S' || entry.data[3] != 'G') {
-                    ext = "";
-                }
-            } else if (ext == "bfn") {
-                if (entry.data.size() < 8 || entry.data[0] != 'F' || entry.data[1] != 'O' ||
-                    entry.data[2] != 'N' || entry.data[3] != 'T') {
-                    ext = "";
-                }
-            } else if (ext == "jpc") {
-                if (entry.data.size() < 8 || entry.data[0] != 'J' || entry.data[1] != 'P' ||
-                    entry.data[2] != 'A' || entry.data[3] != 'C') {
-                    ext = "";
-                }
-            } else if (ext == "bmd" || ext == "bdl" || ext == "bck" || ext == "btk" || ext == "brk" ||
-                       ext == "bpk" || ext == "btp" || ext == "bca" || ext == "bva" || ext == "blk" || ext == "bls") {
-                if (entry.data.size() < 32) {
-                    ext = "";
-                } else {
-                    bool isJ3D = (entry.data[0] == 'J' && entry.data[1] == '3' && entry.data[2] == 'D' &&
-                                  (entry.data[3] == '1' || entry.data[3] == '2')) ||
-                                 ((entry.data[0] == '1' || entry.data[0] == '2') && entry.data[1] == 'D' &&
-                                  entry.data[2] == '3' && entry.data[3] == 'J');
-                    if (!isJ3D) {
-                        ext = "";
-                    }
-                }
-            } else if (ext == "baa") {
-                if (entry.data.size() < 8 || entry.data[0] != 'A' || entry.data[1] != 'A' ||
-                    entry.data[2] != '_' || entry.data[3] != '<') {
-                    ext = "";
-                }
-            } else if (ext == "bti") {
-                if (entry.data.size() < 32) {
-                    ext = "";
-                }
-            } else if (ext.empty() || !registry->ContainsReader(ext)) {
-                // Check for embedded RARC magic ('RARC') or 'Yaz0'
-                if (entry.data.size() >= 4) {
-                    if (entry.data[0] == 'R' && entry.data[1] == 'A' &&
-                        entry.data[2] == 'R' && entry.data[3] == 'C')
-                    {
-                        ext = "arc";
-                    } else if (entry.data[0] == 'Y' && entry.data[1] == 'a' &&
-                               entry.data[2] == 'z' && entry.data[3] == '0')
-                    {
-                        ext = "arc";
-                    } else if (entry.data.size() >= 8 && entry.data[0] == 'J' &&
-                               entry.data[1] == '3' && entry.data[2] == 'D')
-                    {
-                        const std::string magic(
-                            reinterpret_cast<const char*>(entry.data.data()) + 4, 4);
-                        if (magic == "bmd3" || magic == "bdl4" || magic == "bdl3") {
-                            ext = "bmd";
-                        } else if (magic == "btk1") {
-                            ext = "btk";
-                        } else if (magic == "bck1") {
-                            ext = "bck";
-                        } else if (magic == "brk1") {
-                            ext = "brk";
-                        } else if (magic == "bpk1") {
-                            ext = "bpk";
-                        } else if (magic == "btp1") {
-                            ext = "btp";
-                        } else if (magic == "bca1") {
-                            ext = "bca";
-                        } else if (magic == "bva1") {
-                            ext = "bva";
-                        }
-                    } else if (entry.data[0] == 'R' && entry.data[1] == 'L' &&
-                               entry.data[2] == 'Y' && entry.data[3] == 'T')
-                    {
-                        ext = "rlyt";
-                    } else if (entry.data[0] == 'R' && entry.data[1] == 'L' &&
-                               entry.data[2] == 'A' && entry.data[3] == 'N')
-                    {
-                        ext = "rlan";
-                    } else if (entry.data[0] == 0x00 && entry.data[1] == 0x20 &&
-                               entry.data[2] == 0xAF && entry.data[3] == 0x30)
-                    {
-                        ext = "tpl";
-                    } else if (gcesfa::formats::LooksLikeBcsv(entry.data.data(), entry.data.size())) {
-                        ext = "bcsv";
-                    }
-                }
-            }
+            std::string ext = ResolveNestedAssetFormat(entry.name, entry.data, *registry);
             if (!ext.empty() && registry->ContainsReader(ext) && registry->ContainsWriter(ext)) {
                 try {
                     gcesfa::log(
@@ -714,9 +650,19 @@ std::shared_ptr<esfa::interface::ParsedAsset> ParseRarc(
         baseSpan = std::span<const uint8_t>(rarc->backingStorage.data(), rarc->backingStorage.size());
     }
 
-    // 3. Decompress Yaz0 if applicable
-    if (baseSpan.size() >= 4 && baseSpan[0] == 'Y' && baseSpan[1] == 'a' && baseSpan[2] == 'z' && baseSpan[3] == '0') {
-        rarc->backingStorage = DecompressYaz0(baseSpan.data(), baseSpan.size());
+    // Decompress Yaz0 if applicable, keeping original bytes when payload is not RARC/U8
+    if (IsYaz0(baseSpan.data(), baseSpan.size())) {
+        std::vector<uint8_t> decompressed = DecompressYaz0(baseSpan.data(), baseSpan.size());
+        if (!IsArchiveMagic(decompressed, false)) {
+            gcesfa::log(
+                gcesfa::LogLevel::Debug,
+                "[GCESFA] Non-archive Yaz0 payload in '%s' (preserving compressed bytes)",
+                meta.sourceFile.string().c_str());
+            rarc->isRawPassthrough = true;
+            rarc->rawPassthrough = baseSpan;
+            return rarc;
+        }
+        rarc->backingStorage = std::move(decompressed);
         rarc->mappedMemoryHolder.reset(); // Spans now point into rarc->backingStorage
         baseSpan = std::span<const uint8_t>(rarc->backingStorage.data(), rarc->backingStorage.size());
     }
@@ -843,8 +789,10 @@ void ExportRarc(
         return;
     }
 
-    if (!rarc->rawPassthrough.empty()) {
-        writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(rarc->rawPassthrough.data())), rarc->rawPassthrough.size());
+    if (rarc->isRawPassthrough || !rarc->rawPassthrough.empty()) {
+        if (!rarc->rawPassthrough.empty()) {
+            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(rarc->rawPassthrough.data())), rarc->rawPassthrough.size());
+        }
         return;
     }
 
@@ -863,22 +811,55 @@ void ExportRarc(
     const uint32_t unalignedDataOffset = stringTableOffset + stringTableSize;
     const uint32_t fileDataOffset = static_cast<uint32_t>(Align32(unalignedDataOffset));
 
-    // 2. Compute File Data Offsets and Total File Data Length
+    // Compute file data offsets and preload section sizes (MRAM -> ARAM -> DVD -> untagged)
     uint32_t currentFileDataOffset = 0;
-    for (auto& entry : rarc->fileEntries) {
-        bool isDirectory = (entry.typeFlags & 0x02) != 0;
-        bool isMram = (entry.typeFlags & 0x01) != 0;
-        if (isDirectory || !isMram) {
-            continue;
-        }
+    uint32_t mramSize = 0;
+    uint32_t aramSize = 0;
+    uint32_t dvdSize = 0;
+    bool hasPreloadFlags = false;
 
+    for (int bucket = 0; bucket < 4; ++bucket) {
+        const uint32_t bucketStart = currentFileDataOffset;
+        for (auto& entry : rarc->fileEntries) {
+            const bool isDirectory = (entry.typeFlags & 0x02) != 0;
+            const bool isFile = (entry.typeFlags & 0x01) != 0;
+            if (isDirectory || !isFile || RarcPreloadBucket(entry.typeFlags) != bucket) {
+                continue;
+            }
+            if (bucket < 3) {
+                hasPreloadFlags = true;
+            }
+
+            currentFileDataOffset = static_cast<uint32_t>(Align32(currentFileDataOffset));
+            entry.dataOffset = currentFileDataOffset;
+            entry.dataSize = static_cast<uint32_t>(entry.data.size());
+            currentFileDataOffset += entry.dataSize;
+        }
         currentFileDataOffset = static_cast<uint32_t>(Align32(currentFileDataOffset));
-        entry.dataOffset = currentFileDataOffset;
-        entry.dataSize = static_cast<uint32_t>(entry.data.size());
-        currentFileDataOffset += entry.dataSize;
+        const uint32_t bucketSize = currentFileDataOffset - bucketStart;
+        if (bucket == 0) {
+            mramSize = bucketSize;
+        } else if (bucket == 1) {
+            aramSize = bucketSize;
+        } else if (bucket == 2) {
+            dvdSize = bucketSize;
+        }
     }
 
-    const uint32_t fileDataLength = static_cast<uint32_t>(Align32(currentFileDataOffset));
+    const uint32_t fileDataLength = currentFileDataOffset;
+    if (!hasPreloadFlags) {
+        if (rarc->mramSize != 0 && rarc->aramSize == 0 && rarc->dvdSize == 0) {
+            mramSize = fileDataLength;
+        } else if (rarc->aramSize != 0 && rarc->mramSize == 0 && rarc->dvdSize == 0) {
+            aramSize = fileDataLength;
+        } else if (rarc->dvdSize != 0 && rarc->mramSize == 0 && rarc->aramSize == 0) {
+            dvdSize = fileDataLength;
+        } else {
+            mramSize = rarc->mramSize;
+            aramSize = rarc->aramSize;
+            dvdSize = rarc->dvdSize;
+        }
+    }
     const uint32_t totalFileLength = headerLength + fileDataOffset + fileDataLength;
 
     // 3. Write SArcHeader
@@ -887,9 +868,9 @@ void ExportRarc(
     writer.Write(headerLength);
     writer.Write(fileDataOffset);
     writer.Write(fileDataLength);
-    writer.Write(rarc->mramSize);
-    writer.Write(rarc->aramSize);
-    writer.Write(rarc->dvdSize);
+    writer.Write(mramSize);
+    writer.Write(aramSize);
+    writer.Write(dvdSize);
 
     // 4. Write SArcDataInfo
     writer.Write(static_cast<uint32_t>(rarc->nodes.size()));
@@ -935,24 +916,24 @@ void ExportRarc(
         writer.Write(pad.data(), pad.size());
     }
 
-    // 8. Write File Payloads directly from spans/memory (with 32-byte alignment padding)
+    // Write file payloads in preload-bucket order matching computed dataOffsets
     uint32_t currentWrittenOffset = 0;
-    for (const auto& entry : rarc->fileEntries) {
-        bool isDirectory = (entry.typeFlags & 0x02) != 0;
-        bool isMram = (entry.typeFlags & 0x01) != 0;
-        if (isDirectory || !isMram || entry.data.empty()) {
-            continue;
-        }
+    for (int bucket = 0; bucket < 4; ++bucket) {
+        for (const auto& entry : rarc->fileEntries) {
+            const bool isDirectory = (entry.typeFlags & 0x02) != 0;
+            const bool isFile = (entry.typeFlags & 0x01) != 0;
+            if (isDirectory || !isFile || entry.data.empty() || RarcPreloadBucket(entry.typeFlags) != bucket) {
+                continue;
+            }
 
-        uint32_t alignedOffset = static_cast<uint32_t>(Align32(currentWrittenOffset));
-        if (alignedOffset > currentWrittenOffset) {
-            std::vector<char> pad(alignedOffset - currentWrittenOffset, 0);
-            writer.Write(pad.data(), pad.size());
-        }
+            if (entry.dataOffset > currentWrittenOffset) {
+                gcesfa::utils::WriteZeros(writer, entry.dataOffset - currentWrittenOffset);
+            }
 
-        writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(entry.data.data())),
-                     entry.data.size());
-        currentWrittenOffset = alignedOffset + static_cast<uint32_t>(entry.data.size());
+            writer.Write(reinterpret_cast<char*>(const_cast<uint8_t*>(entry.data.data())),
+                         entry.data.size());
+            currentWrittenOffset = entry.dataOffset + static_cast<uint32_t>(entry.data.size());
+        }
     }
 
     // Pad file data block to total fileDataLength

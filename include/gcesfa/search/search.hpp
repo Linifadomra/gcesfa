@@ -15,9 +15,12 @@ namespace gcesfa::search {
     using matchResult = std::pair<bool, std::string>;
     using matchFn = std::function<
         matchResult(std::string_view path)>;
+    using excludeFn = std::function<
+        bool(std::string_view path)>;
 
     struct SearchConfig {
         matchFn match;
+        excludeFn exclude;
     };
 
     void search(
