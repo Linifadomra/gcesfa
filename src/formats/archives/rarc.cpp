@@ -149,7 +149,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
                     gcesfa::log(
                         gcesfa::LogLevel::Warning,
                         "[GCESFA] Failed to decompress inner Yaz0 U8 asset (format: 'yaz0', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
-                        (meta.sourceFile / node.name).string().c_str(),
+                        (meta.sourceFile / gcesfa::utils::EscapeName(node.name)).string().c_str(),
                         node.dataOffset, node.dataOffset,
                         fourcc.c_str(),
                         e.what());
@@ -287,7 +287,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
                     innerMeta.name = ext;
                     innerMeta.offset = 0;
                     innerMeta.size = static_cast<uint32_t>(node.data.size());
-                    innerMeta.sourceFile = meta.sourceFile / node.name;
+                    innerMeta.sourceFile = meta.sourceFile / gcesfa::utils::EscapeName(node.name);
 
                     std::any innerCtx = ctx;
                     auto innerParsed = registry->Parse(ext, innerReader, innerMeta, innerCtx);
@@ -312,7 +312,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseU8Internal(
                         gcesfa::LogLevel::Warning,
                         "[GCESFA] Failed to swap nested asset (format: '%s', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
                         ext.c_str(),
-                        (meta.sourceFile / node.name).string().c_str(),
+                        (meta.sourceFile / gcesfa::utils::EscapeName(node.name)).string().c_str(),
                         node.dataOffset, node.dataOffset,
                         fourcc.c_str(),
                         e.what());
@@ -494,7 +494,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                     gcesfa::log(
                         gcesfa::LogLevel::Warning,
                         "[GCESFA] Failed to decompress inner Yaz0 asset (format: 'yaz0', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
-                        (meta.sourceFile / entry.name).string().c_str(),
+                        (meta.sourceFile / gcesfa::utils::EscapeName(entry.name)).string().c_str(),
                         fileAbsOffset, fileAbsOffset,
                         fourcc.c_str(),
                         e.what());
@@ -628,7 +628,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                     innerMeta.name = ext;
                     innerMeta.offset = 0;
                     innerMeta.size = static_cast<uint32_t>(entry.data.size());
-                    innerMeta.sourceFile = meta.sourceFile / entry.name;
+                    innerMeta.sourceFile = meta.sourceFile / gcesfa::utils::EscapeName(entry.name);
 
                     std::any innerCtx = ctx;
                     auto innerParsed = registry->Parse(ext, innerReader, innerMeta, innerCtx);
@@ -656,7 +656,7 @@ static std::shared_ptr<esfa::interface::ParsedAsset> ParseRarcInternal(
                         gcesfa::LogLevel::Warning,
                         "[GCESFA] Failed to swap nested asset (format: '%s', path: '%s', offset: 0x%X (%u), FourCC: %s): %s",
                         ext.c_str(),
-                        (meta.sourceFile / entry.name).string().c_str(),
+                        (meta.sourceFile / gcesfa::utils::EscapeName(entry.name)).string().c_str(),
                         fileAbsOffset, fileAbsOffset,
                         fourcc.c_str(),
                         e.what());
