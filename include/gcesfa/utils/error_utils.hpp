@@ -51,4 +51,17 @@ inline std::string FormatFourCCFromBytes(const uint8_t* data, size_t size) {
     return FormatFourCC(val);
 }
 
+[[nodiscard]] inline std::string EscapeName(std::string_view name) {
+    constexpr std::string_view kDigits = "0123456789ABCDEF";
+    std::string escaped;
+    for (const unsigned char c : name) {
+        if (c < 0x80) {
+            escaped += static_cast<char>(c);
+        } else {
+            escaped += {'%', kDigits[c >> 4], kDigits[c & 0xF]};
+        }
+    }
+    return escaped;
+}
+
 } // namespace gcesfa::utils
