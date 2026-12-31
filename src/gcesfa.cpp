@@ -19,8 +19,6 @@
 #include "gcesfa/logger.hpp"
 
 #include "gcesfa/formats/formats.hpp"
-#include "gcesfa/compression/gzip.hpp"
-#include "gcesfa/compression/yaz0.hpp"
 #include "gcesfa/context.hpp"
 
 #include "_progress_writer.hpp"
@@ -283,11 +281,7 @@ bool TryInMemorySwap(
         return false;
     }
 
-    if (buffer.size() >= 16 && compression::IsYaz0(buffer.data(), 16)) {
-        buffer = compression::DecompressYaz0(buffer.data(), buffer.size());
-    } else if (buffer.size() >= 2 && compression::IsGzip(buffer.data(), buffer.size())) {
-        buffer = compression::DecompressGzip(buffer.data(), buffer.size());
-    }
+    detail::DecompressForParse(format, buffer);
 
     buffer = SwapBufferInternal(registry, format, path, std::move(buffer));
     return true;

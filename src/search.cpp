@@ -37,14 +37,21 @@ void search(
     for (; iter != end && !ec; iter.increment(ec)) {
         const auto& entry = *iter;
 
-        if (!entry.is_regular_file(ec) || ec) {
-            continue;
-        }
-
         const auto& path = entry.path();
         auto u8 = path.u8string();
         std::string pathStr(reinterpret_cast<const char*>(u8.data()), u8.size());
         std::string_view pathView(pathStr);
+
+        if (config.exclude && config.exclude(pathView)) {
+            if (entry.is_directory(ec) && !ec) {
+                iter.disable_recursion_pending();
+            }
+            continue;
+        }
+
+        if (!entry.is_regular_file(ec) || ec) {
+            continue;
+        }
 
         std::string id;
         bool matched = false;

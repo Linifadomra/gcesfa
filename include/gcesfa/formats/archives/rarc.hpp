@@ -118,6 +118,7 @@ public:
     std::vector<RarcNode> nodes;           ///< Directory nodes
     std::vector<RarcFileEntry> fileEntries;///< File entries
     std::vector<uint8_t> stringTable;      ///< String table byte pool
+    bool isRawPassthrough = false;         ///< @nodoc True when input is passed through unmodified (including 0-byte)
     std::span<const uint8_t> rawPassthrough; ///< Raw passthrough data payload span
     std::vector<uint8_t> ownedRawPassthrough; ///< Owned copy backing rawPassthrough
 };

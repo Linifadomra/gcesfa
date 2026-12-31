@@ -2,12 +2,16 @@
 
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
+#include <string_view>
 #include <vector>
 
 #include "esfa/esfa.hpp"
 
 namespace gcesfa::detail {
+
+bool DecompressForParse(std::string_view format, std::vector<uint8_t>& bytes);
 
 void RunWorker(
     const esfa::interface::Registry& registry,

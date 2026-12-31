@@ -82,7 +82,7 @@ std::shared_ptr<esfa::interface::ParsedAsset> LoadAndParse(
     std::vector<uint8_t> bytes = ReadAssetBytes(meta);
 
     AssetMeta parseMeta = meta;
-    if (DecompressIfYaz0(bytes) || DecompressIfGzip(bytes))
+    if (DecompressForParse(meta.name, bytes))
     {
         parseMeta.offset = 0;
         parseMeta.size = static_cast<uint32_t>(bytes.size());
@@ -145,6 +145,14 @@ void LogSwapFailure(const AssetMeta& meta, std::size_t index, std::size_t total,
 }
 
 } // namespace
+
+bool DecompressForParse(std::string_view format, std::vector<uint8_t>& bytes)
+{
+    // Archive parsers handle Yaz0 themselves so non-archive .szs files keep original bytes.
+    const bool archiveHandlesYaz0 =
+        format == "arc" || format == "rarc" || format == "szs";
+    return (!archiveHandlesYaz0 && DecompressIfYaz0(bytes)) || DecompressIfGzip(bytes);
+}
 
 void RunWorker(
     const Registry& registry,
